@@ -19,6 +19,20 @@ import com.styropyr0.prismal.specular.PrismalSpecular
 val LocalXvoxPrismalBackdrop = staticCompositionLocalOf<PrismalGlassLayer?> { null }
 
 /**
+ * The live UI (the Stage scaffold) publishes its backdrop here while it composes, so the chrome —
+ * bar, search, profile, mini player — can pick it up even though it is composed in a different
+ * subtree than the page that owns the layer.
+ */
+object XvoxPrismalHolder {
+    var layer: PrismalGlassLayer? = null
+}
+
+/** The layer the chrome should refract: the nearest provider, else the published one. */
+@Composable
+internal fun xvoxPrismalLayer(): PrismalGlassLayer? =
+    LocalXvoxPrismalBackdrop.current ?: XvoxPrismalHolder.layer
+
+/**
  * Clear glass with a dynamic specular border, the Prismal recipe: the edge highlight follows the
  * light in the sampled backdrop, so the border is never a flat drawn line.
  *
@@ -26,7 +40,7 @@ val LocalXvoxPrismalBackdrop = staticCompositionLocalOf<PrismalGlassLayer?> { nu
  */
 @Composable
 fun Modifier.xvoxClearGlass(radius: Dp? = null, specular: Boolean = true): Modifier {
-    val backdrop = LocalXvoxPrismalBackdrop.current ?: return this
+    val backdrop = xvoxPrismalLayer() ?: return this
     val density = LocalDensity.current
     return this.drawPrismalGlass(
         backdrop = backdrop,

@@ -1,5 +1,6 @@
 package com.xvox.music.core.design.kit
 
+import com.xvox.music.core.ui.glass.xvoxClearGlass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -120,7 +121,10 @@ internal fun BoxScope.StageNavBar(
 
         GlassSurface(
             modifier = Modifier.offset(x = left).width(capsuleW).height(controlHeight)
-                .xvoxGlassRim(RoundedCornerShape(50)),
+                .xvoxGlassRim(RoundedCornerShape(50))
+                // Prismal on top of the Glasmio surface: real refraction of the page plus the
+                // dynamic specular edge, which is what makes the bar read as glass, not a slab.
+                .xvoxClearGlass(),
             backdrop = backdrop,
             shape = RoundedCornerShape(50),
             style = GlassSurfaceStyle.Navigation,

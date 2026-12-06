@@ -1,5 +1,6 @@
 package com.xvox.music.core.design.kit
 
+import com.styropyr0.prismal.sources.prismalGlassLayer
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.SideEffect
@@ -212,6 +213,11 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     // Floating glass (bar, search, profile, mini player) samples the app backdrop AND the page
     // content that scrolls beneath it, not just the wallpaper.
     val pageBackdrop = rememberLayerBackdrop()
+    // Prismal refracts the real page, so the Stage owns one glass layer for the bar, the search,
+    // the profile button and the mini player. Published immediately: it is created before the
+    // chrome composes, so those surfaces can bind to it on their very first frame.
+    val prismalBackdrop = com.styropyr0.prismal.sources.rememberPrismalGlassLayer()
+    com.xvox.music.core.ui.glass.XvoxPrismalHolder.layer = prismalBackdrop
     // Safe mode: no full-screen capture layer for the page, so floating glass samples only the app
     // backdrop. That keeps one whole layer out of the render tree.
     val capturePage = !com.xvox.music.core.XvoxGraphicsGuard.safe.value
@@ -325,6 +331,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                 .fillMaxSize()
                                 .then(if (capturePage) Modifier.layerBackdrop(pageBackdrop) else Modifier)
                                 .then(if (capturePage) Modifier.hazeSource(pageHaze) else Modifier)
+                                .then(
+                                    Modifier.prismalGlassLayer(prismalBackdrop)
+                                )
                         ) {
                             if (pageIndex == HomeIndex && detailMode == null) {
                                 // Attached to Home: it rides up with the list and is never dimmed.
