@@ -3,6 +3,8 @@
 
 package com.xvox.music
 
+import com.styropyr0.prismal.sources.prismalGlassLayer
+import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import com.xvox.music.core.ui.miniplayer.XvoxDockPieces
 import com.xvox.music.core.ui.miniplayer.XvoxDockGeometry
 
@@ -806,6 +808,9 @@ fun XvoxMainShell(
     // The persistent Mini Player/navbar are siblings of this source. They therefore blur the
     // actual moving tab/header content beneath them instead of the static global wallpaper.
     val shellContentSky = rememberXvoxContentSky()
+    // One glass backdrop for the persistent chrome: Prismal refracts the real page beneath the bar,
+    // the search field, the profile button and the mini player.
+    val prismalBackdrop = rememberPrismalGlassLayer()
     // Dock: scrolling content up docks the mini player between the navbar pieces; down restores.
     var dockCompact by remember { mutableStateOf(false) }
     val dockScrollConnection = remember {
@@ -827,7 +832,10 @@ fun XvoxMainShell(
         // honest without coupling the source to playback-progress recompositions.
         shellContentSky.invalidate()
     }
-    CompositionLocalProvider(LocalXvoxShellContentSky provides shellContentSky) {
+    CompositionLocalProvider(
+        LocalXvoxShellContentSky provides shellContentSky,
+        com.xvox.music.core.ui.glass.LocalXvoxPrismalBackdrop provides prismalBackdrop
+    ) {
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
@@ -930,6 +938,7 @@ fun XvoxMainShell(
                 .fillMaxSize()
                 .nestedScroll(dockScrollConnection)
                 .xvoxBlurSource(shellContentSky)
+                .prismalGlassLayer(prismalBackdrop)
         ) {
             // Keep the shell inset stable through AnimatedContent so the outgoing page and Header
             // remain locked together during a route motion. Settings itself intentionally consumes

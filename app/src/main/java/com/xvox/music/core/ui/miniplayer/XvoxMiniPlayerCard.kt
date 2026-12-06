@@ -1,6 +1,7 @@
 // EXACT CODE REPLACE KARO (poori file) - koi extra kaam nahi. Path: app/src/main/java/com/xvox/music/core/ui/miniplayer/XvoxMiniPlayerCard.kt
 package com.xvox.music.core.ui.miniplayer
 
+import com.xvox.music.core.ui.glass.xvoxClearGlass
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
@@ -134,6 +135,9 @@ fun XvoxMiniPlayerCard(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
+            // Prismal clear glass: real refraction of the page and a specular edge that moves with
+            // the light. The old live-blur stays as the fallback when no backdrop is provided.
+            .xvoxClearGlass(radius = 28.dp)
             .then(
                 if (miniCoverStyle == "default") {
                     Modifier.xvoxLiveBlur(

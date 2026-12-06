@@ -1,6 +1,8 @@
 // EXACT CODE REPLACE KARO (poori file) - koi extra kaam nahi. Path: app/src/main/java/com/xvox/music/features/search/SearchScreen.kt
 package com.xvox.music.features.search
 
+import androidx.compose.ui.graphics.Color
+import com.xvox.music.core.ui.glass.xvoxClearGlass
 import com.xvox.music.core.design.kit.XvoxTextInput
 import android.app.Activity
 import android.net.Uri
@@ -717,13 +719,16 @@ private fun SearchBarComponent(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
+            // Clear glass with Prismal's dynamic specular edge instead of a drawn hairline. Falls
+            // back to the plain bar surface when the shell has no backdrop.
+            .xvoxClearGlass(radius = 24.dp)
             .xvoxLiveBlur(
                 shape = RoundedCornerShape(24.dp),
                 level = XvoxBlurLevel.Chrome,
-                baseColor = if (colors.isLight) colors.cardElevated else colors.card,
+                baseColor = Color.Transparent,
                 sky = sky ?: com.xvox.music.core.ui.blur.LocalXvoxSurfaceSky.current,
-                borderAlpha = 1f,
-                borderWidth = .7.dp
+                borderAlpha = 0f,
+                borderWidth = 0.dp
             )
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
