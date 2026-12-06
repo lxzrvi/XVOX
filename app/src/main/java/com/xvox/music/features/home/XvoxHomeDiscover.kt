@@ -78,6 +78,10 @@ import com.xvox.music.core.ui.effects.xvoxSongPress
 import com.xvox.music.core.ui.effects.hiddenWhileHeld
 import kotlin.random.Random
 
+/** Top songs are the largest cards on Home: tall artwork, wide enough for a full title. */
+private val TopSongCardWidth = 196.dp
+private val TopSongCardHeight = 258.dp
+
 /** One seed per process: Quick picks reshuffle every time the app is opened, never on recomposition. */
 private val SessionSeed: Long = System.nanoTime()
 
@@ -201,18 +205,19 @@ fun LazyListScope.homeDiscoverItems(
     if (songs.isEmpty()) return
     if (topSongs.isNotEmpty()) item(key = "home_top_songs", contentType = "top_songs") {
         Column(Modifier.padding(bottom = 14.dp)) {
-            XvoxDiscoverHeading("On repeat", "Top songs", "The three you keep coming back to.")
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            XvoxDiscoverHeading("On repeat", "Top songs", "The ones you keep coming back to.")
+            // Full-height cards on a sideways row: they read as artwork, not as a grid of tiles.
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                topSongs.take(3).forEach { song ->
+                items(topSongs.take(10), key = { it.id }) { song ->
                     TopSongCard(
                         song = song,
                         current = song.id == currentSongId,
                         onClick = { onPlay(song, topSongs, "Top songs") },
                         onLongClick = { onLongClick(song) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.width(TopSongCardWidth).height(TopSongCardHeight)
                     )
                 }
             }
@@ -245,34 +250,7 @@ fun LazyListScope.homeDiscoverItems(
             }
         }
     }
-    if (moodsVisible) item(key = "home_moods", contentType = "moods") {
-        val moodContext = androidx.compose.ui.platform.LocalContext.current
-        var customNames by remember { mutableStateOf(loadCustomMoods(moodContext)) }
-        var creating by remember { mutableStateOf(false) }
-        val moods = remember(songs.size, customNames) { buildMoods(songs) + customNames.map { customMood(it, songs) } }
-        if (creating) NewMoodDialog(
-            onDismiss = { creating = false },
-            onCreate = { name ->
-                creating = false
-                if (customNames.none { it.equals(name, true) }) {
-                    customNames = customNames + name
-                    saveCustomMoods(moodContext, customNames)
-                }
-            }
-        )
-        if (moods.isNotEmpty()) Column(Modifier.padding(bottom = 14.dp)) {
-            XvoxDiscoverHeading("Browse", "Find your mood", "Pick a feeling and we line up the songs that fit it.")
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(moods, key = { it.title }) { mood ->
-                    MoodCard(mood) { onMoodOpen(mood) }
-                }
-                item(key = "new_mood") { NewMoodCard { creating = true } }
-            }
-        }
-    }
+    // "Find your mood" is gone from Home: Top songs owns the browse moment now.
     item(key = "home_all_songs_heading") {
         XvoxDiscoverHeading("Library", "All songs", "${songs.size} songs, every one of them in a single place.")
     }
