@@ -15,8 +15,8 @@ android {
         targetSdk = 37
 
         // v1.02.8: Glasmio native navigation bar with live-reflecting glass pill.
-        versionCode = 10252
-        versionName = "1.02.52"
+        versionCode = 10253
+        versionName = "1.02.53"
     }
 
     compileOptions {
@@ -93,7 +93,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     // Liquid glass with AGSL refraction + dynamic specular borders.
-    implementation("com.github.styropyr0.PrismalAGSL:Prismal:v1.0.7")
+    implementation("com.github.styropyr0:PrismalAGSL:v1.0.7")
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-session:1.8.0")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
