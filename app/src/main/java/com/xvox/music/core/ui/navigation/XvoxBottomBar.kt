@@ -7,6 +7,7 @@
 // =============================================================================================
 package com.xvox.music.core.ui.navigation
 
+import com.xvox.music.core.ui.glass.xvoxClearGlass
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
@@ -340,8 +341,15 @@ fun XvoxBottomBar(
     // Real frost: 8dp (light) .. 26dp (max) controlled by the global blur intensity.
     val blurDp = com.xvox.music.core.ui.blur.xvoxBandSafeDp(8f + 10f * intensity, LocalDensity.current.density)
     // With blur on, the material is a light tint so the blurred page shows THROUGH the glass.
+    // With Prismal glass the pill must be mostly clear, otherwise the refracted page is hidden
+    // behind the surface tint and the glass reads as a flat bar.
+    val prismalGlass = com.xvox.music.core.ui.glass.LocalXvoxPrismalBackdrop.current != null
     val containerColor = colors.background.copy(
-        alpha = if (blurOn) navSurfaceAlpha * .5f else navSurfaceAlpha
+        alpha = when {
+            prismalGlass -> navSurfaceAlpha * .18f
+            blurOn -> navSurfaceAlpha * .5f
+            else -> navSurfaceAlpha
+        }
     )
     val accentColor = parseHexColor(chrome.pillIconColor) ?: colors.primaryAccent
     val inactiveColor = colors.mutedText.copy(alpha = .86f)
@@ -608,6 +616,9 @@ private fun LiquidBar(
                     } else Modifier
                 )
                 .then(dampedDragAnimation.modifier)
+                // Prismal clear glass on top of the bar surface: real refraction of the page plus a
+                // specular edge that travels with the light. No-op when the shell has no backdrop.
+                .xvoxClearGlass()
                 .fillMaxSize()
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -720,7 +731,7 @@ private fun LiquidBar(
                             translationX = if (isLtr) progressOffset + panelOffset else -progressOffset + panelOffset
                         }
                         .clip(pillShape)
-                        .background(accentColor.copy(alpha = 0.15f), pillShape)
+                        .background(if (isDark) Color.White.copy(alpha = .10f) else Color.Black.copy(alpha = .06f), pillShape)
                         .height(pillHeight)
                         .width(tabWidthDp),
                     contentAlignment = Alignment.CenterStart,

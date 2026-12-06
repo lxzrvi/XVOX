@@ -81,6 +81,7 @@ import kotlin.random.Random
 /** Top songs are the largest cards on Home: tall artwork, wide enough for a full title. */
 private val TopSongCardWidth = 196.dp
 private val TopSongCardHeight = 258.dp
+private val TopSongCardCorner = 22.dp
 
 /** One seed per process: Quick picks reshuffle every time the app is opened, never on recomposition. */
 private val SessionSeed: Long = System.nanoTime()
@@ -119,9 +120,12 @@ fun XvoxHomeLogo(modifier: Modifier = Modifier) {
         Text(
             "XVOX",
             color = colors.primaryText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            letterSpacing = 0.sp,
+            fontWeight = FontWeight.Normal,
+            fontFamily = androidx.compose.ui.text.font.FontFamily(
+                androidx.compose.ui.text.font.Font(R.font.xvoxcinzeldecorative)
+            ),
+            fontSize = 26.sp,
+            letterSpacing = .6.sp,
             style = XvoxCompactLine,
             modifier = Modifier.padding(start = 2.dp)
         )
@@ -412,7 +416,7 @@ fun MoodMotion(variant: Int, modifier: Modifier = Modifier) {
 fun XvoxDiscoverHeading(eyebrow: String, title: String, text: String, modifier: Modifier = Modifier) {
     val colors = XvoxTheme.colors
     // Just the section name, small: no eyebrow and no descriptive line.
-    Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+    Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)) {
         Text(title, color = colors.primaryText, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, style = XvoxCompactLine)
     }
 }
@@ -431,9 +435,10 @@ private fun TopSongCard(
 ) {
     BoxWithConstraints(
         modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(18.dp))
-            .xvoxSongPress(onClick = onClick, onLongClick = onLongClick, pressedScale = .95f)
+            // Exact size from the caller: no square lock, and a long press must not resize or
+            // move the card — it stays exactly where it is.
+            .clip(RoundedCornerShape(TopSongCardCorner))
+            .xvoxSongPress(onClick = onClick, onLongClick = onLongClick, pressedScale = 1f)
     ) {
         val side = maxWidth
         XvoxSongArtwork(
@@ -476,7 +481,9 @@ private fun TopSongCard(
         ) {
             Text(
                 song.title,
-                color = if (current) XvoxTheme.colors.primaryAccent else Color.White,
+                // Accent belongs to icons only: titles stay neutral, the playing card is marked by
+            // the artwork itself.
+            color = Color.White,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
                 lineHeight = 14.sp,

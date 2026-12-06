@@ -143,12 +143,14 @@ fun XvoxMiniPlayerCard(
                     Modifier.xvoxLiveBlur(
                         shape = cardShape,
                         level = XvoxBlurLevel.Chrome,
-                        baseColor = colors.background.copy(alpha = miniAlpha),
+                        // Mostly clear: Prismal's glass underneath does the material work, this is
+                        // only a whisper of theme tint so text keeps its contrast.
+                        baseColor = colors.background.copy(alpha = miniAlpha * .22f),
                         sky = contentSky,
-                        // The global Glass border controls replace the former Mini Player edge
-                        // knobs; this only gates the default-to-cover mode handoff.
-                        borderColor = colors.cardBorder,
-                        glassEdge = true,
+                        // The specular edge comes from Prismal now, so no drawn border here.
+                        borderColor = Color.Transparent,
+                        borderAlpha = 0f,
+                        glassEdge = false,
                         borderAlpha = miniBorderVisibility,
                         borderWidth = .8.dp
                     )

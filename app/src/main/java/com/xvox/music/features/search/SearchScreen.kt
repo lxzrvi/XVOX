@@ -722,14 +722,7 @@ private fun SearchBarComponent(
             // Clear glass with Prismal's dynamic specular edge instead of a drawn hairline. Falls
             // back to the plain bar surface when the shell has no backdrop.
             .xvoxClearGlass(radius = 24.dp)
-            .xvoxLiveBlur(
-                shape = RoundedCornerShape(24.dp),
-                level = XvoxBlurLevel.Chrome,
-                baseColor = Color.Transparent,
-                sky = sky ?: com.xvox.music.core.ui.blur.LocalXvoxSurfaceSky.current,
-                borderAlpha = 0f,
-                borderWidth = 0.dp
-            )
+            .background(if (colors.isLight) Color.White.copy(alpha = .30f) else Color.White.copy(alpha = .05f))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
