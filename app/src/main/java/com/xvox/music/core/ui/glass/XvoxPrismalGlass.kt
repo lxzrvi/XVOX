@@ -3,13 +3,18 @@ package com.xvox.music.core.ui.glass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.drawPrismalGlass
 import com.styropyr0.prismal.prismalGlassEffects
 import com.styropyr0.prismal.shapes.PrismalCapsule
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.sources.PrismalGlassLayer
+import com.styropyr0.prismal.sources.rememberPrismalMergedSource
 import com.styropyr0.prismal.specular.PrismalSpecular
 
 /**
@@ -24,7 +29,15 @@ val LocalXvoxPrismalBackdrop = staticCompositionLocalOf<PrismalGlassLayer?> { nu
  * subtree than the page that owns the layer.
  */
 object XvoxPrismalHolder {
+    /** Page content recorded by the Stage (lists, headers, ambient glow). */
     var layer: PrismalGlassLayer? = null
+
+    /**
+     * The literal app backdrop (wallpaper / gradient / theme fill) recorded at the root. Prismal
+     * chrome that must frost what is *behind* the page — the bottom bar, the mini player — merges
+     * this with [layer] via [xvoxPrismalChromeSource].
+     */
+    var wallpaper: PrismalGlassLayer? = null
 }
 
 /** The layer the chrome should refract: the nearest provider, else the published one. */
@@ -40,7 +53,7 @@ internal fun xvoxPrismalLayer(): PrismalGlassLayer? =
  */
 @Composable
 fun Modifier.xvoxClearGlass(radius: Dp? = null, specular: Boolean = true): Modifier {
-    val backdrop = xvoxPrismalLayer() ?: return this
+    val backdrop = xvoxClearGlassBackdrop() ?: return this
     val density = LocalDensity.current
     return this.drawPrismalGlass(
         backdrop = backdrop,
@@ -48,4 +61,30 @@ fun Modifier.xvoxClearGlass(radius: Dp? = null, specular: Boolean = true): Modif
         effects = prismalGlassEffects(density),
         specular = { if (specular) PrismalSpecular.Default else null }
     )
+}
+
+/**
+ * Wallpaper + page as one Prismal source, for chrome that floats over both (nav bar, mini player,
+ * the search capsule). Falls back to whichever layer has published so far.
+ */
+@Composable
+internal fun xvoxClearGlassBackdrop(): PrismalBackdrop {
+    val page = xvoxPrismalLayer()
+    val wallpaper = XvoxPrismalHolder.wallpaper
+    return when {
+        page != null && wallpaper != null -> rememberPrismalMergedSource(wallpaper, page)
+        page != null -> page
+        wallpaper != null -> wallpaper
+        else -> XvoxEmptyPrismalBackdrop
+    }
+}
+
+/** Type-safe no-op source so glass surfaces can always bind on the first frame. */
+private object XvoxEmptyPrismalBackdrop : PrismalBackdrop {
+    override val isCoordinatesDependent: Boolean = false
+    override fun DrawScope.drawPrismalGlass(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)?
+    ) {}
 }

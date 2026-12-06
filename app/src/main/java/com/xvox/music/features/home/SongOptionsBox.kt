@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xvox.music.R
 import com.xvox.music.core.design.theme.XvoxRed
+import com.xvox.music.core.design.theme.XvoxContinuousShape
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.model.Song
 import com.xvox.music.core.ui.effects.xvoxPressScale
@@ -101,7 +102,7 @@ fun SongOptionsBox(
     val label = if (dark) Color.White.copy(alpha = .92f) else Color(0xFF1A1A1A)
     val separator = if (dark) Color.White.copy(alpha = .10f) else Color.Black.copy(alpha = .09f)
     val pressedFill = if (dark) Color.White.copy(alpha = .10f) else Color.Black.copy(alpha = .07f)
-    val menuShape = RoundedCornerShape(30.dp)
+    val menuShape = XvoxContinuousShape(30.dp)
 
     Column(
         modifier = if (lifted) Modifier.fillMaxWidth() else Modifier.width(300.dp).padding(vertical = 12.dp),
@@ -158,7 +159,7 @@ fun SongOptionsBox(
             // Like, Share and Delete as icon tiles along the top of the panel.
             Row(
                 // Icon-only row: Like, Share and Delete carry no captions, exactly as asked.
-                modifier = Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 10.dp),
+                modifier = Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 MenuTile(

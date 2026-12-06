@@ -1,5 +1,6 @@
 package com.xvox.music.core.design.kit
 
+import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
@@ -126,15 +127,10 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
 import io.github.neoruaa.glasmio.icons.SfSymbol
-import io.github.neoruaa.glasmio.scaffold.GlasmioFloatingSearch
-import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationBarWithTrailingItem
-import io.github.neoruaa.glasmio.scaffold.glasmioNavigationScrollHint
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioNavigationScrollState
-import io.github.neoruaa.glasmio.scaffold.rememberGlasmioSearchTransition
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -191,7 +187,6 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     var libraryMode by rememberSaveable { mutableStateOf(XvoxHomeLibraryMode.RECENT) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by remember { mutableStateOf(TextFieldValue()) }
-    var searchBounds by remember { mutableStateOf<Rect?>(null) }
     // Artist / playlist / album detail pages open inside Home's list; this exits them.
     var detailMode by remember { mutableStateOf<XvoxHomeLibraryMode?>(null) }
     var detailExitKey by remember { mutableLongStateOf(0L) }
@@ -251,10 +246,12 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
         )
     }
     val onExpand = remember(navigationScroll) { { navigationScroll.expand() } }
-    val searchLayer = rememberLayerBackdrop()
-    val searchBackdrop = rememberCombinedBackdrop(backdrop, searchLayer)
-    val searchTransition = rememberGlasmioSearchTransition(searchActive)
-    val morph by searchTransition.progressState
+    // Chrome retires while search is open; no Glasmio morph — the field lives on StageSearchPage.
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (searchActive) 0f else 1f,
+        animationSpec = tween(280),
+        label = "stageChromeAlpha"
+    )
 
     // Only the two fields the stage needs are collected, so playback ticks never recompose it.
     val currentId by remember(playerVm) {
@@ -279,14 +276,6 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
         }
     }
 
-    val items = remember {
-        listOf(
-            GlasmioTabItem(HomeIndex, "Home", SfSymbol.HouseFilled),
-            GlasmioTabItem(LibraryIndex, "Library", SfSymbol.MusicNoteSquareStackFilled),
-            GlasmioTabItem(ArtistsIndex, "Artists", SfSymbol.Microphone),
-            GlasmioTabItem(SettingsIndex, "Settings", SfSymbol.Gearshape)
-        )
-    }
     val navEntries = remember {
         listOf(
             StageNavEntry(HomeIndex, "Home", SfSymbol.HouseFilled),
@@ -304,26 +293,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     XvoxGlassEnvironment(backdrop = backdrop) {
         GlasmioIconProvider(resolver = XvoxSfIcons.Resolver) {
             Box(modifier.fillMaxSize()) {
-                GlasmioFloatingSearch(
-                    active = searchActive,
-                    query = query,
-                    onQueryChange = { query = it },
-                    // Keyboard Search keeps the results page open.
-                    onSearch = { },
-                    onDismiss = {
-                        searchActive = false
-                        query = TextFieldValue()
-                    },
-                    placeholder = "Search",
-                    cancelLabel = "Cancel",
-                    // Tapping search never raises the keyboard.
-                    autoFocus = false,
-                    // The field frosts the search page it sits on, never the Home page behind it.
-                    backdrop = searchBackdrop,
-                    transition = searchTransition,
-                    sourceBoundsInWindow = searchBounds
-                ) {
-                    Box(Modifier.fillMaxSize().nestedScroll(navigationScroll.nestedScrollConnection)) {
+                Box(Modifier.fillMaxSize().nestedScroll(navigationScroll.nestedScrollConnection)) {
                         // The page is its own recorded layer: every floating glass element samples
                         // it together with the wallpaper. The bar below is a sibling, never inside.
                         Box(
@@ -438,11 +408,16 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                 query = TextFieldValue()
                             }
                             StageSearchPage(
-                                modifier = Modifier.layerBackdrop(searchLayer),
-                                query = query.text,
+                                modifier = Modifier,
+                                query = query,
+                                onQueryChange = { query = it },
+                                onDismiss = {
+                                    searchActive = false
+                                    query = TextFieldValue()
+                                },
                                 songs = homeSongs,
                                 currentSongId = currentId,
-                                topPadding = statusTop + 84.dp,
+                                topPadding = statusTop + 16.dp,
                                 bottomPadding = navBottom + 24.dp,
                                 onPlay = { song, list ->
                                     playerVm.setQueue(list)
@@ -451,13 +426,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             )
                         }
 
-                        // The bar and the mini player retire into the search field together: one
-                        // smooth fade spread across Glasmio's whole morph clock, with no scaling,
-                        // so bar and search capsule overlap and read as one blending shape both
-                        // when search opens and when it closes.
-                        if (morph < .999f) {
-                            val t = ((morph - .05f) / .85f).coerceIn(0f, 1f)
-                            val barAlpha = 1f - t * t * (3f - 2f * t)
+                        // The bar and the mini player retire while search is open.
+                        if (chromeAlpha > .001f) {
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
@@ -468,7 +438,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         // ModulateAlpha fades each draw call instead of rendering into
                                         // an offscreen layer, which would crop the glass shadow and rim.
                                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                                        alpha = barAlpha
+                                        alpha = chromeAlpha
                                     }
                             ) {
                                 StageMiniPlayer(
@@ -478,11 +448,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                     onToggle = { playerVm.togglePlay() },
                                     onNext = { playerVm.playNext() },
                                     onPrevious = { playerVm.playPrevious() },
-                                    onOpen = { playerVm.openNowPlaying() },
-                                    backdrop = floatingBackdrop
+                                    onOpen = { playerVm.openNowPlaying() }
                                 )
-                                // XVOX's own bar (same glass and blur level as the mini player). It folds
-                                // into a circle plus the search button as the page scrolls.
+                                // Prismal glass bar: folds into a circle plus the search button on scroll.
                                 StageNavBar(
                                     entries = navEntries,
                                     selectedKey = selectedIndex,
@@ -496,9 +464,6 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         searchActive = true
                                     },
-                                    onSearchBounds = { searchBounds = it },
-                                    // Frosts only the wallpaper / app background, never the page content.
-                                    backdrop = backdrop,
                                     maxBarWidth = StageBarMaxWidth,
                                     controlHeight = StageControlHeight,
                                     gap = StageControlGap,
@@ -507,7 +472,6 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             }
                         }
                     }
-                }
 
                 // Profile button: its centre lines up with the XVOX wordmark on the left.
                 XvoxProfileMenu(
@@ -518,12 +482,11 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
                         .padding(top = 11.dp, end = 16.dp)
-                        // A graphics layer only exists while search is morphing: an always-on layer
-                        // around the profile menu made its close animation flicker.
+                        // Fade with the rest of the chrome while search is open.
                         .then(
-                            if (morph > 0.001f) Modifier.graphicsLayer {
+                            if (chromeAlpha < .999f) Modifier.graphicsLayer {
                                 compositingStrategy = CompositingStrategy.ModulateAlpha
-                                alpha = 1f - morph
+                                alpha = chromeAlpha
                             } else Modifier
                         )
                 )
@@ -654,8 +617,7 @@ private fun BoxScope.StageMiniPlayer(
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onOpen: () -> Unit,
-    backdrop: Backdrop
+    onOpen: () -> Unit
 ) {
     var direction by remember { mutableIntStateOf(1) }
     val glass = LocalGlassColors.current
@@ -682,7 +644,15 @@ private fun BoxScope.StageMiniPlayer(
             opening = false
         }
     }
-    GlassSurface(
+    val miniBackdrop = com.xvox.music.core.ui.glass.xvoxClearGlassBackdrop()
+    val miniShape = { shape }
+    PrismalGlassSurface(
+        backdrop = miniBackdrop,
+        shape = miniShape,
+        blurRadius = com.xvox.music.core.design.kit.xvoxNavBlurRadius(),
+        tintAlpha = .38f,
+        refractionHeightPx = 16f,
+        refractionAmountPx = 28f,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .layout { measurable, c ->
@@ -734,11 +704,7 @@ private fun BoxScope.StageMiniPlayer(
                 alpha = 1f - .85f * l
                 translationY = -18.dp.toPx() * l
             }
-            .xvoxGlassRim(shape),
-        backdrop = backdrop,
-        shape = shape,
-        style = GlassSurfaceStyle.Navigation,
-        material = xvoxNavMaterial()
+            .xvoxGlassRim(shape)
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val showText = maxWidth > 250.dp

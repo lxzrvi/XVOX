@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xvox.music.R
+import com.xvox.music.core.design.theme.XvoxContinuousShape
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.ui.blur.XvoxBlurLevel
 import com.xvox.music.core.ui.blur.xvoxOverlayBlur
@@ -410,7 +412,7 @@ fun XvoxSheet(
             val requestedHeight: Dp? = requestedHeightPx
                 .takeIf { it > 0f }
                 ?.let { with(density) { it.coerceIn(1f, contentBoundedMaxHeightPx()).toDp() } }
-            val sheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+            val sheetShape = com.xvox.music.core.design.theme.XvoxContinuousShape(30.dp)
             val lockedEqualizerHeight = equalizerBaseHeightPx
                 .takeIf { presentation == XvoxBoxPresentation.EQUALIZER && requestedHeight == null && it > 0f }
                 ?.let { with(density) { it.toDp() } }
@@ -654,7 +656,7 @@ private fun XvoxCenteredBox(
     }
     // Centered choices paint their dim layer immediately and fade it only while closing.
     val scrimAlpha by animateFloatAsState(
-        targetValue = if (closing) 0f else .28f,
+        targetValue = if (closing) 0f else .4f,
         animationSpec = tween(
             durationMillis = if (closing) XvoxSheetExitMs else XvoxSheetEnterMs,
             easing = XvoxBoxEasing
@@ -714,7 +716,7 @@ private fun XvoxCenteredBox(
         val requestedHeight: Dp? = requestedHeightPx
             .takeIf { it > 0f }
             ?.let { with(density) { it.coerceIn(1f, maxCenteredHeightPx).toDp() } }
-        val centeredShape = RoundedCornerShape(24.dp)
+        val centeredShape = XvoxContinuousShape(14.dp)
         val centeredSizing = if (requestedHeight != null) {
             Modifier.height(requestedHeight)
         } else {
@@ -724,7 +726,7 @@ private fun XvoxCenteredBox(
         Box(
             Modifier
                 .matchParentSize()
-                .graphicsLayer { alpha = (scrimAlpha / .28f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = (scrimAlpha / .4f).coerceIn(0f, 1f) }
                 .xvoxLiveBlur(
                     shape = RoundedCornerShape(0.dp),
                     level = XvoxBlurLevel.SheetBackdrop,
@@ -753,7 +755,8 @@ private fun XvoxCenteredBox(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(.90f)
+                    .fillMaxWidth()
+                    .widthIn(max = 320.dp)
                     .then(centeredSizing)
                     .xvoxOverlayBlur(
                         shape = centeredShape,

@@ -1,7 +1,9 @@
-// EXACT CODE NAYI FILE BANAO (poori file) - koi extra kaam nahi. Path: app/src/main/java/com/xvox/music/features/home/XvoxHeldActionsBox.kt
 package com.xvox.music.features.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,24 +20,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import com.xvox.music.core.ui.icons.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xvox.music.core.design.theme.XvoxContinuousShape
 import com.xvox.music.core.design.theme.XvoxRed
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.ui.blur.xvoxGlassRim
 import com.xvox.music.core.ui.effects.xvoxPressScale
+import com.xvox.music.core.ui.icons.painterResource
 import com.xvox.music.core.ui.overlay.xvoxBoxScroll
 
-/** One row of a held-style menu: label on the left, icon on the right. */
+/** One row of a held-style menu: leading icon column, BitChord label metrics. */
 class XvoxHeldAction(
     val label: String,
     val icon: Int,
@@ -44,9 +48,10 @@ class XvoxHeldAction(
 )
 
 /**
- * Held-item menu for collections (playlist / artist / album), same look as the song long-press:
- * the item lifts off the blurred page as a cover card and its actions hang under it in one
- * frosted plate. Shown through XvoxBoxPresentation.HELD.
+ * Held-item menu for collections (playlist / artist / album) in BitChord's HeldContextMenu
+ * language: the item lifts as a cover card, actions hang beneath in one frosted plate with
+ * 44.dp rows, a 28.dp icon lane, 17.sp labels and 17.dp hairline separators.
+ * Shown through XvoxBoxPresentation.HELD.
  */
 @Composable
 fun XvoxHeldActionsBox(
@@ -59,9 +64,13 @@ fun XvoxHeldActionsBox(
 ) {
     val colors = XvoxTheme.colors
     val dark = !colors.isLight
-    val plate = (if (dark) Color.Black else Color.White).copy(alpha = .5f)
-    val hairline = if (dark) Color.White.copy(alpha = .10f) else Color.Black.copy(alpha = .08f)
-    val cardShape = RoundedCornerShape(22.dp)
+    val plate = (if (dark) Color.Black else Color.White).copy(alpha = com.xvox.music.core.ui.effects.XvoxGlassLevel.plateAlpha)
+    // BitChord iOS menu colours.
+    val label = if (dark) Color.White.copy(alpha = .92f) else Color(0xFF1A1A1A)
+    val separator = if (dark) Color.White.copy(alpha = .10f) else Color.Black.copy(alpha = .09f)
+    val pressedFill = if (dark) Color.White.copy(alpha = .10f) else Color.Black.copy(alpha = .07f)
+    val menuShape = XvoxContinuousShape(30.dp)
+    val cardShape = XvoxContinuousShape(18.dp)
     val coverShape = if (coverCircle) RoundedCornerShape(98.dp) else RoundedCornerShape(15.dp)
 
     Column(
@@ -70,10 +79,9 @@ fun XvoxHeldActionsBox(
     ) {
         Column(
             modifier = Modifier
-                .shadow(22.dp, cardShape, clip = false)
                 .clip(cardShape)
                 .background(plate)
-                .xvoxGlassRim(cardShape, hairlineColor = hairline)
+                .xvoxGlassRim(cardShape, hairlineColor = separator)
                 .then(if (onCoverClick != null) Modifier.xvoxPressScale(onClick = onCoverClick) else Modifier)
                 .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -100,32 +108,43 @@ fun XvoxHeldActionsBox(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(18.dp, cardShape, clip = false)
-                .clip(cardShape)
+                .clip(menuShape)
                 .background(plate)
-                .xvoxGlassRim(cardShape, hairlineColor = hairline)
+                .xvoxGlassRim(menuShape, hairlineColor = separator)
                 .heightIn(max = 330.dp)
                 .verticalScroll(scroll)
                 .xvoxBoxScroll(scroll)
+                .padding(vertical = 8.dp)
         ) {
             actions.forEachIndexed { index, action ->
-                val tint = if (action.destructive) XvoxRed else colors.primaryText
+                val ink = if (action.destructive) XvoxRed else label
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 46.dp)
-                        .xvoxPressScale(pressedScale = .985f, onClick = action.onClick)
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (pressed) pressedFill else Color.Transparent)
+                        .clickable(interactionSource = interaction, indication = null, onClick = action.onClick)
+                        .heightIn(min = 44.dp)
+                        .padding(start = 12.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(action.icon), null, tint = ink, modifier = Modifier.size(21.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        action.label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                        action.label, color = ink, fontSize = 17.sp, lineHeight = 21.sp,
+                        letterSpacing = (-0.3).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Icon(painterResource(action.icon), null, tint = tint.copy(alpha = .9f), modifier = Modifier.size(19.dp))
                 }
                 if (index != actions.lastIndex) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(.5.dp).background(hairline))
+                    Box(Modifier.fillMaxWidth().height(17.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(separator))
+                    }
                 }
             }
         }

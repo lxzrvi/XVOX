@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.coroutineScope
@@ -44,7 +45,10 @@ import coil3.compose.AsyncImage
 import com.xvox.music.core.ui.blur.rememberSky
 import com.xvox.music.core.ui.blur.sky
 import com.xvox.music.artwork.XvoxArtworkPreloader
+import com.styropyr0.prismal.sources.prismalGlassLayer
+import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import com.xvox.music.core.design.kit.xvoxGlassSource
+import com.xvox.music.core.ui.glass.XvoxPrismalHolder
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.design.theme.XvoxThemeMode
 import com.xvox.music.core.ui.XvoxStartupLoadingScreen
@@ -298,12 +302,15 @@ fun XvoxAppRoot(
                 // The image is blurred only when the master blur setting is enabled; scaling it
                 // slightly avoids hard image edges during the platform blur and keeps this static
                 // source cheap while page/chrome motion uses its own local Sky layers.
+                val wallpaperPrismal = rememberPrismalGlassLayer()
+                SideEffect { XvoxPrismalHolder.wallpaper = wallpaperPrismal }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(appBlurMod)
                         .then(if (graphicsSafe) Modifier else Modifier.sky(surfaceSky))
                         .xvoxGlassSource()
+                        .prismalGlassLayer(wallpaperPrismal)
                 ) {
                     Box(
                         modifier = Modifier

@@ -169,7 +169,7 @@ val LocalXvoxHeldLifted = compositionLocalOf { false }
 
 private val MenuPlateRadius = 30.dp
 private val LiftCardRadius = 18.dp
-private val LiftMenuWidth = 262.dp
+private val LiftMenuWidth = 256.dp
 
 /**
  * BitChord's HeldContextMenu: the held card, exactly as it was drawn, pops out of its list onto a
