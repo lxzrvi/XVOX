@@ -1,10 +1,16 @@
 package com.xvox.music.core.design.kit
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,16 +57,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalCapsule
 import com.xvox.music.R
+import com.xvox.music.core.design.theme.ProvideXvoxNowPlayingChrome
 import com.xvox.music.core.design.theme.XvoxContinuousShape
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.model.Song
 import com.xvox.music.core.ui.blur.xvoxGlassRim
 import com.xvox.music.core.ui.glass.xvoxClearGlassBackdrop
 import com.xvox.music.core.ui.icons.painterResource
+import com.xvox.music.features.home.HomeViewModel
+import com.xvox.music.features.home.XvoxSongActions
 import com.xvox.music.features.home.XvoxSongArtwork
+import com.xvox.music.player.nowplaying.XvoxNowPlaying
+import com.xvox.music.player.playback.MainPlayerViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * PrismalAGSL search: large title, a liquid-glass capsule field with leading magnifier, trailing
@@ -307,6 +325,94 @@ fun StageSearchPage(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The full Now Playing screen, opened by tapping the mini player. It is the same screen the app
+ * has always had (its iOS layout follows the "UI style" setting), hosted here because the stage
+ * replaced the shell that used to host it.
+ */
+@Composable
+fun StageNowPlayingHost(
+    playerVm: MainPlayerViewModel,
+    homeVm: HomeViewModel,
+    modifier: Modifier = Modifier
+) {
+    val prepared by remember(playerVm) {
+        playerVm.state.map { it.nowPlayingPrepared }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    if (!prepared) return
+    StageNowPlayingContent(playerVm, homeVm, modifier)
+}
+
+@Composable
+private fun StageNowPlayingContent(
+    playerVm: MainPlayerViewModel,
+    homeVm: HomeViewModel,
+    modifier: Modifier
+) {
+    val context = LocalContext.current
+    val player by playerVm.state.collectAsStateWithLifecycle()
+    val home by homeVm.state.collectAsStateWithLifecycle()
+    val song = player.queue.firstOrNull { it.id == player.currentSongId }
+        ?: home.songs.firstOrNull { it.id == player.currentSongId }
+        ?: return
+    BackHandler(enabled = player.nowPlayingVisible) { playerVm.closeNowPlaying() }
+    AnimatedVisibility(
+        visible = player.nowPlayingPrepared,
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
+        modifier = modifier
+            .fillMaxSize()
+            // A pull down from the top of the screen closes Now Playing. It only watches (never
+            // consumes), so scrolling and the player's own gestures keep working.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val topZone = down.position.y < size.height * .4f
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dy = change.position.y - down.position.y
+                        val dx = change.position.x - down.position.x
+                        if (topZone && dy > size.height * .16f && dy > kotlin.math.abs(dx) * 1.6f) {
+                            playerVm.closeNowPlaying()
+                            break
+                        }
+                    }
+                }
+            }
+    ) {
+        ProvideXvoxNowPlayingChrome {
+            XvoxNowPlaying(
+                song = song,
+                queue = player.queue,
+                queueOccurrenceIds = player.queueOccurrenceIds,
+                currentIndex = player.currentIndex,
+                isPlaying = player.isPlaying,
+                position = player.position,
+                duration = player.duration,
+                entranceEnabled = player.nowPlayingVisible,
+                onClose = { playerVm.closeNowPlaying() },
+                onDismissStart = { playerVm.beginNowPlayingDismissal() },
+                onTogglePlay = { playerVm.togglePlay() },
+                onPlayQueueIndex = { playerVm.playQueueIndex(it, keepPlayingState = true) },
+                onSeek = { playerVm.seekTo(it) },
+                isLiked = song.id in home.likedSongIds,
+                onToggleLiked = { homeVm.toggleLiked(song) },
+                onShare = { XvoxSongActions.share(context, song) },
+                isShuffleEnabled = player.isShuffleEnabled,
+                repeatMode = player.repeatMode,
+                onToggleShuffle = { playerVm.toggleShuffle() },
+                onToggleRepeat = { playerVm.toggleRepeat() },
+                shuffleMethod = player.shuffleMethod,
+                repeatTimesLeft = player.repeatTimesLeft,
+                playerStyle = player.playerStyle,
+                playingSource = player.playingSource
+            )
         }
     }
 }
