@@ -60,7 +60,7 @@ internal data class StageNavEntry(val key: Int, val label: String, val symbol: S
 
 /** The glass material the Settings "Glass blur" level stands for. Shared by the bar and the mini player. */
 internal fun xvoxNavMaterial(): NavigationGlassMaterial = when (XvoxGlassLevel.key) {
-    "clear" -> NavigationGlassMaterial.Clear
+    "clear" -> NavigationGlassMaterial.RegularSmall
     "small" -> NavigationGlassMaterial.RegularSmall
     "regular" -> NavigationGlassMaterial.RegularMedium
     else -> NavigationGlassMaterial.RegularLarge
@@ -119,12 +119,10 @@ internal fun BoxScope.StageNavBar(
         val capsuleW = lerp(barTotal - gap - controlHeight, controlHeight, p)
         val left = (maxWidth - barTotal) / 2
 
+        Box(Modifier.offset(x = left).width(capsuleW).height(controlHeight)) {
         GlassSurface(
-            modifier = Modifier.offset(x = left).width(capsuleW).height(controlHeight)
+            modifier = Modifier.fillMaxSize()
                 .xvoxGlassRim(RoundedCornerShape(50))
-                // Prismal on top of the Glasmio surface: real refraction of the page plus the
-                // dynamic specular edge, which is what makes the bar read as glass, not a slab.
-                .xvoxClearGlass(),
             backdrop = backdrop,
             shape = RoundedCornerShape(50),
             style = GlassSurfaceStyle.Navigation,
@@ -234,6 +232,9 @@ internal fun BoxScope.StageNavBar(
                         }
                 )
             }
+        }
+        // Prismal refraction drawn AFTER the Glasmio surface: behind it the glass was invisible.
+        Box(Modifier.fillMaxSize().xvoxClearGlass())
         }
 
         // Search button, a circle of its own.
