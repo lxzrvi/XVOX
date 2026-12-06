@@ -122,7 +122,7 @@ internal fun BoxScope.StageNavBar(
         Box(Modifier.offset(x = left).width(capsuleW).height(controlHeight)) {
         GlassSurface(
             modifier = Modifier.fillMaxSize()
-                .xvoxGlassRim(RoundedCornerShape(50))
+                .xvoxGlassRim(RoundedCornerShape(50)),
             backdrop = backdrop,
             shape = RoundedCornerShape(50),
             style = GlassSurfaceStyle.Navigation,
