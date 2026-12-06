@@ -1,5 +1,6 @@
 package com.xvox.music.features.home.allsongs
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
