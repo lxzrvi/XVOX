@@ -151,7 +151,6 @@ fun XvoxMiniPlayerCard(
                         borderColor = Color.Transparent,
                         borderAlpha = 0f,
                         glassEdge = false,
-                        borderAlpha = miniBorderVisibility,
                         borderWidth = .8.dp
                     )
                 } else {
