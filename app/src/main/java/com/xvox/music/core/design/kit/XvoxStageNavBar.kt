@@ -128,6 +128,8 @@ internal fun BoxScope.StageNavBar(
             style = GlassSurfaceStyle.Navigation,
             material = material
         ) {
+            // Above the surface material, below the icons: refraction without hiding the tabs.
+            Box(Modifier.fillMaxSize().xvoxClearGlass())
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val inset = 4.dp
                 val slotW = (capsuleW - inset * 2) / count
@@ -153,6 +155,7 @@ internal fun BoxScope.StageNavBar(
                     emphasis = GlassEmphasis.Prominent,
                     material = material
                 ) {
+                    Box(Modifier.fillMaxSize().xvoxClearGlass())
                     Box(Modifier.fillMaxSize().background(glass.content.copy(alpha = .08f)))
                 }
 
@@ -233,8 +236,6 @@ internal fun BoxScope.StageNavBar(
                 )
             }
         }
-        // Prismal refraction drawn AFTER the Glasmio surface: behind it the glass was invisible.
-        Box(Modifier.fillMaxSize().xvoxClearGlass())
         }
 
         // Search button, a circle of its own.
@@ -250,6 +251,7 @@ internal fun BoxScope.StageNavBar(
             material = material,
             onClick = onSearch
         ) {
+            Box(Modifier.fillMaxSize().xvoxClearGlass())
             SfIcon(SfSymbol.Search, "Search", tint = glass.content, size = 24.dp)
         }
     }
