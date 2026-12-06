@@ -7,6 +7,8 @@
 // =============================================================================================
 package com.xvox.music.core.ui.navigation
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import com.xvox.music.core.ui.glass.xvoxClearGlass
 import android.os.Build
 import androidx.compose.animation.core.Animatable
@@ -341,16 +343,9 @@ fun XvoxBottomBar(
     // Real frost: 8dp (light) .. 26dp (max) controlled by the global blur intensity.
     val blurDp = com.xvox.music.core.ui.blur.xvoxBandSafeDp(8f + 10f * intensity, LocalDensity.current.density)
     // With blur on, the material is a light tint so the blurred page shows THROUGH the glass.
-    // With Prismal glass the pill must be mostly clear, otherwise the refracted page is hidden
-    // behind the surface tint and the glass reads as a flat bar.
-    val prismalGlass = com.xvox.music.core.ui.glass.LocalXvoxPrismalBackdrop.current != null
-    val containerColor = colors.background.copy(
-        alpha = when {
-            prismalGlass -> navSurfaceAlpha * .18f
-            blurOn -> navSurfaceAlpha * .5f
-            else -> navSurfaceAlpha
-        }
-    )
+    // Clear glass, always: the tint is only a whisper so the page underneath reads through the
+    // pill. Anything heavier is what made the bar look like a solid slab.
+    val containerColor = colors.background.copy(alpha = navSurfaceAlpha * .20f)
     val accentColor = parseHexColor(chrome.pillIconColor) ?: colors.primaryAccent
     val inactiveColor = colors.mutedText.copy(alpha = .86f)
 
@@ -616,9 +611,20 @@ private fun LiquidBar(
                     } else Modifier
                 )
                 .then(dampedDragAnimation.modifier)
-                // Prismal clear glass on top of the bar surface: real refraction of the page plus a
-                // specular edge that travels with the light. No-op when the shell has no backdrop.
+                // Prismal refraction where it is available, and in every case a specular rim: a
+                // bright top edge melting into nothing at the bottom, never a flat hairline.
                 .xvoxClearGlass()
+                .border(
+                    width = .9.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (isDark) .38f else .70f),
+                            Color.White.copy(alpha = .10f),
+                            Color.White.copy(alpha = .02f)
+                        )
+                    ),
+                    shape = pillShape
+                )
                 .fillMaxSize()
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -14,7 +14,7 @@ fun Modifier.xvoxHeaderWash(accent: Color, isLight: Boolean, scroll: () -> Int):
     val top = -scroll().toFloat()
     val h = size.height * .68f
     if (top + h <= 0f) return@drawBehind
-    val a = if (isLight) .95f else .60f
+    val a = if (isLight) .78f else .40f
     drawRect(
         brush = Brush.verticalGradient(
             0f to accent.copy(alpha = a),
