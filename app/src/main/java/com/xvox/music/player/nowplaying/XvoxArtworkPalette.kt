@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -40,10 +41,14 @@ class XvoxArtworkPaletteLoader(
         // callers then need to use that song's themed wave palette rather than treating a generic
         // hash estimate as extracted cover colour.
         private val fallbackCache = android.util.LruCache<String, Boolean>(1024)
+        // Multi-colour swatches (4-6 cover colours) power the iOS Now Playing colour field.
+        private val swatchCache = android.util.LruCache<String, List<Color>>(512)
         private const val TargetSide = 64
         private const val SimilarRgbDistance = 48
         private const val SimilarRgbDistanceSquared = SimilarRgbDistance * SimilarRgbDistance
         private const val TinyClusterShare = .015f
+        /** RGB distance under which two cover clusters count as the same colour. */
+        private const val SwatchMinDistance = .16f
     }
 
     private data class Hsl(val hue: Float, val saturation: Float, val lightness: Float)
@@ -131,18 +136,7 @@ class XvoxArtworkPaletteLoader(
 
         var fellBack = false
         val result = withContext(Dispatchers.IO) {
-            val bitmap = uri?.let { coverUri ->
-                getCachedBitmap(coverUri) ?: runCatching {
-                    val loader = SingletonImageLoader.get(appContext)
-                    val request = ImageRequest.Builder(appContext)
-                        .data(coverUri)
-                        .size(TargetSide, TargetSide)
-                        .allowHardware(false)
-                        .build()
-                    val response = loader.execute(request)
-                    (response.image as? coil3.BitmapImage)?.bitmap
-                }.getOrNull()
-            }
+            val bitmap = uri?.let(::decodeCover)
             val extracted = bitmap?.let { source ->
                 runCatching { extract(source) }.getOrNull()
             }
@@ -159,62 +153,180 @@ class XvoxArtworkPaletteLoader(
         return result
     }
 
-    /**
-     * 64 × 64 RGB clustering deliberately favours the largest meaningful cover region. At this
-     * scale a 1.5% cluster is roughly sixty pixels: small title lettering or a badge falls away,
-     * while a genuine colourful region remains eligible.
-     */
-    private fun extract(bitmap: Bitmap): Color? {
-        if (bitmap.width <= 0 || bitmap.height <= 0) return null
+    /** Reduces the cover to the 64 × 64 sampling square, then always releases the scaled copy. */
+    private fun <T> withSamplingSquare(bitmap: Bitmap, block: (Bitmap) -> T): T {
         val resized = if (bitmap.width == TargetSide && bitmap.height == TargetSide) bitmap
         else Bitmap.createScaledBitmap(bitmap, TargetSide, TargetSide, true)
-
         try {
-            val clusters = ArrayList<RgbCluster>()
-            var opaqueSamples = 0
-
-            for (y in 0 until TargetSide) {
-                for (x in 0 until TargetSide) {
-                    val pixel = resized.getPixel(x, y)
-                    if (AndroidColor.alpha(pixel) < 224) continue
-                    val red = AndroidColor.red(pixel)
-                    val green = AndroidColor.green(pixel)
-                    val blue = AndroidColor.blue(pixel)
-
-                    var nearest: RgbCluster? = null
-                    var nearestDistance = Int.MAX_VALUE
-                    for (cluster in clusters) {
-                        val distance = cluster.distanceSquared(red, green, blue)
-                        if (distance < nearestDistance) {
-                            nearest = cluster
-                            nearestDistance = distance
-                        }
-                    }
-
-                    if (nearest != null && nearestDistance <= SimilarRgbDistanceSquared) {
-                        nearest.add(red, green, blue)
-                    } else {
-                        clusters += RgbCluster(red, green, blue)
-                    }
-                    opaqueSamples++
-                }
-            }
-
-            if (clusters.isEmpty() || opaqueSamples == 0) return null
-            val minimumMeaningfulPopulation = max(
-                4,
-                ceil(opaqueSamples.toDouble() * TinyClusterShare.toDouble()).toInt()
-            )
-            val meaningful = clusters.filter { it.population >= minimumMeaningfulPopulation }
-                .ifEmpty { clusters }
-            val dominant = meaningful.maxByOrNull { it.population } ?: return null
-
-            return adaptForBackground(
-                rgbColor(dominant.averageRed, dominant.averageGreen, dominant.averageBlue)
-            )
+            return block(resized)
         } finally {
             if (resized !== bitmap && !resized.isRecycled) resized.recycle()
         }
+    }
+
+    /**
+     * 64 × 64 RGB clustering. At this scale a 1.5% cluster is roughly sixty pixels, so small title
+     * lettering or a badge falls away while a genuine colourful region remains eligible.
+     * Loudest first, so callers can read either the single dominant region or the leading swatches.
+     */
+    private fun meaningfulClusters(square: Bitmap): List<RgbCluster> {
+        val clusters = ArrayList<RgbCluster>()
+        var opaqueSamples = 0
+
+        for (y in 0 until TargetSide) {
+            for (x in 0 until TargetSide) {
+                val pixel = square.getPixel(x, y)
+                if (AndroidColor.alpha(pixel) < 224) continue
+                val red = AndroidColor.red(pixel)
+                val green = AndroidColor.green(pixel)
+                val blue = AndroidColor.blue(pixel)
+
+                var nearest: RgbCluster? = null
+                var nearestDistance = Int.MAX_VALUE
+                for (cluster in clusters) {
+                    val distance = cluster.distanceSquared(red, green, blue)
+                    if (distance < nearestDistance) {
+                        nearest = cluster
+                        nearestDistance = distance
+                    }
+                }
+
+                if (nearest != null && nearestDistance <= SimilarRgbDistanceSquared) {
+                    nearest.add(red, green, blue)
+                } else {
+                    clusters += RgbCluster(red, green, blue)
+                }
+                opaqueSamples++
+            }
+        }
+
+        if (clusters.isEmpty() || opaqueSamples == 0) return emptyList()
+        val minimumMeaningfulPopulation = max(
+            4,
+            ceil(opaqueSamples.toDouble() * TinyClusterShare.toDouble()).toInt()
+        )
+        return clusters.filter { it.population >= minimumMeaningfulPopulation }
+            .ifEmpty { clusters }
+            .sortedByDescending { it.population }
+    }
+
+    /** The single cover colour Now Playing's backdrop and lyrics tint are built from. */
+    private fun extract(bitmap: Bitmap): Color? {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return null
+        return withSamplingSquare(bitmap) { square ->
+            val dominant = meaningfulClusters(square).firstOrNull() ?: return@withSamplingSquare null
+            adaptForBackground(
+                rgbColor(dominant.averageRed, dominant.averageGreen, dominant.averageBlue)
+            )
+        }
+    }
+
+    /**
+     * 4–6 colours straight out of the cover: the loudest distinct clusters, each pulled into a
+     * usable painted band (never pure black or blown-out white) so gradients over them stay rich.
+     * When a cover is nearly monochrome the list is completed with tonal relatives of its dominant
+     * colour, so the field always has enough shape to draw.
+     */
+    private fun extractSwatches(bitmap: Bitmap, count: Int): List<Color> {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return emptyList()
+        return withSamplingSquare(bitmap) { square ->
+            val picked = ArrayList<Color>()
+            for (cluster in meaningfulClusters(square)) {
+                val colour = adaptAsSwatch(cluster.averageRed, cluster.averageGreen, cluster.averageBlue)
+                if (picked.none { rgbDistance(it, colour) < SwatchMinDistance }) picked += colour
+                if (picked.size >= count) break
+            }
+            picked
+        }
+    }
+
+    /** Swatches keep more chroma and a wider lightness band than the single-background colour. */
+    private fun adaptAsSwatch(red: Int, green: Int, blue: Int): Color {
+        val hsl = rgbToHsl(red, green, blue)
+        val saturation = (hsl.saturation * .96f + .16f).coerceIn(0f, .94f)
+        val lightness = if (hsl.lightness <= .50f) {
+            .30f + .30f * hsl.lightness
+        } else {
+            .45f + .46f * (hsl.lightness - .50f)
+        }
+        return hslToColor(hsl.hue, saturation, lightness.coerceIn(.24f, .78f))
+    }
+
+    private fun rgbDistance(first: Color, second: Color): Float {
+        val red = first.red - second.red
+        val green = first.green - second.green
+        val blue = first.blue - second.blue
+        return kotlin.math.sqrt(red * red + green * green + blue * blue)
+    }
+
+    /** Hue-shifted relatives of one colour, used to top a near-monochrome cover up to six tones. */
+    private fun tintRelatives(base: Color, seed: String, count: Int): List<Color> {
+        val hsv = FloatArray(3)
+        AndroidColor.colorToHSV(base.toArgb(), hsv)
+        val hueOffset = (abs(seed.hashCode()) % 60).toFloat()
+        return (0 until count).map { index ->
+            val hue = (hsv[0] + hueOffset + (index + 1) * 41f) % 360f
+            val saturation = (hsv[1] * (1f + .05f * index)).coerceIn(.24f, .92f)
+            val value = (hsv[2] + .06f * ((index % 3) - 1)).coerceIn(.34f, .9f)
+            Color(AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value)))
+        }
+    }
+
+    /** Deterministic theme-tinted set for covers that cannot be read at all. */
+    private fun fallbackSwatches(seed: String, count: Int): List<Color> {
+        val base = fallback(seed)
+        val hsv = FloatArray(3)
+        AndroidColor.colorToHSV(base.toArgb(), hsv)
+        return (0 until count).map { index ->
+            val hue = (hsv[0] + index * (360f / count) * .62f) % 360f
+            val saturation = (hsv[1] * (0.8f + .06f * index)).coerceIn(.22f, .9f)
+            val value = (.40f + .06f * (index % 4)).coerceIn(.3f, .82f)
+            Color(AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value)))
+        }
+    }
+
+    private fun decodeCover(uri: Uri): Bitmap? =
+        getCachedBitmap(uri) ?: runCatching {
+            val loader = SingletonImageLoader.get(appContext)
+            val request = ImageRequest.Builder(appContext)
+                .data(uri)
+                .size(TargetSide, TargetSide)
+                .allowHardware(false)
+                .build()
+            val response = loader.execute(request)
+            (response.image as? coil3.BitmapImage)?.bitmap
+        }.getOrNull()
+
+    /** Warm, already-extracted swatches for the first frame; never decodes on the UI thread. */
+    fun cachedSwatches(uri: Uri?, songKey: String = ""): List<Color>? =
+        paletteCacheKey(uri, songKey).takeIf { it.isNotBlank() }?.let(swatchCache::get)
+
+    /**
+     * Loads the cover's 4–6 colour field. Always returns [count] colours so the caller can animate
+     * a fixed number of shapes and never flicker between two different list sizes.
+     */
+    suspend fun loadSwatches(uri: Uri?, songKey: String = "", count: Int = 6): List<Color> {
+        val key = paletteCacheKey(uri, songKey)
+        if (key.isBlank()) return fallbackSwatches(songKey, count)
+        swatchCache.get(key)?.let { cached -> return completeSwatches(cached, key, count) }
+
+        val result = withContext(Dispatchers.IO) {
+            val bitmap = uri?.let(::decodeCover)
+            val extracted = bitmap?.let { runCatching { extractSwatches(it, count) }.getOrNull() }
+            extracted.orEmpty()
+        }
+        val complete = completeSwatches(result, key, count)
+        swatchCache.put(key, complete)
+        return complete
+    }
+
+    private fun completeSwatches(picked: List<Color>, seed: String, count: Int): List<Color> {
+        if (picked.isEmpty()) return fallbackSwatches(seed, count)
+        if (picked.size >= count) return picked.take(count)
+        val filled = ArrayList(picked)
+        val relatives = tintRelatives(picked.first(), seed, count - picked.size)
+        filled += relatives
+        return filled.take(count)
     }
 
     /**

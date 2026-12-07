@@ -15,6 +15,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -313,17 +317,27 @@ fun XvoxNowPlaying(
     }
 
     var activeSettingsBox by rememberSaveable { mutableStateOf<String?>(null) }
+    // The iOS/Material three-dot plate (BitChord style) and the in-player queue are hosted here so
+    // their blur and their dismissal live outside the blurred player layer.
+    val altMenu = remember { XvoxNpMenuState() }
+    var queueBoxOpen by remember { mutableStateOf(false) }
     // Real (RenderEffect) blur of the whole player while an option sheet is open: smooth, not
     // pixelated, and no capture-layer recursion. Only with liquid glass ON.
     val npGlassOn = com.xvox.music.core.ui.chrome.LocalXvoxChromeStyle.current.glassBlurEnabled
     val npSheetBlur by animateDpAsState(
-        targetValue = if (activeSettingsBox != null && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
+        targetValue = if ((activeSettingsBox != null || altMenu.open || queueBoxOpen) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
         animationSpec = androidx.compose.animation.core.tween(260),
         label = "npSheetBlur"
     )
     // Ordinary setting sheets are live: this local value only supplies immediate UI state while
     // the persisted Settings flow catches up. Closing, Cancel, and Okay never roll back a change.
     var optionDraft by remember { mutableStateOf(settingsState) }
+    // iOS / Material ask for the queue from the player itself. The hosting stage does not own a
+    // queue sheet, so it opens here unless a caller supplied its own.
+    fun openQueue() {
+        val external = onQueue
+        if (external != null) external() else queueBoxOpen = true
+    }
     fun openSettingsBox(name: String) {
         optionDraft = settingsState
         if (name == "Customize") {
@@ -627,6 +641,26 @@ fun XvoxNowPlaying(
         }
     }
 
+    /**
+     * A Next/Previous press in the iOS and Material layouts has no release handler to lean on, so
+     * the cover travel itself commits: wait for the deck to rest, then play the previewed queue
+     * occurrence exactly like a released swipe does.
+     */
+    fun altNavigate(direction: Int) {
+        if (!movePreview(direction)) return
+        val target = previewIndex
+        val version = previewCommitVersion
+        scope.launch {
+            delay(
+                com.xvox.music.core.ui.miniplayer.XvoxPlayerTransitionMotion.Duration.toLong() + 40L
+            )
+            if (version == previewCommitVersion && previewGestureActive && previewIndex == target) {
+                commitPreview()
+            }
+        }
+    }
+
+
     LaunchedEffect(song.id) {
         lyricsViewModel.load(song)
     }
@@ -795,7 +829,7 @@ fun XvoxNowPlaying(
                         onDrag = { dy -> screenY = (screenY + dy).coerceAtLeast(0f) },
                         onEnd = { finishDragDismissal() },
                         onCancel = { returnToRest() },
-                        onUpDrag = if (!isLyricsShowing && !isLandscape && onQueue != null) { dy ->
+                        onUpDrag = if (!isLyricsShowing && !isLandscape) { dy ->
                             val cur = upStretch.value
                             val next = (cur - dy).coerceAtLeast(0f)
                             // Rubber band: resistance grows with the stretch.
@@ -805,7 +839,7 @@ fun XvoxNowPlaying(
                         onUpEnd = {
                             val open = upStretch.value > 70f
                             scope.launch {
-                                if (open) onQueue?.invoke()
+                                if (open) openQueue()
                                 upStretch.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .6f, stiffness = 380f))
                             }
                         }
@@ -895,9 +929,10 @@ fun XvoxNowPlaying(
         }
 
         val altLayout = settingsState.nowPlayingLayout.let { (it == "ios" || it == "material") }
-        if (altLayout) {
-            val isIos = settingsState.nowPlayingLayout == "ios"
-            val altActions = remember(song, isLiked, isLyricsShowing) {
+        val isIos = settingsState.nowPlayingLayout == "ios"
+        // Declared above the branch: the three-dot plate is hosted beside the player, not inside
+        // the iOS or Material page, and it needs the very same action set.
+        val altActions = remember(song, isLiked, isLyricsShowing) {
                 XvoxAltNpActions(
                     onClose = { dismiss() },
                     onMore = { openSettingsBox("Style") },
@@ -907,17 +942,19 @@ fun XvoxNowPlaying(
                     onRepeat = { onToggleRepeat?.invoke() },
                     onShuffleLong = { openSettingsBox("ShuffleMethod") },
                     onRepeatLong = { openSettingsBox("RepeatOptions") },
-                    onQueue = { onQueue?.invoke() },
+                    onQueue = { openQueue() },
                     onOutput = { openSettingsBox("Bluetooth") },
-                    onPrevious = { movePreview(-1) },
-                    onNext = { movePreview(1) },
+                    onPrevious = { altNavigate(-1) },
+                    onNext = { altNavigate(1) },
+                    onOpenMenu = { altMenu.show() },
                     onTogglePlay = onTogglePlay,
                     onSeek = onSeek,
                     onOpenLyrics = { setMode(1) },
                     onCloseLyrics = { setMode(0) },
                     onLyricsSettings = { openSettingsBox("Lyrics") }
-                )
-            }
+            )
+        }
+        if (altLayout) {
             val altArtwork: XvoxAltArtwork = { m, inset, pad, spacing, corner, depth ->
                 XvoxNowPlayingArtworkPager(
                     queue = queue,
@@ -948,7 +985,7 @@ fun XvoxNowPlaying(
                     isLiked = isLiked, isShuffleEnabled = isShuffleEnabled, repeatMode = repeatMode,
                     playingSource = playingSource, lyrics = lyricsState.lyrics, lyricsLoading = lyricsState.loading,
                     lyricsOpen = isLyricsShowing, accent = colors.primaryAccent, tone = paletteState.color, landscape = isLandscape,
-                    actions = altActions, artwork = altArtwork
+                    actions = altActions, artwork = altArtwork, menu = altMenu
                 )
             } else {
                 XvoxNowPlayingMaterialLayout(
@@ -956,7 +993,7 @@ fun XvoxNowPlaying(
                     isLiked = isLiked, isShuffleEnabled = isShuffleEnabled, repeatMode = repeatMode,
                     playingSource = playingSource, lyrics = lyricsState.lyrics, lyricsLoading = lyricsState.loading,
                     lyricsOpen = isLyricsShowing, tone = paletteState.color, landscape = isLandscape,
-                    actions = altActions, artwork = altArtwork
+                    actions = altActions, artwork = altArtwork, menu = altMenu
                 )
             }
         } else if (isLandscape) {
@@ -1650,6 +1687,83 @@ fun XvoxNowPlaying(
 
         }
         } // end of blurred player layer: sheets below are siblings, never blurred
+        // The BitChord-style three-dot plate: the blurred player is already underneath, so the
+        // plate only has to float and dim.
+        if (altMenu.open && !isCustomizing) {
+            XvoxNpMenu(
+                state = altMenu,
+                rows = npMenuRows(
+                    actions = altActions,
+                    isLiked = isLiked,
+                    isShuffleEnabled = isShuffleEnabled,
+                    repeatMode = repeatMode
+                ),
+                accent = colors.primaryAccent,
+                modifier = Modifier.zIndex(70f).fillMaxSize()
+            )
+        }
+
+        // Queue: the host has no sheet of its own, so the player shows its occurrence list.
+        if (queueBoxOpen) {
+            XvoxBox(
+                onDismiss = { queueBoxOpen = false },
+                title = "Queue",
+                modifier = Modifier.zIndex(30f)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp)
+                ) {
+                    itemsIndexed(queue) { index, item ->
+                        val isCurrent = queueOccurrenceIds.getOrNull(index)
+                            ?.let { it == queueOccurrenceIds.getOrNull(currentIndex) }
+                            ?: (index == currentIndex)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    queueBoxOpen = false
+                                    onPlayQueueIndex(index)
+                                }
+                                .padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            XvoxSongArtwork(
+                                artwork = item.artworkUri,
+                                requestSize = 96,
+                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(9.dp))
+                            )
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(
+                                    item.title,
+                                    color = if (isCurrent) colors.primaryAccent else colors.primaryText,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    item.artist,
+                                    color = colors.mutedText,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                fmtQueueTime(item.duration),
+                                color = colors.mutedText,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Alignment guides sit over the exact live player layout, never in a separate preview.
         if (isCustomizing) {
             NowPlayingAlignmentGuideOverlay(
