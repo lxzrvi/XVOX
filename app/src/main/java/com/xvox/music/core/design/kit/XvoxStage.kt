@@ -85,6 +85,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -126,6 +127,7 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
+import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioNavigationScrollState
 import io.github.neoruaa.glasmio.ui.GlasmioButton
@@ -161,6 +163,7 @@ private val LibraryModes = listOf(
 @Composable
 fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     val colors = XvoxTheme.colors
+    val glass = LocalGlassColors.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val prefs = remember { UserPreferencesRepository(context.applicationContext) }
@@ -215,7 +218,16 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     SideEffect { XvoxGlassLevel.key = glassLevel }
     // The bar style chosen in Settings: XVOX text pill, iOS Prismal droplet, or Material.
     val navStyleValue by prefs.navStyle.collectAsState(initial = "ios")
-    val navStyle = XvoxNavStyle.of(navStyleValue)
+    // One scroll state drives the whole bottom chrome: bar, mini player and their hide/stack rules.
+    val bottomScroll = remember { com.lxzrvi.xvox.ui.BottomBarScroll() }
+    val chromeStyle = when (navStyleValue.lowercase()) {
+        "xvox" -> com.lxzrvi.xvox.ui.NavStyle.XVOX
+        "material" -> com.lxzrvi.xvox.ui.NavStyle.MATERIAL
+        else -> com.lxzrvi.xvox.ui.NavStyle.IOS
+    }
+    val playerProgress by remember(playerVm) {
+        playerVm.state.map { it.position to it.duration }.distinctUntilChanged()
+    }.collectAsState(initial = 0L to 0L)
     val pageHaze = remember { dev.chrisbanes.haze.HazeState() }
     androidx.compose.runtime.DisposableEffect(capturePage, pageHaze) {
         com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze = if (capturePage) pageHaze else null
@@ -279,6 +291,39 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
         )
     }
 
+    // The bottom chrome's own items, in the same order as the stage tabs.
+    val chromeItems = remember(navEntries) {
+        navEntries.map { entry ->
+            com.lxzrvi.xvox.ui.NavItem(entry.label) { tint, _ ->
+                SfIcon(entry.symbol, entry.label, tint = tint, size = 24.dp)
+            }
+        }
+    }
+    val chromeAccent = colors.primaryAccent
+    val chromeOnAccent = if (chromeAccent.luminance() > .55f) Color.Black else Color.White
+    val miniPlayerSlot: @Composable () -> Unit = {
+        val song = currentSong
+        if (song != null) {
+            com.lxzrvi.xvox.ui.XvoxMiniPlayer(
+                style = chromeStyle,
+                dark = !colors.isLight,
+                title = song.title,
+                artist = song.artist,
+                isPlaying = isPlaying,
+                progress = {
+                    val (position, duration) = playerProgress
+                    if (duration <= 0L) 0f else (position.toFloat() / duration).coerceIn(0f, 1f)
+                },
+                onToggle = { playerVm.togglePlay() },
+                onNext = { playerVm.playNext() },
+                onClick = { playerVm.openNowPlaying() },
+                accent = chromeAccent,
+                onAccent = chromeOnAccent,
+                cover = { m -> XvoxSongArtwork(song, m) }
+            )
+        }
+    }
+
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topInset = statusTop + if (pageIndex == LibraryIndex || pageIndex == ArtistsIndex) 60.dp else 62.dp
@@ -287,7 +332,11 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     XvoxGlassEnvironment(backdrop = backdrop) {
         GlasmioIconProvider(resolver = XvoxSfIcons.Resolver) {
             Box(modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().nestedScroll(navigationScroll.nestedScrollConnection)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .nestedScroll(navigationScroll.nestedScrollConnection)
+                        .nestedScroll(bottomScroll.connection)
+                ) {
                         // The page is its own recorded layer: every floating glass element samples
                         // it together with the wallpaper. The bar below is a sibling, never inside.
                         Box(
@@ -420,51 +469,41 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             )
                         }
 
-                        // The bar and the mini player retire while search is open.
+                        // The bar and the mini player retire while search is open. One chrome
+                        // owns both: the styles, the sliding pill and the scroll hide rules.
                         if (chromeAlpha > .001f) {
-                            Box(
-                                Modifier
+                            com.lxzrvi.xvox.ui.XvoxBottomChrome(
+                                style = chromeStyle,
+                                dark = !colors.isLight,
+                                items = chromeItems,
+                                selected = selectedIndex,
+                                onSelect = { index ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedIndex = index
+                                    bottomScroll.show()
+                                },
+                                scroll = bottomScroll,
+                                modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .padding(bottom = 16.dp)
                                     .graphicsLayer {
-                                        // ModulateAlpha fades each draw call instead of rendering into
-                                        // an offscreen layer, which would crop the glass shadow and rim.
+                                        // ModulateAlpha fades each draw call instead of rendering
+                                        // into an offscreen layer, which would crop the shadows.
                                         compositingStrategy = CompositingStrategy.ModulateAlpha
                                         alpha = chromeAlpha
-                                    }
-                            ) {
-                                StageMiniPlayer(
-                                    compactProgress = navigationScroll.compactProgress,
-                                    song = currentSong,
-                                    playing = isPlaying,
-                                    onToggle = { playerVm.togglePlay() },
-                                    onNext = { playerVm.playNext() },
-                                    onPrevious = { playerVm.playPrevious() },
-                                    onOpen = { playerVm.openNowPlaying() }
-                                )
-                                // Bar style follows Settings: XVOX text pill, iOS Prismal, Material.
-                                StageNavBarHost(
-                                    style = navStyle,
-                                    entries = navEntries,
-                                    selectedKey = selectedIndex,
-                                    compactProgress = { navigationScroll.compactProgress.value },
-                                    onSelect = { key ->
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedIndex = key
                                     },
-                                    onExpand = onExpand,
-                                    onSearch = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        searchActive = true
-                                    },
-                                    maxBarWidth = StageBarMaxWidth,
-                                    controlHeight = StageControlHeight,
-                                    gap = StageControlGap,
-                                    sideMargin = StageSideMargin
-                                )
-                            }
+                                iosAccent = glass.accent,
+                                materialAccent = chromeAccent,
+                                materialOnAccent = chromeOnAccent,
+                                trailingBadge = 0,
+                                onTrailingClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    searchActive = true
+                                },
+                                trailingIcon = { tint ->
+                                    SfIcon(SfSymbol.Search, "Search", tint = tint, size = 24.dp)
+                                },
+                                miniPlayer = if (currentSong == null) null else miniPlayerSlot
+                            )
                         }
                     }
 
