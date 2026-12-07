@@ -222,11 +222,11 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     val designKey by prefs.designLanguage.collectAsState(initial = "xvox")
     val customNavKey by prefs.customNavStyle.collectAsState(initial = "ios")
     val customMiniKey by prefs.customMiniStyle.collectAsState(initial = "ios")
-    val customPlayingKey by prefs.customNowPlayingStyle.collectAsState(initial = "ios")
     val customLook = designKey == "custom"
     val navStyleKey = if (customLook) customNavKey else designKey
     val miniStyleKey = if (customLook) customMiniKey else designKey
-    val playingStyleKey = if (customLook) customPlayingKey else designKey
+    // Now Playing has no separate picker: it follows the same UI style as the chrome.
+    val playingStyleKey = designKey
     // One scroll state drives the whole bottom chrome: bar, mini player and their hide/stack rules.
     val bottomScroll = remember { com.lxzrvi.xvox.ui.BottomBarScroll() }
     val chromeStyle = com.lxzrvi.xvox.ui.NavStyle.of(navStyleKey)

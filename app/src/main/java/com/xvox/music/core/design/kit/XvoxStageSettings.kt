@@ -216,14 +216,6 @@ fun XvoxStageSettingsPage(
                         onSelected = { scope.launch { prefs.setCustomMiniStyle(it) } },
                         backdrop = backdrop
                     )
-                    val customPlaying by prefs.customNowPlayingStyle.collectAsState(initial = "ios")
-                    PickerRow(
-                        title = "Now playing",
-                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
-                        selected = customPlaying,
-                        onSelected = { scope.launch { prefs.setCustomNowPlayingStyle(it) } },
-                        backdrop = backdrop
-                    )
                 }
                 val glassLevel by prefs.glassMaterial.collectAsState(initial = "clear")
                 PickerRow(
