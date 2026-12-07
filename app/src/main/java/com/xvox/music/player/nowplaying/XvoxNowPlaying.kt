@@ -660,6 +660,31 @@ fun XvoxNowPlaying(
         }
     }
 
+    // One action set for the iOS page, the Material page and the three-dot plate: declared here,
+    // above the player surface, so the plate (a sibling of the blurred layer) can use it too.
+    val altActions = remember(song, isLiked, isLyricsShowing) {
+        XvoxAltNpActions(
+            onClose = { dismiss() },
+            onMore = { openSettingsBox("Style") },
+            onShare = { onShare?.invoke() ?: XvoxSongActions.share(context, song) },
+            onToggleLiked = { onToggleLiked?.invoke() },
+            onShuffle = { onToggleShuffle?.invoke() },
+            onRepeat = { onToggleRepeat?.invoke() },
+            onShuffleLong = { openSettingsBox("ShuffleMethod") },
+            onRepeatLong = { openSettingsBox("RepeatOptions") },
+            onQueue = { openQueue() },
+            onOutput = { openSettingsBox("Bluetooth") },
+            onPrevious = { altNavigate(-1) },
+            onNext = { altNavigate(1) },
+            onOpenMenu = { altMenu.show() },
+            onTogglePlay = onTogglePlay,
+            onSeek = onSeek,
+            onOpenLyrics = { setMode(1) },
+            onCloseLyrics = { setMode(0) },
+            onLyricsSettings = { openSettingsBox("Lyrics") }
+        )
+    }
+
 
     LaunchedEffect(song.id) {
         lyricsViewModel.load(song)
@@ -930,30 +955,6 @@ fun XvoxNowPlaying(
 
         val altLayout = settingsState.nowPlayingLayout.let { (it == "ios" || it == "material") }
         val isIos = settingsState.nowPlayingLayout == "ios"
-        // Declared above the branch: the three-dot plate is hosted beside the player, not inside
-        // the iOS or Material page, and it needs the very same action set.
-        val altActions = remember(song, isLiked, isLyricsShowing) {
-                XvoxAltNpActions(
-                    onClose = { dismiss() },
-                    onMore = { openSettingsBox("Style") },
-                    onShare = { onShare?.invoke() ?: XvoxSongActions.share(context, song) },
-                    onToggleLiked = { onToggleLiked?.invoke() },
-                    onShuffle = { onToggleShuffle?.invoke() },
-                    onRepeat = { onToggleRepeat?.invoke() },
-                    onShuffleLong = { openSettingsBox("ShuffleMethod") },
-                    onRepeatLong = { openSettingsBox("RepeatOptions") },
-                    onQueue = { openQueue() },
-                    onOutput = { openSettingsBox("Bluetooth") },
-                    onPrevious = { altNavigate(-1) },
-                    onNext = { altNavigate(1) },
-                    onOpenMenu = { altMenu.show() },
-                    onTogglePlay = onTogglePlay,
-                    onSeek = onSeek,
-                    onOpenLyrics = { setMode(1) },
-                    onCloseLyrics = { setMode(0) },
-                    onLyricsSettings = { openSettingsBox("Lyrics") }
-            )
-        }
         if (altLayout) {
             val altArtwork: XvoxAltArtwork = { m, inset, pad, spacing, corner, depth ->
                 XvoxNowPlayingArtworkPager(

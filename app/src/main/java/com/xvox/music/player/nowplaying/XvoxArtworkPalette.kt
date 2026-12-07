@@ -136,7 +136,7 @@ class XvoxArtworkPaletteLoader(
 
         var fellBack = false
         val result = withContext(Dispatchers.IO) {
-            val bitmap = uri?.let(::decodeCover)
+            val bitmap = uri?.let { coverUri -> decodeCover(coverUri) }
             val extracted = bitmap?.let { source ->
                 runCatching { extract(source) }.getOrNull()
             }
@@ -285,8 +285,10 @@ class XvoxArtworkPaletteLoader(
         }
     }
 
-    private fun decodeCover(uri: Uri): Bitmap? =
-        getCachedBitmap(uri) ?: runCatching {
+    /** Cache-first cover decode. Coil's execute is suspending, so this is too. */
+    private suspend fun decodeCover(uri: Uri): Bitmap? {
+        getCachedBitmap(uri)?.let { return it }
+        return runCatching {
             val loader = SingletonImageLoader.get(appContext)
             val request = ImageRequest.Builder(appContext)
                 .data(uri)
@@ -296,6 +298,7 @@ class XvoxArtworkPaletteLoader(
             val response = loader.execute(request)
             (response.image as? coil3.BitmapImage)?.bitmap
         }.getOrNull()
+    }
 
     /** Warm, already-extracted swatches for the first frame; never decodes on the UI thread. */
     fun cachedSwatches(uri: Uri?, songKey: String = ""): List<Color>? =
@@ -311,7 +314,7 @@ class XvoxArtworkPaletteLoader(
         swatchCache.get(key)?.let { cached -> return completeSwatches(cached, key, count) }
 
         val result = withContext(Dispatchers.IO) {
-            val bitmap = uri?.let(::decodeCover)
+            val bitmap = uri?.let { coverUri -> decodeCover(coverUri) }
             val extracted = bitmap?.let { runCatching { extractSwatches(it, count) }.getOrNull() }
             extracted.orEmpty()
         }
