@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -48,17 +49,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -119,7 +117,7 @@ class NavItem(
 
 @Stable
 class BottomBarScroll(private val rangePx: Float = 420f) {
-    /** 0 = bar visible, 1 = bar hidden */
+    /** 0 = bar visible, 1 = bar folded away */
     var hidden by mutableFloatStateOf(0f)
         private set
 
@@ -150,16 +148,15 @@ private fun barH(s: NavStyle): Dp = when (s) {
 private fun miniH(s: NavStyle): Dp = when (s) {
     NavStyle.XVOX -> 62.dp
     NavStyle.IOS -> 58.dp
-    NavStyle.MATERIAL -> 60.dp
+    NavStyle.MATERIAL -> 62.dp
 }
 
-/* ───────────────────────── glass surfaces ───────────────────────── */
+/** Inner padding every style keeps between the bar edge and its content. */
+private val BarInset = 7.dp
 
-/**
- * Prismal glass clipped to the given shape: blur, edge lens, specular rim. The blur is drawn by
- * the same layer that fills the shape, so nothing spills outside the capsule, and a soft shadow
- * under it gives the bar a physical edge.
- */
+/* ───────────────────────── surfaces ───────────────────────── */
+
+/** Prismal glass, clipped to the shape: iOS uses this for everything. */
 @Composable
 private fun GlassPanel(
     shape: Shape,
@@ -180,7 +177,6 @@ private fun GlassPanel(
     )
 }
 
-/** Round Prismal button, used for search and for the collapsed tab. */
 @Composable
 private fun GlassCircle(
     size: Dp,
@@ -202,15 +198,39 @@ private fun GlassCircle(
     )
 }
 
+/** Opaque surface: Material You never blurs, it sits solid on the content. */
 @Composable
-private fun Modifier.tap(onClick: () -> Unit): Modifier =
-    this.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+private fun SolidPanel(
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    fill: Color,
+    elevation: Dp = 8.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier
+            .shadow(elevation, shape, clip = false)
+            .clip(shape)
+            .background(fill, shape),
+        content = content
+    )
+}
+
+@Composable
+private fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    this.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        enabled = enabled,
+        onClick = onClick
+    )
 
 /* ───────────────────────── sliding strip ───────────────────────── */
 
 /**
- * Equal slots (extra = 0, Material) or a growing selected slot (extra > 0, XVOX). The pill follows
- * the finger immediately and settles with a spring; it never grows by itself in Material style.
+ * Equal slots (extra = 0) or one growing slot (extra > 0, XVOX). The indicator keeps the same
+ * inset on all four sides as it travels and as it grows, so the pill never touches the bar edge
+ * and the gap above and below it always matches the gap left and right.
  */
 @Composable
 fun SlidingStrip(
@@ -219,7 +239,7 @@ fun SlidingStrip(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     extra: Float = 0f,
-    inset: Dp = 6.dp,
+    inset: Dp = BarInset,
     pressScale: Float = 0.06f,
     enabled: Boolean = true,
     indicator: @Composable (pressed: Float) -> Unit,
@@ -243,7 +263,9 @@ fun SlidingStrip(
 
     LaunchedEffect(selected) { if (!touching) anim.animateTo(selected.toFloat(), spec) }
 
-    val unit = ((widthPx - 2 * insetPx) / (count + extra)).coerceAtLeast(1f)
+    // The track the slots live on: equal inset on every side of the strip.
+    val trackPx = (widthPx - 2 * insetPx).coerceAtLeast(1f)
+    val unit = (trackPx / (count + extra)).coerceAtLeast(1f)
     val stepPx = unit * (1f + extra / 2f)
 
     fun w(i: Int, p: Float) = 1f + extra * max(0f, 1f - abs(p - i))
@@ -257,8 +279,11 @@ fun SlidingStrip(
     val lo = floor(pos).toInt().coerceIn(0, count - 1)
     val hi = (lo + 1).coerceAtMost(count - 1)
     val t = (pos - lo).coerceIn(0f, 1f)
-    val indLeft = insetPx + lerp(left(lo, pos), left(hi, pos), t) * unit
-    val indWidth = lerp(w(lo, pos), w(hi, pos), t) * unit
+    val rawLeft = lerp(left(lo, pos), left(hi, pos), t) * unit
+    val rawWidth = lerp(w(lo, pos), w(hi, pos), t) * unit
+    // Clamp so the whole pill stays inside the track with the same inset on both sides.
+    val indWidth = rawWidth.coerceIn(1f, trackPx)
+    val indLeft = (insetPx + rawLeft).coerceIn(insetPx, insetPx + trackPx - indWidth)
 
     val gesture = if (!enabled) Modifier else Modifier.pointerInput(count, unit, extra) {
         awaitEachGesture {
@@ -309,18 +334,18 @@ fun SlidingStrip(
                 .offset { IntOffset(indLeft.roundToInt(), 0) }
                 .width(with(density) { indWidth.toDp() })
                 .fillMaxHeight()
-                .padding(vertical = inset)
+                .padding(inset)
                 .graphicsLayer {
                     val s = 1f + pressScale * pressed
                     scaleX = s; scaleY = s
                 }
         ) { indicator(pressed) }
 
-        Row(Modifier.fillMaxSize().padding(horizontal = inset)) {
+        Row(Modifier.fillMaxSize().padding(inset)) {
             for (i in 0 until count) {
                 val c = max(0f, 1f - abs(pos - i))
                 Box(
-                    Modifier.weight(w(i, pos)).fillMaxHeight(),
+                    Modifier.weight(w(i, pos)).fillMaxHeight().clipToBounds(),
                     contentAlignment = Alignment.Center
                 ) { item(i, c) }
             }
@@ -339,33 +364,46 @@ private fun Modifier.revealWidth(f: Float): Modifier = this
 
 /* ───────────────────────── strips ───────────────────────── */
 
-/** XVOX: the selected slot grows and reveals its label, driven by the finger. */
+/**
+ * XVOX: the selected slot grows to show its label. Everything inside keeps the same inset, so the
+ * growing pill stays centred between the bar edges instead of sticking to one side.
+ */
 @Composable
 private fun XvoxStrip(
     items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, dark: Boolean,
-    enabled: Boolean, modifier: Modifier,
+    enabled: Boolean, accent: Color, modifier: Modifier,
 ) {
     val on = if (dark) Color.White else Color.Black
     val off = if (dark) Color(0xFF9A9AA0) else Color(0xFF8E8E93)
+    val family = LocalTextStyle.current.fontFamily
     SlidingStrip(
         count = items.size, selected = selected, onSelect = onSelect, modifier = modifier,
-        extra = 1.0f, inset = 7.dp, enabled = enabled,
+        extra = 1.0f, inset = BarInset, enabled = enabled,
         indicator = {
             Box(
                 Modifier.fillMaxSize().background(
-                    if (dark) Color.White.copy(0.16f) else Color.Black.copy(0.07f), CircleShape
+                    if (dark) Color.White.copy(0.18f) else Color.Black.copy(0.08f), CircleShape
                 )
             )
         },
         item = { i, c ->
             val nav = items[i]
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 nav.icon(lerpColor(off, on, c), c > 0.5f)
                 Box(Modifier.revealWidth(c)) {
                     BasicText(
                         nav.label,
-                        modifier = Modifier.padding(start = 7.dp),
-                        style = TextStyle(color = on, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        modifier = Modifier.padding(start = BarInset),
+                        style = TextStyle(
+                            color = if (c > 0.5f) accent else on,
+                            fontFamily = family,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         maxLines = 1, softWrap = false,
                     )
                 }
@@ -374,30 +412,42 @@ private fun XvoxStrip(
     )
 }
 
-/** Material: equal slots, accent pill, badge. Nothing grows on its own. */
+/** Material: equal slots, tonal pill, badge. Solid — nothing grows on its own. */
 @Composable
 private fun MaterialStrip(
     items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, dark: Boolean,
     accent: Color, onAccent: Color, enabled: Boolean, modifier: Modifier,
 ) {
     val base = if (dark) Color.White else Color(0xFF0B0B0B)
+    val family = LocalTextStyle.current.fontFamily
     SlidingStrip(
         count = items.size, selected = selected, onSelect = onSelect, modifier = modifier,
-        extra = 0f, inset = 6.dp, enabled = enabled,
+        extra = 0f, inset = BarInset, enabled = enabled,
         indicator = { Box(Modifier.fillMaxSize().background(accent, CircleShape)) },
         item = { i, c ->
             val nav = items[i]
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
                 BasicText(
                     nav.label,
-                    style = TextStyle(color = lerpColor(base, onAccent, c), fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(
+                        color = lerpColor(base, onAccent, c),
+                        fontFamily = family,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
                 )
                 if (nav.badge > 0) {
                     Box(Modifier.size(22.dp).background(onAccent, CircleShape), contentAlignment = Alignment.Center) {
                         BasicText(
                             nav.badge.toString(),
-                            style = TextStyle(color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            style = TextStyle(
+                                color = accent, fontFamily = family,
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold
+                            )
                         )
                     }
                 }
@@ -406,7 +456,7 @@ private fun MaterialStrip(
     )
 }
 
-/** iOS: the real Prismal droplet tabs (glass, drag, stretch, lens) with icon over label. */
+/** iOS: straight Prismal — the droplet tab bar draws its own glass, lens and stretch. */
 @Composable
 private fun IosStrip(
     items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, dark: Boolean,
@@ -414,6 +464,7 @@ private fun IosStrip(
 ) {
     val indexProvider = remember(selected) { { selected } }
     val idle = if (dark) Color.White.copy(0.75f) else Color(0xCC3C3C43)
+    val family = LocalTextStyle.current.fontFamily
     PrismalGlassBottomTabs(
         selectedTabIndex = indexProvider,
         onTabSelected = { index -> if (index != selected) onSelect(index) },
@@ -434,6 +485,7 @@ private fun IosStrip(
                         nav.label,
                         style = TextStyle(
                             color = if (index == selected) accent else idle,
+                            fontFamily = family,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
@@ -448,14 +500,13 @@ private fun IosStrip(
 /* ───────────────────────── chrome ───────────────────────── */
 
 /**
- * The whole bottom chrome in one place.
- *
- * XVOX     : glass pill plus a glass search circle. On scroll the pill becomes a circle beside the
- *            search circle and the mini player takes all the room to its left.
- * iOS      : the Prismal droplet bar plus the glass search circle. On scroll the tabs become a
- *            circle on the left with the mini player centred beside it.
- * MATERIAL : one card holding the mini player and the pill, with the search circle beside it. On
- *            scroll only the pill part folds away and the mini player stays.
+ * XVOX     : glass pill beside a glass search circle. On scroll the pill folds into a circle next
+ *            to search and the mini player takes the room beside it.
+ * iOS      : pure Prismal — droplet bar, glass search circle and a glass mini player. On scroll the
+ *            tabs become a glass circle on the left with the mini player centred beside it.
+ * MATERIAL : solid dock — one card holding the mini player and the tabs, with a solid search
+ *            circle beside it. Scrolling folds the tabs away and a compact mini capsule takes the
+ *            lead, mirroring the dock reference.
  */
 @Composable
 fun XvoxBottomChrome(
@@ -480,6 +531,7 @@ fun XvoxBottomChrome(
     val collapsed = p > 0.5f
     val iconTint = if (dark) Color.White else Color.Black
     val current = items[selected.coerceIn(0, items.lastIndex)]
+    val solidFill = if (dark) Color(0xFF1C1C1E) else Color.White
 
     Column(
         modifier.fillMaxWidth().navigationBarsPadding()
@@ -487,17 +539,20 @@ fun XvoxBottomChrome(
         verticalArrangement = Arrangement.spacedBy(gap)
     ) {
         when (style) {
-            // One card: mini player joined to the pill. Scrolling folds only the pill away.
+            // ── Material: solid dock. Mini player and tabs share one card; scrolling folds the
+            // tabs away, leaving the mini player and a compact capsule beside it.
             NavStyle.MATERIAL -> {
                 Row(
-                    Modifier.fillMaxWidth().height(navH + if (miniPlayer != null) miniH(style) else 0.dp),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    val panelShape: Shape =
-                        if (miniPlayer != null) RoundedCornerShape(28.dp) else CircleShape
-                    GlassPanel(shape = panelShape, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        Column(Modifier.fillMaxSize()) {
+                    SolidPanel(
+                        shape = RoundedCornerShape(28.dp),
+                        fill = solidFill,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
                             if (miniPlayer != null) {
                                 Box(Modifier.fillMaxWidth().height(miniH(style))) {
                                     miniPlayer(Modifier.fillMaxWidth())
@@ -522,43 +577,58 @@ fun XvoxBottomChrome(
                             }
                         }
                     }
-                    GlassCircle(size = navH, onClick = onSearch) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            searchIcon(iconTint)
-                        }
+                    SolidPanel(shape = CircleShape, fill = solidFill) {
+                        Box(
+                            Modifier.size(navH).tap(onClick = onSearch),
+                            contentAlignment = Alignment.Center
+                        ) { searchIcon(iconTint) }
                     }
                 }
             }
 
-            // Glass pill + search circle; both fold into a compact row on scroll.
+            // ── XVOX and iOS: pill + search circle, then a compact row on scroll.
             NavStyle.XVOX, NavStyle.IOS -> {
+                val pillShape: Shape = CircleShape
                 if (!collapsed) {
                     if (miniPlayer != null) {
-                        Box(
-                            Modifier.fillMaxWidth()
-                                .graphicsLayer { alpha = 1f - p * 2f }
-                        ) { miniPlayer(Modifier.fillMaxWidth()) }
+                        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - p * 2f }) {
+                            miniPlayer(Modifier.fillMaxWidth())
+                        }
                     }
                     Row(
                         Modifier.fillMaxWidth().height(navH),
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassPanel(
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        ) {
-                            Box(Modifier.fillMaxSize()) {
-                                if (style == NavStyle.IOS) {
-                                    IosStrip(items, selected, onSelect, dark, iosAccent, Modifier.fillMaxSize())
-                                } else {
-                                    XvoxStrip(items, selected, onSelect, dark, interactive, Modifier.fillMaxSize())
+                        if (style == NavStyle.IOS) {
+                            // Prismal already draws the capsule; no second glass layer on top.
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                IosStrip(
+                                    items, selected, onSelect, dark, iosAccent,
+                                    Modifier.fillMaxWidth().height(navH)
+                                )
+                            }
+                        } else {
+                            GlassPanel(shape = pillShape, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                Box(Modifier.fillMaxSize()) {
+                                    XvoxStrip(
+                                        items, selected, onSelect, dark, interactive,
+                                        iosAccent, Modifier.fillMaxSize()
+                                    )
                                 }
                             }
                         }
-                        GlassCircle(size = navH, onClick = onSearch) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                searchIcon(iconTint)
+                        if (style == NavStyle.IOS) {
+                            GlassCircle(size = navH, onClick = onSearch) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    searchIcon(iconTint)
+                                }
+                            }
+                        } else {
+                            GlassCircle(size = navH, onClick = onSearch) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    searchIcon(iconTint)
+                                }
                             }
                         }
                     }
@@ -604,6 +674,10 @@ fun XvoxBottomChrome(
 
 /* ───────────────────────── mini player ───────────────────────── */
 
+/**
+ * The mini player in the language of the bar it sits in: glass for XVOX and iOS, a solid card for
+ * Material. Cover on the left, title and artist in the middle, progress ring and next on the right.
+ */
 @Composable
 fun XvoxMiniPlayer(
     style: NavStyle,
@@ -622,79 +696,66 @@ fun XvoxMiniPlayer(
 ) {
     val on = if (dark) Color.White else Color(0xFF0B0B0B)
     val muted = if (dark) Color(0xFF9A9AA0) else Color(0xFF6E6E73)
+    val family = LocalTextStyle.current.fontFamily
     val shape: Shape = if (style == NavStyle.MATERIAL) RoundedCornerShape(26.dp) else CircleShape
-    val coverSize = when (style) { NavStyle.XVOX -> 46.dp; NavStyle.IOS -> 42.dp; NavStyle.MATERIAL -> 48.dp }
+    val coverSize = when (style) { NavStyle.XVOX -> 46.dp; NavStyle.IOS -> 42.dp; NavStyle.MATERIAL -> 46.dp }
     val coverShape: Shape = when (style) {
         NavStyle.XVOX -> CircleShape
         NavStyle.IOS -> RoundedCornerShape(10.dp)
-        NavStyle.MATERIAL -> RoundedCornerShape(16.dp)
+        NavStyle.MATERIAL -> CircleShape
     }
-    val playBg = when (style) {
-        NavStyle.XVOX -> if (dark) Color(0xFF38383B) else Color(0xFFE8E8E8)
-        NavStyle.IOS -> Color.Transparent
-        NavStyle.MATERIAL -> accent
-    }
-    val playFg = if (style == NavStyle.MATERIAL) onAccent else on
+    val solidFill = if (dark) Color(0xFF232326) else Color.White
+    val ringBg = if (dark) Color(0xFF38383B) else Color(0xFFEDEDEF)
 
-    val iosLine = if (style == NavStyle.IOS) Modifier.drawBehind {
-        val pr = progress().coerceIn(0f, 1f)
-        val pad = 26.dp.toPx()
-        val h = 2.dp.toPx()
-        val y = this.size.height - h - 3.dp.toPx()
-        val full = this.size.width - 2 * pad
-        drawRoundRect(on.copy(0.12f), Offset(pad, y), Size(full, h), CornerRadius(h))
-        drawRoundRect(on.copy(0.55f), Offset(pad, y), Size(full * pr, h), CornerRadius(h))
-    } else Modifier
-
-    // The card itself samples the Prismal glass, so it blurs and rims like the bar next to it.
-    val glassShape = shape
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(miniH(style))
-            .shadow(10.dp, glassShape, clip = false)
-            .clip(glassShape)
-            .drawBehind {
-                drawRoundRect(
-                    color = if (dark) Color(0x331C1C1E) else Color(0x26FFFFFF),
-                    cornerRadius = CornerRadius(this.size.height / 2f, this.size.height / 2f)
+    val body: @Composable () -> Unit = {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(miniH(style))
+                .tap(onClick = onClick)
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            cover(Modifier.size(coverSize).clip(coverShape))
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        color = on, fontFamily = family,
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                    )
+                )
+                BasicText(
+                    artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(color = muted, fontFamily = family, fontSize = 12.sp)
                 )
             }
-            .then(iosLine)
-            .tap(onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        cover(Modifier.size(coverSize).clip(coverShape))
-        Column(Modifier.weight(1f)) {
-            BasicText(
-                title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = on, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            )
-            BasicText(
-                artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = muted, fontSize = 12.sp)
-            )
+            Box(Modifier.size(40.dp).tap(onClick = onNext), contentAlignment = Alignment.Center) {
+                NextGlyph(on)
+            }
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (style == NavStyle.MATERIAL) ringBg else Color.Transparent)
+                    .tap(onClick = onToggle),
+                contentAlignment = Alignment.Center
+            ) {
+                ProgressRing(
+                    progress = progress,
+                    ringColor = if (style == NavStyle.MATERIAL) accent else on.copy(alpha = .55f),
+                    trackColor = on.copy(alpha = .12f)
+                )
+                PlayPauseGlyph(isPlaying, on, 16.dp)
+            }
         }
-        Box(Modifier.size(40.dp).tap(onNext), contentAlignment = Alignment.Center) { NextGlyph(on) }
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(playBg).tap(onToggle)
-                .drawBehind {
-                    if (style != NavStyle.IOS) {
-                        val sw = 2.5.dp.toPx()
-                        val ins = 2.dp.toPx() + sw / 2
-                        drawArc(
-                            color = playFg.copy(0.9f), startAngle = -90f,
-                            sweepAngle = 360f * progress().coerceIn(0f, 1f), useCenter = false,
-                            topLeft = Offset(ins, ins),
-                            size = Size(this.size.width - 2 * ins, this.size.height - 2 * ins),
-                            style = Stroke(sw, cap = StrokeCap.Round)
-                        )
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) { PlayPauseGlyph(isPlaying, playFg, 18.dp) }
+    }
+
+    when (style) {
+        NavStyle.IOS -> GlassPanel(shape = shape, modifier = modifier) { body() }
+        NavStyle.XVOX -> GlassPanel(shape = shape, modifier = modifier) { body() }
+        NavStyle.MATERIAL -> SolidPanel(shape = shape, fill = solidFill, elevation = 0.dp, modifier = modifier) { body() }
     }
 }
 
@@ -728,6 +789,39 @@ private fun NextGlyph(tint: Color, boxSize: Dp = 20.dp) {
         }
         drawPath(path, tint)
         drawRoundRect(tint, Offset(w * 0.74f, h * 0.18f), Size(w * 0.14f, h * 0.64f), CornerRadius(w * 0.05f))
+    }
+}
+
+/** Thin progress arc, like the dock reference's ring. */
+@Composable
+private fun ProgressRing(
+    progress: () -> Float,
+    ringColor: Color,
+    trackColor: Color,
+    boxSize: Dp = 42.dp,
+    stroke: Dp = 2.2.dp
+) {
+    Canvas(Modifier.size(boxSize)) {
+        val inset = stroke.toPx() / 2f
+        val diameter = size.minDimension - 2 * inset
+        drawArc(
+            color = trackColor,
+            startAngle = -90f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(diameter, diameter),
+            style = Stroke(stroke.toPx())
+        )
+        drawArc(
+            color = ringColor,
+            startAngle = -90f,
+            sweepAngle = 360f * progress().coerceIn(0f, 1f),
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(diameter, diameter),
+            style = Stroke(stroke.toPx(), cap = StrokeCap.Round)
+        )
     }
 }
 
