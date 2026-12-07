@@ -127,6 +127,7 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
+import dev.chrisbanes.haze.hazeEffect
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioNavigationScrollState
@@ -301,6 +302,15 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     }
     val chromeAccent = colors.primaryAccent
     val chromeOnAccent = if (chromeAccent.luminance() > .55f) Color.Black else Color.White
+    // iOS style asks for a live blur behind its capsule; the page is already a haze source.
+    val chromeGlass = if (capturePage) {
+        Modifier.hazeEffect(
+            state = pageHaze,
+            style = dev.chrisbanes.haze.materials.HazeMaterials.ultraThin(colors.background)
+        )
+    } else {
+        Modifier
+    }
     val miniPlayerSlot: @Composable () -> Unit = {
         val song = currentSong
         if (song != null) {
@@ -319,6 +329,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                 onClick = { playerVm.openNowPlaying() },
                 accent = chromeAccent,
                 onAccent = chromeOnAccent,
+                glassModifier = chromeGlass,
                 cover = { m -> XvoxSongArtwork(song, m) }
             )
         }
@@ -491,6 +502,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         compositingStrategy = CompositingStrategy.ModulateAlpha
                                         alpha = chromeAlpha
                                     },
+                                glassModifier = chromeGlass,
                                 iosAccent = glass.accent,
                                 materialAccent = chromeAccent,
                                 materialOnAccent = chromeOnAccent,
