@@ -1,7 +1,7 @@
 // EXACT CODE REPLACE KARO (poori file) - koi extra kaam nahi. Path: app/src/main/java/com/xvox/music/core/ui/miniplayer/XvoxMiniPlayerCard.kt
 package com.xvox.music.core.ui.miniplayer
 
-import com.xvox.music.core.ui.glass.xvoxClearGlass
+import com.xvox.music.core.ui.glass.xvoxLiquidGlass
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
@@ -135,26 +135,16 @@ fun XvoxMiniPlayerCard(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
-            // Prismal clear glass: real refraction of the page and a specular edge that moves with
-            // the light. The old live-blur stays as the fallback when no backdrop is provided.
-            .xvoxClearGlass(radius = 28.dp)
             .then(
                 if (miniCoverStyle == "default") {
-                    Modifier.xvoxLiveBlur(
-                        shape = cardShape,
-                        level = XvoxBlurLevel.Chrome,
-                        // Mostly clear: Prismal's glass underneath does the material work, this is
-                        // only a whisper of theme tint so text keeps its contrast.
-                        baseColor = colors.background.copy(alpha = miniAlpha * .22f),
-                        sky = contentSky,
-                        // The specular edge comes from Prismal now, so no drawn border here.
-                        borderColor = Color.Transparent,
-                        borderAlpha = 0f,
-                        glassEdge = false,
-                        borderWidth = .8.dp
-                    )
+                    Modifier
+                        .xvoxLiquidGlass(
+                            radius = miniRadius,
+                            surface = if (colors.isLight) Color(0xFFFAFAFA).copy(alpha = .4f * miniAlpha)
+                            else Color(0xFF121212).copy(alpha = .4f * miniAlpha)
+                        )
+                        .clip(cardShape)
                 } else {
-                    // Cover-led modes retain their chosen artwork as the real background.
                     Modifier
                         .clip(cardShape)
                         .background(colors.background.copy(alpha = miniAlpha))

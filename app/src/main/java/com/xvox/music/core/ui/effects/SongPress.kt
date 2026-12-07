@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
@@ -44,7 +45,9 @@ fun Modifier.xvoxSongPress(
     /** How far the tile itself dips on long press. */
     pressedScale: Float = 0.96f,
     onPressedChange: ((Boolean) -> Unit)? = null,
-    hapticOnTap: Boolean = true
+    hapticOnTap: Boolean = true,
+    /** Card ke apne corner, taaki held copy ka shape same rahe. */
+    heldCorner: androidx.compose.ui.unit.Dp = 14.dp
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val haptics = LocalXvoxHaptics.current
@@ -106,7 +109,7 @@ fun Modifier.xvoxSongPress(
     // The lifted copy is drawn by the menu; the original steps aside so there is never a twin.
     val stepAside = Modifier.graphicsLayer {
         val lifted = XvoxLongPressOrigin.lifted
-        val at = capture.coordinates?.takeIf { it.isAttached }?.positionInWindow()
+        val at = capture.coordinates?.takeIf { it.isAttached }?.restingRect()?.topLeft
         alpha = if (lifted != null && at != null &&
             kotlin.math.abs(lifted.left - at.x) < 3f && kotlin.math.abs(lifted.top - at.y) < 3f) 0f else 1f
     }
@@ -125,7 +128,7 @@ fun Modifier.xvoxSongPress(
             haptics.heavy()
             // Record where the card is and ask the next frame to photograph it, then open the menu.
             capture.coordinates?.takeIf { it.isAttached }?.let { coordinates ->
-                val item = XvoxHeldItem(Rect(coordinates.positionInWindow(), coordinates.size.toSize()))
+                val item = XvoxHeldItem(coordinates.restingRect(), heldCorner)
                 XvoxLongPressOrigin.record(item)
                 XvoxLongPressOrigin.capturing = true
                 capture.pending = item
@@ -157,6 +160,16 @@ fun Modifier.xvoxSongPress(
                 }
             }
         }
+}
+
+/** Bina press-scale wali asli jagah: centre scale se nahi hilta. */
+private fun LayoutCoordinates.restingRect(): Rect {
+    val full = size.toSize()
+    val centre = localToWindow(androidx.compose.ui.geometry.Offset(full.width / 2f, full.height / 2f))
+    return Rect(
+        centre.x - full.width / 2f, centre.y - full.height / 2f,
+        centre.x + full.width / 2f, centre.y + full.height / 2f
+    )
 }
 
 private class XvoxHoldCapture {

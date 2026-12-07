@@ -660,7 +660,7 @@ private fun IosControls(
         }
         Spacer(Modifier.weight(.25f))
         // iOS bottom actions: lyrics and queue (audio output / Bluetooth live in Settings now).
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(46.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             // Active lyrics: light rounded-square plate with a dark glyph, like the BitChord toggle.
             AltIconButton(
                 R.drawable.ic_xvox_ios_lyrics,
@@ -671,6 +671,7 @@ private fun IosControls(
                 shape = RoundedCornerShape(14.dp),
                 onClick = if (lyricsActive) actions.onCloseLyrics else actions.onOpenLyrics
             )
+            AltIconButton(R.drawable.ic_xvox_headset, white.copy(alpha = .85f), 52.dp, iconSize = 26.dp, onClick = actions.onOutput)
             AltIconButton(R.drawable.ic_xvox_ios_list, white.copy(alpha = .85f), 52.dp, iconSize = 26.dp, onClick = actions.onQueue)
         }
         Spacer(Modifier.height(22.dp))
@@ -723,8 +724,9 @@ fun XvoxNowPlayingIosLayout(
         }
         val density = androidx.compose.ui.platform.LocalDensity.current
         val statusTop = with(density) { androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density).toDp() }
-        val coverY0 = statusTop + 22.dp
-        val coverSq = minOf(maxWidth, maxHeight * .52f)
+        val coverY0 = statusTop + 46.dp
+        val coverSq = minOf(maxWidth - 52.dp, maxHeight * .40f)
+        val coverX0 = (maxWidth - coverSq) / 2
         val coverH0 = coverY0 + coverSq
         // Stage 2 (full): lyrics page with bottom transport, reached by scrolling the lyrics.
         if (p > .01f) {
@@ -738,7 +740,7 @@ fun XvoxNowPlayingIosLayout(
         if (p < .99f) {
             IosControls(
                 song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, lyrics, accent, actions,
-                Modifier.fillMaxSize().navigationBarsPadding().padding(top = coverH0 - 30.dp)
+                Modifier.fillMaxSize().navigationBarsPadding().padding(top = coverH0)
                     // Scrolling the lyrics slides the whole control block down off the screen; scrolling
                     // back to the top brings it up again.
                     .graphicsLayer { alpha = (1f - p * 1.4f).coerceIn(0f, 1f); translationY = p * 420.dp.toPx() },
@@ -764,30 +766,27 @@ fun XvoxNowPlayingIosLayout(
         Box(Modifier.graphicsLayer { alpha = ((c - .3f) / .7f).coerceIn(0f, 1f); translationY = (1f - c) * 40.dp.toPx() }) {
             IosHeaderRow(song, actions, statusTop, showThumb = false)
         }
-        // Shared cover: full-width square that dissolves into the page; shrinks into the header on lyrics.
-        val w = androidx.compose.ui.unit.lerp(maxWidth, 58.dp, c)
-        val h = androidx.compose.ui.unit.lerp(coverSq, 58.dp, c)
-        val x = androidx.compose.ui.unit.lerp(0.dp, 22.dp, c)
+        // iOS cover: inset rounded square; pause par chhota, play par spring se bada.
+        val w = androidx.compose.ui.unit.lerp(coverSq, 58.dp, c)
+        val x = androidx.compose.ui.unit.lerp(coverX0, 22.dp, c)
         val y = androidx.compose.ui.unit.lerp(coverY0, statusTop + 26.dp, c)
-        val corner = androidx.compose.ui.unit.lerp(0.dp, 10.dp, c)
+        val corner = androidx.compose.ui.unit.lerp(14.dp, 10.dp, c)
+        val breathe by animateFloatAsState(
+            if (isPlaying) 1f else .82f,
+            spring(dampingRatio = .68f, stiffness = Spring.StiffnessLow), label = "iosBreathe"
+        )
+        val coverShape = RoundedCornerShape(corner)
         Box(
             Modifier
                 .absoluteOffset(x, y)
-                .size(w, h)
-                .clip(RoundedCornerShape(corner))
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = c),
-                            .2f * (1f - c) to Color.Black,
-                            (.72f + .28f * c) to Color.Black,
-                            1f to Color.Black.copy(alpha = c)
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
+                .size(w, w)
+                .graphicsLayer {
+                    val s = breathe + (1f - breathe) * c
+                    scaleX = s
+                    scaleY = s
                 }
+                .shadow(androidx.compose.ui.unit.lerp(24.dp, 4.dp, c), coverShape, clip = false)
+                .clip(coverShape)
         ) { artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false) }
         // Tapping the small cover closes the lyrics (stages 1 and 2).
         if (lyricsOpen) {

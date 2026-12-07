@@ -13,7 +13,10 @@ import androidx.compose.ui.graphics.ImageBitmap
  * arrives a frame after the hold, which is why it is state. (Ported from BitChord.)
  */
 @Stable
-class XvoxHeldItem internal constructor(val bounds: Rect) {
+class XvoxHeldItem internal constructor(
+    val bounds: Rect,
+    val corner: androidx.compose.ui.unit.Dp
+) {
     var image: ImageBitmap? by mutableStateOf(null)
         internal set
 }

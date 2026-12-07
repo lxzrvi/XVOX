@@ -168,7 +168,6 @@ fun XvoxHeldMenuHost(
 val LocalXvoxHeldLifted = compositionLocalOf { false }
 
 private val MenuPlateRadius = 30.dp
-private val LiftCardRadius = 18.dp
 private val LiftMenuWidth = 256.dp
 
 /**
@@ -191,9 +190,9 @@ private fun XvoxLiftedMenu(
     val dark = !colors.isLight
     val plate = (if (dark) Color.Black else Color.White).copy(alpha = com.xvox.music.core.ui.effects.XvoxGlassLevel.plateAlpha)
     val hairline = if (dark) Color.White.copy(alpha = .10f) else Color.Black.copy(alpha = .06f)
-    val cardShape = RoundedCornerShape(LiftCardRadius)
     val platePadding = 4.dp
-    val pictureShape = RoundedCornerShape(LiftCardRadius - platePadding)
+    val cardShape = RoundedCornerShape(held.corner + platePadding)
+    val pictureShape = RoundedCornerShape(held.corner)
     val insets = WindowInsets.safeDrawing
     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
 
@@ -246,7 +245,7 @@ private fun XvoxLiftedMenu(
                         bitmap = image,
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize().padding(platePadding)
+                        modifier = Modifier.fillMaxSize().padding(platePadding).clip(pictureShape)
                     )
                 }
             }
@@ -267,14 +266,12 @@ private fun XvoxLiftedMenu(
         val backdrop = measurables[0].measure(Constraints.fixed(width, height))
 
         val itemBounds = held.bounds.translate(-overlayOffset)
-        // The plate at the card's own size, so at rest the picture on it is pixel for pixel what
-        // was held; a wide row is scaled down just enough to clear the screen edges.
+        // Card apne size aur apni jagah par hi rehta hai.
         val plateW = (itemBounds.width.roundToInt() + pad * 2).coerceAtLeast(1)
         val plateH = (itemBounds.height.roundToInt() + pad * 2).coerceAtLeast(1)
         val card = measurables[1].measure(Constraints.fixed(plateW, plateH))
-        val liftScale = ((width - margin * 2f) / plateW).coerceAtMost(1f)
-        val visualW = plateW * liftScale
-        val visualH = plateH * liftScale
+        val visualW = plateW.toFloat()
+        val visualH = plateH.toFloat()
 
         val menuWidth = (width - margin * 2).coerceAtMost(LiftMenuWidth.roundToPx()).coerceAtLeast(0)
         val menuMaxHeight = (bottom - top - visualH.roundToInt() - gap).coerceAtLeast(0)
@@ -282,17 +279,21 @@ private fun XvoxLiftedMenu(
             Constraints(minWidth = menuWidth, maxWidth = menuWidth, maxHeight = menuMaxHeight)
         )
 
-        val visualLeft = (itemBounds.center.x - visualW / 2f)
-            .coerceIn(margin.toFloat(), (width - margin - visualW).coerceAtLeast(margin.toFloat()))
-        var visualTop = (itemBounds.center.y - visualH / 2f)
+        // Sirf tab khisakta hai jab screen se bahar ho ya menu ki jagah na bache.
+        val visualLeft = (itemBounds.left - pad)
+            .coerceIn(-pad.toFloat(), (width - plateW + pad).toFloat().coerceAtLeast(-pad.toFloat()))
+        var visualTop = (itemBounds.top - pad)
             .coerceIn(top.toFloat(), (bottom - visualH).coerceAtLeast(top.toFloat()))
         val menuBelow: Boolean
         when {
             visualTop + visualH + gap + menu.height <= bottom -> menuBelow = true
             visualTop - gap - menu.height >= top -> menuBelow = false
             else -> {
-                menuBelow = true
-                visualTop = (bottom - menu.height - gap - visualH).coerceAtLeast(top.toFloat())
+                val upTop = (bottom - menu.height - gap - visualH).coerceAtLeast(top.toFloat())
+                val downTop = (top + menu.height + gap).toFloat()
+                    .coerceAtMost((bottom - visualH).coerceAtLeast(top.toFloat()))
+                menuBelow = visualTop - upTop <= downTop - visualTop
+                visualTop = if (menuBelow) upTop else downTop
             }
         }
         val visualCenterX = visualLeft + visualW / 2f
@@ -314,7 +315,7 @@ private fun XvoxLiftedMenu(
             backdrop.place(0, 0)
             card.placeWithLayer(cardX, cardY) {
                 val p = progress()
-                val scale = lerp(1f, liftScale, p)
+                val scale = lerp(1f, 1.02f, p)
                 scaleX = scale
                 scaleY = scale
                 translationX = lerp(fromDx, 0f, p)

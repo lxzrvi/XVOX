@@ -8,8 +8,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.drawPrismalGlass
+import com.styropyr0.prismal.effects.applyPrismalGlassEffects
 import com.styropyr0.prismal.prismalGlassEffects
 import com.styropyr0.prismal.shapes.PrismalCapsule
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
@@ -87,4 +89,27 @@ private object XvoxEmptyPrismalBackdrop : PrismalBackdrop {
         coordinates: LayoutCoordinates?,
         layerBlock: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)?
     ) {}
+}
+
+/** Same recipe as the Prismal tab bar: blur, edge lens, specular rim and a light surface tint. */
+@Composable
+fun Modifier.xvoxLiquidGlass(radius: Dp, surface: androidx.compose.ui.graphics.Color): Modifier {
+    val backdrop = xvoxClearGlassBackdrop()
+    val density = LocalDensity.current
+    return this.drawPrismalGlass(
+        backdrop = backdrop,
+        shape = { PrismalRoundedRectangle(radius) },
+        effects = {
+            applyPrismalGlassEffects(
+                density = density,
+                adaptiveLuminance = false,
+                luminance = .5f,
+                blurRadiusPx = with(density) { 4.dp.toPx() },
+                refractionHeightPx = with(density) { 16.dp.toPx() },
+                refractionAmountPx = with(density) { 28.dp.toPx() }
+            )
+        },
+        specular = { PrismalSpecular.Default },
+        onDrawSurface = { drawRect(surface) }
+    )
 }

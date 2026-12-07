@@ -438,7 +438,7 @@ private fun TopSongCard(
             // Exact size from the caller: no square lock, and a long press must not resize or
             // move the card — it stays exactly where it is.
             .clip(RoundedCornerShape(TopSongCardCorner))
-            .xvoxSongPress(onClick = onClick, onLongClick = onLongClick, pressedScale = 1f)
+            .xvoxSongPress(onClick = onClick, onLongClick = onLongClick, pressedScale = 1f, heldCorner = TopSongCardCorner)
     ) {
         val side = maxWidth
         XvoxSongArtwork(
