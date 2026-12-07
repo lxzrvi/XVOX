@@ -127,7 +127,6 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
-import dev.chrisbanes.haze.hazeEffect
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioNavigationScrollState
@@ -218,14 +217,20 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     val glassLevel by prefs.glassMaterial.collectAsState(initial = "clear")
     SideEffect { XvoxGlassLevel.key = glassLevel }
     // The bar style chosen in Settings: XVOX text pill, iOS Prismal droplet, or Material.
-    val navStyleValue by prefs.navStyle.collectAsState(initial = "ios")
+    // One UI style drives the tokens, the bar, the mini player and Now Playing. "Custom" lets each
+    // of the three pick its own language.
+    val designKey by prefs.designLanguage.collectAsState(initial = "xvox")
+    val customNavKey by prefs.customNavStyle.collectAsState(initial = "ios")
+    val customMiniKey by prefs.customMiniStyle.collectAsState(initial = "ios")
+    val customPlayingKey by prefs.customNowPlayingStyle.collectAsState(initial = "ios")
+    val customLook = designKey == "custom"
+    val navStyleKey = if (customLook) customNavKey else designKey
+    val miniStyleKey = if (customLook) customMiniKey else designKey
+    val playingStyleKey = if (customLook) customPlayingKey else designKey
     // One scroll state drives the whole bottom chrome: bar, mini player and their hide/stack rules.
     val bottomScroll = remember { com.lxzrvi.xvox.ui.BottomBarScroll() }
-    val chromeStyle = when (navStyleValue.lowercase()) {
-        "xvox" -> com.lxzrvi.xvox.ui.NavStyle.XVOX
-        "material" -> com.lxzrvi.xvox.ui.NavStyle.MATERIAL
-        else -> com.lxzrvi.xvox.ui.NavStyle.IOS
-    }
+    val chromeStyle = com.lxzrvi.xvox.ui.NavStyle.of(navStyleKey)
+    val miniStyle = com.lxzrvi.xvox.ui.NavStyle.of(miniStyleKey)
     val playerProgress by remember(playerVm) {
         playerVm.state.map { it.position to it.duration }.distinctUntilChanged()
     }.collectAsState(initial = 0L to 0L)
@@ -302,20 +307,12 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     }
     val chromeAccent = colors.primaryAccent
     val chromeOnAccent = if (chromeAccent.luminance() > .55f) Color.Black else Color.White
-    // iOS style asks for a live blur behind its capsule; the page is already a haze source.
-    val chromeGlass = if (capturePage) {
-        Modifier.hazeEffect(
-            state = pageHaze,
-            style = dev.chrisbanes.haze.materials.HazeMaterials.ultraThin(colors.background)
-        )
-    } else {
-        Modifier
-    }
-    val miniPlayerSlot: @Composable () -> Unit = {
+    val miniPlayerSlot: @Composable (Modifier) -> Unit = { slotModifier ->
         val song = currentSong
         if (song != null) {
             com.lxzrvi.xvox.ui.XvoxMiniPlayer(
-                style = chromeStyle,
+                modifier = slotModifier,
+                style = miniStyle,
                 dark = !colors.isLight,
                 title = song.title,
                 artist = song.artist,
@@ -329,7 +326,6 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                 onClick = { playerVm.openNowPlaying() },
                 accent = chromeAccent,
                 onAccent = chromeOnAccent,
-                glassModifier = chromeGlass,
                 cover = { m -> XvoxSongArtwork(song, m) }
             )
         }
@@ -502,19 +498,17 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         compositingStrategy = CompositingStrategy.ModulateAlpha
                                         alpha = chromeAlpha
                                     },
-                                glassModifier = chromeGlass,
                                 iosAccent = glass.accent,
                                 materialAccent = chromeAccent,
                                 materialOnAccent = chromeOnAccent,
-                                trailingBadge = 0,
-                                onTrailingClick = {
+                                onSearch = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     searchActive = true
                                 },
-                                trailingIcon = { tint ->
+                                searchIcon = { tint ->
                                     SfIcon(SfSymbol.Search, "Search", tint = tint, size = 24.dp)
                                 },
-                                miniPlayer = if (currentSong == null) null else miniPlayerSlot
+                                miniPlayer = if (currentSong == null) null else { m -> miniPlayerSlot(m) }
                             )
                         }
                     }
@@ -537,7 +531,15 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             } else Modifier
                         )
                 )
-                StageNowPlayingHost(playerVm = playerVm, homeVm = homeVm, modifier = Modifier.zIndex(20f))
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.xvox.music.core.design.theme.LocalXvoxDesign provides remember(playingStyleKey) {
+                        com.xvox.music.core.design.theme.xvoxDesignTokens(
+                            com.xvox.music.core.design.theme.XvoxDesignLanguage.from(playingStyleKey)
+                        )
+                    }
+                ) {
+                    StageNowPlayingHost(playerVm = playerVm, homeVm = homeVm, modifier = Modifier.zIndex(20f))
+                }
             }
         }
     }

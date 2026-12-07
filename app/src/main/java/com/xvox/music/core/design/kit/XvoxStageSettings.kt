@@ -184,21 +184,47 @@ fun XvoxStageSettingsPage(
                     onSelected = { v -> scope.launch { prefs.setFontSizeScale(v) } },
                     backdrop = backdrop
                 )
+                // One control for the whole look: the chosen style drives the design tokens,
+                // the navigation bar, the mini player and Now Playing. "Custom" unlocks each of
+                // the three separately.
                 PickerRow(
                     title = "UI style",
-                    options = listOf("xvox" to "XVOX", "material" to "Material 3", "ios" to "iOS"),
+                    options = listOf(
+                        "xvox" to "XVOX",
+                        "material" to "Material 3",
+                        "ios" to "iOS",
+                        "custom" to "Custom"
+                    ),
                     selected = design,
                     onSelected = { scope.launch { prefs.setDesignLanguage(it) } },
                     backdrop = backdrop
                 )
-                val navStyle by prefs.navStyle.collectAsState(initial = "ios")
-                PickerRow(
-                    title = "Navigation bar",
-                    options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
-                    selected = navStyle,
-                    onSelected = { scope.launch { prefs.setNavStyle(it) } },
-                    backdrop = backdrop
-                )
+                if (design == "custom") {
+                    val customNav by prefs.customNavStyle.collectAsState(initial = "ios")
+                    PickerRow(
+                        title = "Navigation bar",
+                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
+                        selected = customNav,
+                        onSelected = { scope.launch { prefs.setCustomNavStyle(it) } },
+                        backdrop = backdrop
+                    )
+                    val customMini by prefs.customMiniStyle.collectAsState(initial = "ios")
+                    PickerRow(
+                        title = "Mini player",
+                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
+                        selected = customMini,
+                        onSelected = { scope.launch { prefs.setCustomMiniStyle(it) } },
+                        backdrop = backdrop
+                    )
+                    val customPlaying by prefs.customNowPlayingStyle.collectAsState(initial = "ios")
+                    PickerRow(
+                        title = "Now playing",
+                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
+                        selected = customPlaying,
+                        onSelected = { scope.launch { prefs.setCustomNowPlayingStyle(it) } },
+                        backdrop = backdrop
+                    )
+                }
                 val glassLevel by prefs.glassMaterial.collectAsState(initial = "clear")
                 PickerRow(
                     title = "Glass blur",

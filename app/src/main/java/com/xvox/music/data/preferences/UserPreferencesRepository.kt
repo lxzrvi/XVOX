@@ -85,7 +85,9 @@ class UserPreferencesRepository(
         val fullscreenLyricsGradient = booleanPreferencesKey("fullscreen_lyrics_gradient")
         val hapticFeedbackEnabled = booleanPreferencesKey("haptic_feedback_enabled")
         val glassMaterial = stringPreferencesKey("glass_material")
-        val navStyle = stringPreferencesKey("nav_style")
+        val customNavStyle = stringPreferencesKey("custom_nav_style")
+        val customMiniStyle = stringPreferencesKey("custom_mini_style")
+        val customNowPlayingStyle = stringPreferencesKey("custom_now_playing_style")
         val hapticIntensity = stringPreferencesKey("haptic_intensity")
         val recentSearches = stringPreferencesKey("recent_searches")
 
@@ -759,9 +761,14 @@ class UserPreferencesRepository(
     val glassMaterial: Flow<String> = context.xvoxDataStore.data.map { it[Keys.glassMaterial] ?: "clear" }.distinctUntilChanged()
     suspend fun setGlassMaterial(v: String) { context.xvoxDataStore.edit { it[Keys.glassMaterial] = v } }
 
-    /** Which navigation bar the app draws: XVOX (text pill), iOS (Prismal droplet) or Material. */
-    val navStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.navStyle] ?: "ios" }.distinctUntilChanged()
-    suspend fun setNavStyle(v: String) { context.xvoxDataStore.edit { it[Keys.navStyle] = v } }
+
+    // Custom UI style: each surface picks its own language when "custom" is selected.
+    val customNavStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.customNavStyle] ?: "ios" }.distinctUntilChanged()
+    suspend fun setCustomNavStyle(v: String) { context.xvoxDataStore.edit { it[Keys.customNavStyle] = v } }
+    val customMiniStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.customMiniStyle] ?: "ios" }.distinctUntilChanged()
+    suspend fun setCustomMiniStyle(v: String) { context.xvoxDataStore.edit { it[Keys.customMiniStyle] = v } }
+    val customNowPlayingStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.customNowPlayingStyle] ?: "ios" }.distinctUntilChanged()
+    suspend fun setCustomNowPlayingStyle(v: String) { context.xvoxDataStore.edit { it[Keys.customNowPlayingStyle] = v } }
     suspend fun setHapticFeedbackEnabled(v: Boolean) { context.xvoxDataStore.edit { it[Keys.hapticFeedbackEnabled] = v } }
     suspend fun setHapticIntensity(v: String) { context.xvoxDataStore.edit { it[Keys.hapticIntensity] = v } }
     suspend fun setTheme(v: String) { context.xvoxDataStore.edit { it[Keys.theme] = v } }
