@@ -58,20 +58,22 @@ fun XvoxProfileMenu(
     prefs: UserPreferencesRepository,
     backdrop: Backdrop,
     onOpenSettings: () -> Unit,
+    onSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = XvoxTheme.colors
     val glass = LocalGlassColors.current
     var menuOpen by remember { mutableStateOf(false) }
     var editOpen by remember { mutableStateOf(false) }
-    // What to do once the menu has finished collapsing into its button: 1 = edit, 2 = settings.
+    // What to do once the menu has finished collapsing into its button: 1 = edit, 2 = settings,
+    // 3 = search.
     var afterClose by remember { mutableStateOf(0) }
 
     Box(modifier) {
         GlasmioMenu(
             expanded = menuOpen,
             onExpandedChange = { menuOpen = it },
-            itemCount = 2,
+            itemCount = 3,
             menuWidth = 220.dp,
             forceBelowAnchor = true,
             backdrop = backdrop,
@@ -79,6 +81,7 @@ fun XvoxProfileMenu(
                 when (afterClose) {
                     1 -> editOpen = true
                     2 -> onOpenSettings()
+                    3 -> onSearch()
                 }
                 afterClose = 0
             },
@@ -93,6 +96,15 @@ fun XvoxProfileMenu(
                 }
             }
         ) { menuBackdrop, close ->
+            GlasmioMenuItem(
+                title = "Search",
+                onClick = {
+                    afterClose = 3
+                    close()
+                },
+                systemName = "magnifyingglass",
+                backdrop = menuBackdrop
+            )
             GlasmioMenuItem(
                 title = "Edit profile",
                 onClick = {

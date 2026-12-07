@@ -191,6 +191,14 @@ fun XvoxStageSettingsPage(
                     onSelected = { scope.launch { prefs.setDesignLanguage(it) } },
                     backdrop = backdrop
                 )
+                val navStyle by prefs.navStyle.collectAsState(initial = "ios")
+                PickerRow(
+                    title = "Navigation bar",
+                    options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
+                    selected = navStyle,
+                    onSelected = { scope.launch { prefs.setNavStyle(it) } },
+                    backdrop = backdrop
+                )
                 val glassLevel by prefs.glassMaterial.collectAsState(initial = "clear")
                 PickerRow(
                     title = "Glass blur",

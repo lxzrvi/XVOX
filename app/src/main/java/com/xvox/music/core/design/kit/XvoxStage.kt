@@ -213,6 +213,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     // The blur level chosen in Settings is shared with the mini player and the long-press plates.
     val glassLevel by prefs.glassMaterial.collectAsState(initial = "clear")
     SideEffect { XvoxGlassLevel.key = glassLevel }
+    // The bar style chosen in Settings: XVOX text pill, iOS Prismal droplet, or Material.
+    val navStyleValue by prefs.navStyle.collectAsState(initial = "ios")
+    val navStyle = XvoxNavStyle.of(navStyleValue)
     val pageHaze = remember { dev.chrisbanes.haze.HazeState() }
     androidx.compose.runtime.DisposableEffect(capturePage, pageHaze) {
         com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze = if (capturePage) pageHaze else null
@@ -441,8 +444,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                     onPrevious = { playerVm.playPrevious() },
                                     onOpen = { playerVm.openNowPlaying() }
                                 )
-                                // Prismal glass bar: folds into a circle plus the search button on scroll.
-                                StageNavBar(
+                                // Bar style follows Settings: XVOX text pill, iOS Prismal, Material.
+                                StageNavBarHost(
+                                    style = navStyle,
                                     entries = navEntries,
                                     selectedKey = selectedIndex,
                                     compactProgress = { navigationScroll.compactProgress.value },
@@ -469,6 +473,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                     prefs = prefs,
                     backdrop = floatingBackdrop,
                     onOpenSettings = { selectedIndex = SettingsIndex },
+                    onSearch = { searchActive = true },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()

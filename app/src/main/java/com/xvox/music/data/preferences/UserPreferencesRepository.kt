@@ -85,6 +85,7 @@ class UserPreferencesRepository(
         val fullscreenLyricsGradient = booleanPreferencesKey("fullscreen_lyrics_gradient")
         val hapticFeedbackEnabled = booleanPreferencesKey("haptic_feedback_enabled")
         val glassMaterial = stringPreferencesKey("glass_material")
+        val navStyle = stringPreferencesKey("nav_style")
         val hapticIntensity = stringPreferencesKey("haptic_intensity")
         val recentSearches = stringPreferencesKey("recent_searches")
 
@@ -757,6 +758,10 @@ class UserPreferencesRepository(
     /** Glass blur level of XVOX's own glass: clear, small, regular or large. */
     val glassMaterial: Flow<String> = context.xvoxDataStore.data.map { it[Keys.glassMaterial] ?: "clear" }.distinctUntilChanged()
     suspend fun setGlassMaterial(v: String) { context.xvoxDataStore.edit { it[Keys.glassMaterial] = v } }
+
+    /** Which navigation bar the app draws: XVOX (text pill), iOS (Prismal droplet) or Material. */
+    val navStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.navStyle] ?: "ios" }.distinctUntilChanged()
+    suspend fun setNavStyle(v: String) { context.xvoxDataStore.edit { it[Keys.navStyle] = v } }
     suspend fun setHapticFeedbackEnabled(v: Boolean) { context.xvoxDataStore.edit { it[Keys.hapticFeedbackEnabled] = v } }
     suspend fun setHapticIntensity(v: String) { context.xvoxDataStore.edit { it[Keys.hapticIntensity] = v } }
     suspend fun setTheme(v: String) { context.xvoxDataStore.edit { it[Keys.theme] = v } }
