@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.sp
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.model.Song
 import com.xvox.music.core.ui.blur.xvoxGlassRim
-import com.xvox.music.core.ui.effects.xvoxThumbBorder
 import com.xvox.music.core.ui.effects.xvoxSongPress
 import com.xvox.music.core.ui.effects.hiddenWhileHeld
 import kotlin.random.Random

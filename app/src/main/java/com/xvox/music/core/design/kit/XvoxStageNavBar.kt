@@ -1,36 +1,27 @@
 package com.xvox.music.core.design.kit
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -40,15 +31,15 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlassSurface
+import com.styropyr0.prismal.components.PrismalGlassBottomTab
+import com.styropyr0.prismal.components.PrismalGlassBottomTabs
 import com.styropyr0.prismal.shapes.PrismalCapsule
-import com.xvox.music.core.ui.blur.xvoxGlassRim
+import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.ui.effects.XvoxGlassLevel
 import com.xvox.music.core.ui.glass.xvoxClearGlassBackdrop
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 internal data class StageNavEntry(val key: Int, val label: String, val symbol: SfSymbol)
 
@@ -59,11 +50,44 @@ internal fun xvoxNavBlurRadius(): Dp = when (XvoxGlassLevel.key) {
     else -> 14.dp
 }
 
+/** Prismal ke default surface tint. */
+@Composable
+internal fun xvoxPrismalSurface(): Color =
+    if (XvoxTheme.colors.isLight) Color(0xFFFAFAFA).copy(alpha = .4f) else Color(0xFF121212).copy(alpha = .4f)
+
+/** Round Prismal button with its icon exactly in the centre. */
+@Composable
+private fun StageGlassCircle(
+    backdrop: PrismalBackdrop,
+    symbol: SfSymbol,
+    label: String,
+    tint: Color,
+    size: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val latest by rememberUpdatedState(onClick)
+    val stable = remember { { latest() } }
+    PrismalGlassSurface(
+        backdrop = backdrop,
+        modifier = modifier.size(size),
+        shape = { PrismalCapsule() },
+        onClick = stable,
+        blurRadius = xvoxNavBlurRadius(),
+        surfaceColor = xvoxPrismalSurface(),
+        refractionHeightPx = with(density) { 16.dp.toPx() },
+        refractionAmountPx = with(density) { 28.dp.toPx() }
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SfIcon(symbol, label, tint = tint, size = 27.dp)
+        }
+    }
+}
+
 /**
- * XVOX's navigation bar in PrismalAGSL's language: a liquid-glass capsule with a chromatic
- * droplet selection pill, 27.dp icons over labels, and the same fold-to-circle compact behaviour
- * XVOX already had. The bar and the search button frost wallpaper + page via one merged Prismal
- * source, so refraction follows the real pixels behind them.
+ * The real PrismalGlassBottomTabs (droplet pill, drag, stretch, lens). On scroll it fades into a
+ * circle showing the current tab, with the search circle beside it.
  */
 @Composable
 internal fun BoxScope.StageNavBar(
@@ -80,24 +104,9 @@ internal fun BoxScope.StageNavBar(
     sideMargin: Dp,
 ) {
     val glass = LocalGlassColors.current
-    val scope = rememberCoroutineScope()
-    val count = entries.size
-    val selectedIndex = entries.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
-    val pillPos = remember { Animatable(selectedIndex.toFloat()) }
-    var dragging by remember { mutableStateOf(false) }
-    var pressed by remember { mutableStateOf(false) }
-    // One spring drives the whole pill, so its left and right edges can never disagree.
-    LaunchedEffect(selectedIndex) {
-        if (!dragging) {
-            pillPos.animateTo(selectedIndex.toFloat(), spring(dampingRatio = .84f, stiffness = 420f))
-        }
-    }
-    val pillScale by animateFloatAsState(
-        targetValue = if (pressed || dragging) 1.07f else 1f,
-        animationSpec = spring(dampingRatio = .62f, stiffness = Spring.StiffnessMedium),
-        label = "pillScale"
-    )
-    val blur = xvoxNavBlurRadius()
+    val selectedIndex by rememberUpdatedState(entries.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0))
+    val select by rememberUpdatedState(onSelect)
+    val indexProvider = remember { { selectedIndex } }
     val p = compactProgress().coerceIn(0f, 1f)
 
     BoxWithConstraints(
@@ -107,143 +116,83 @@ internal fun BoxScope.StageNavBar(
             .height(controlHeight)
     ) {
         val full = maxWidth - sideMargin * 2
-        val barTotal = lerp(minOf(maxBarWidth, full), full, p)
-        val capsuleW = lerp(barTotal - gap - controlHeight, controlHeight, p)
+        val restTotal = minOf(maxBarWidth, full)
+        val barTotal = lerp(restTotal, full, p)
+        val barWidth = restTotal - gap - controlHeight
         val left = (maxWidth - barTotal) / 2
 
-        Box(Modifier.offset(x = left).width(capsuleW).height(controlHeight)) {
-            PrismalGlassSurface(
-                modifier = Modifier.fillMaxSize().xvoxGlassRim(CircleShape),
-                backdrop = prismalBackdrop,
-                shape = { PrismalCapsule() },
-                blurRadius = blur,
-                tintAlpha = .38f,
-                refractionHeightPx = 16f,
-                refractionAmountPx = 28f
-            ) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val inset = 4.dp
-                    val slotW = (capsuleW - inset * 2) / count
-                    val slotPx = with(LocalDensity.current) { slotW.toPx() }
-                    val insetPx = with(LocalDensity.current) { inset.toPx() }
-                    val compact by rememberUpdatedState(p > .5f)
-                    val slotNow by rememberUpdatedState(slotPx)
-                    val countNow by rememberUpdatedState(count)
-
-                    // Selection pill: a liquid droplet with chromatic aberration at the edge.
-                    val pillH = controlHeight - inset * 2
-                    val pillW = lerp(slotW, controlHeight - inset * 2, p)
-                    val pillCenter = lerp(inset + slotW * (pillPos.value + .5f), capsuleW / 2, p)
-                    PrismalGlassSurface(
-                        modifier = Modifier
-                            .offset(x = pillCenter - pillW / 2, y = inset)
-                            .size(pillW, pillH)
-                            .graphicsLayer { scaleX = pillScale; scaleY = pillScale },
-                        backdrop = prismalBackdrop,
-                        shape = { PrismalCapsule() },
-                        blurRadius = blur + 2.dp,
-                        tintAlpha = .52f,
-                        chromaticAberration = .45f,
-                        depthEffect = true,
-                        refractionHeightPx = 14f,
-                        refractionAmountPx = 14f
-                    ) {
-                        Box(Modifier.fillMaxSize().background(glass.content.copy(alpha = .08f)))
+        if (p < .5f) {
+            Box(
+                Modifier
+                    .offset(x = left)
+                    .width(barWidth)
+                    .requiredHeight(64.dp)
+                    .graphicsLayer { alpha = 1f - p * 2f }
+                    // Droplet selected tab ko dhak leta hai: uska dobara tap yahan se bhejte hain.
+                    .pointerInput(entries.size) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            var moved = false
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                if (!change.pressed) {
+                                    val inset = 4.dp.toPx()
+                                    val slot = ((down.position.x - inset) / ((size.width - inset * 2) / entries.size))
+                                        .toInt().coerceIn(0, entries.size - 1)
+                                    if (!moved && slot == selectedIndex) select(entries[slot].key)
+                                    break
+                                }
+                            }
+                        }
                     }
-
+            ) {
+                PrismalGlassBottomTabs(
+                    selectedTabIndex = indexProvider,
+                    onTabSelected = { index -> if (index != selectedIndex) select(entries[index].key) },
+                    backdrop = prismalBackdrop,
+                    tabsCount = entries.size,
+                    modifier = Modifier.width(barWidth),
+                    blurRadius = xvoxNavBlurRadius(),
+                    dropletContentTint = glass.accent
+                ) {
                     entries.forEachIndexed { index, entry ->
-                        val isSelected = index == selectedIndex
-                        val center = lerp(
-                            inset + slotW * (index + .5f),
-                            if (isSelected) capsuleW / 2 else inset + slotW * (index + .5f),
-                            p
-                        )
-                        val tint = if (isSelected) glass.accent else glass.content.copy(alpha = .72f)
-                        Column(
-                            modifier = Modifier
-                                .offset(x = center - slotW / 2)
-                                .width(slotW)
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = if (isSelected) 1f else 1f - p },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            SfIcon(entry.symbol, entry.label, tint = tint, size = 27.dp)
+                        PrismalGlassBottomTab(onClick = { if (index != selectedIndex) select(entry.key) }) {
+                            SfIcon(entry.symbol, entry.label, tint = glass.content, size = 25.dp)
                             Text(
                                 entry.label,
-                                color = tint,
+                                color = glass.content,
                                 fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                modifier = Modifier.graphicsLayer { alpha = 1f - p }
+                                maxLines = 1
                             )
                         }
                     }
-
-                    // Tap a tab, or press and slide the pill across them.
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onPress = {
-                                        pressed = true
-                                        tryAwaitRelease()
-                                        pressed = false
-                                    },
-                                    onTap = { offset ->
-                                        if (compact) {
-                                            onExpand()
-                                        } else {
-                                            val idx = ((offset.x - insetPx) / slotNow).toInt().coerceIn(0, countNow - 1)
-                                            onSelect(entries[idx].key)
-                                        }
-                                    }
-                                )
-                            }
-                            .pointerInput(Unit) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { if (!compact) dragging = true },
-                                    onDragEnd = {
-                                        if (dragging) {
-                                            dragging = false
-                                            val idx = pillPos.value.roundToInt().coerceIn(0, countNow - 1)
-                                            scope.launch { pillPos.animateTo(idx.toFloat(), spring(dampingRatio = .84f, stiffness = 420f)) }
-                                            onSelect(entries[idx].key)
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        dragging = false
-                                        scope.launch { pillPos.animateTo(selectedIndex.toFloat(), spring(dampingRatio = .84f, stiffness = 420f)) }
-                                    },
-                                    onHorizontalDrag = { change, _ ->
-                                        if (dragging) {
-                                            change.consume()
-                                            val f = ((change.position.x - insetPx) / slotNow - .5f).coerceIn(0f, (countNow - 1).toFloat())
-                                            scope.launch { pillPos.snapTo(f) }
-                                        }
-                                    }
-                                )
-                            }
-                    )
                 }
             }
+        } else {
+            val current = entries[selectedIndex]
+            StageGlassCircle(
+                backdrop = prismalBackdrop,
+                symbol = current.symbol,
+                label = current.label,
+                tint = glass.accent,
+                size = controlHeight,
+                onClick = onExpand,
+                modifier = Modifier.offset(x = left).graphicsLayer { alpha = p * 2f - 1f }
+            )
         }
 
-        // Search button, a Prismal glass circle beside the bar.
-        PrismalGlassSurface(
-            modifier = Modifier
-                .offset(x = left + barTotal - controlHeight)
-                .size(controlHeight)
-                .xvoxGlassRim(CircleShape),
+        StageGlassCircle(
             backdrop = prismalBackdrop,
-            shape = { PrismalCapsule() },
+            symbol = SfSymbol.Search,
+            label = "Search",
+            tint = glass.content,
+            size = controlHeight,
             onClick = onSearch,
-            blurRadius = blur,
-            tintAlpha = .40f,
-            chromaticAberration = .25f
-        ) {
-            SfIcon(SfSymbol.Search, "Search", tint = glass.content, size = 27.dp)
-        }
+            modifier = Modifier.offset(x = left + barTotal - controlHeight)
+        )
     }
 }

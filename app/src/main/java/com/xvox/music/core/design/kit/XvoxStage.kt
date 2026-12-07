@@ -135,15 +135,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-/**
- * Rebuild staging. The previous application surface stays in the source tree but is not composed.
- */
-object XvoxStage {
-
-    /** Stage 5 - the stage draws no background: the app backdrop is the live glass source. */
-    const val OnlyBackgroundAndNavBar = true
-}
-
 private const val SearchKey = 9
 private const val HomeIndex = 0
 private const val LibraryIndex = 1
@@ -621,7 +612,6 @@ private fun BoxScope.StageMiniPlayer(
 ) {
     var direction by remember { mutableIntStateOf(1) }
     val glass = LocalGlassColors.current
-    val shape = RoundedCornerShape(50)
     var drag by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     // While a finger is down the card sits exactly under it; on release it springs back.
@@ -645,14 +635,16 @@ private fun BoxScope.StageMiniPlayer(
         }
     }
     val miniBackdrop = com.xvox.music.core.ui.glass.xvoxClearGlassBackdrop()
-    val miniShape = { shape }
+    val miniShape = { com.styropyr0.prismal.shapes.PrismalCapsule() }
+    val miniDensity = androidx.compose.ui.platform.LocalDensity.current
+    val miniSurface = xvoxPrismalSurface()
     PrismalGlassSurface(
         backdrop = miniBackdrop,
         shape = miniShape,
         blurRadius = com.xvox.music.core.design.kit.xvoxNavBlurRadius(),
-        tintAlpha = .38f,
-        refractionHeightPx = 16f,
-        refractionAmountPx = 28f,
+        surfaceColor = miniSurface,
+        refractionHeightPx = with(miniDensity) { 16.dp.toPx() },
+        refractionAmountPx = with(miniDensity) { 28.dp.toPx() },
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .layout { measurable, c ->
@@ -704,7 +696,6 @@ private fun BoxScope.StageMiniPlayer(
                 alpha = 1f - .85f * l
                 translationY = -18.dp.toPx() * l
             }
-            .xvoxGlassRim(shape)
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val showText = maxWidth > 250.dp

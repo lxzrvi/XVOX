@@ -36,7 +36,6 @@ import com.xvox.music.core.ui.blur.XvoxBlurLevel
 import com.xvox.music.core.ui.blur.xvoxLiveBlur
 import com.xvox.music.core.ui.chrome.LocalXvoxChromeStyle
 import com.xvox.music.R
-import com.xvox.music.core.ui.navigation.XvoxNavCircle
 
 /** 0 = normal stacked mini player + navbar, 1 = docked: [Home] [mini player] [Search|Settings]. */
 val LocalXvoxDockProgress = staticCompositionLocalOf<() -> Float> { { 0f } }
@@ -73,42 +72,3 @@ object XvoxDockGeometry {
         laneBottom + lane / 2 - 28.dp
 }
 
-/** The two navbar pieces that appear while docked: a Home circle (left) and a Search circle (right). */
-@Composable
-fun BoxScope.XvoxDockPieces(
-    progress: () -> Float,
-    homeSelected: Boolean,
-    /** Icon of the tab the user is on (Home, Artist, Album, Playlist) - shown at the left. */
-    leftIconRes: Int = R.drawable.ic_xvox_home,
-    searchSelected: Boolean,
-    onHome: () -> Unit,
-    onSearch: () -> Unit,
-    laneHeight: androidx.compose.ui.unit.Dp = XvoxDockGeometry.lane,
-    laneBottom: androidx.compose.ui.unit.Dp = XvoxDockGeometry.laneBottom
-) {
-    Row(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = XvoxDockGeometry.edge, end = XvoxDockGeometry.edge, bottom = laneBottom)
-            .graphicsLayer { alpha = progress().coerceIn(0f, 1f) },
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom
-    ) {
-        XvoxNavCircle(
-            iconRes = leftIconRes,
-            selected = homeSelected,
-            size = laneHeight,
-            onClick = onHome,
-            modifier = Modifier.graphicsLayer { translationX = (1f - progress()) * 56.dp.toPx() }
-        )
-        XvoxNavCircle(
-            iconRes = R.drawable.ic_xvox_search,
-            selected = searchSelected,
-            size = laneHeight,
-            onClick = onSearch,
-            modifier = Modifier.graphicsLayer { translationX = -(1f - progress()) * 56.dp.toPx() }
-        )
-    }
-}

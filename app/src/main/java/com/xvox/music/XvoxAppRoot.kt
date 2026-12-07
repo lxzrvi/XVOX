@@ -51,7 +51,6 @@ import com.xvox.music.core.design.kit.xvoxGlassSource
 import com.xvox.music.core.ui.glass.XvoxPrismalHolder
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.design.theme.XvoxThemeMode
-import com.xvox.music.core.ui.XvoxStartupLoadingScreen
 import com.xvox.music.core.ui.blur.LocalXvoxGlassTransparency
 import com.xvox.music.core.ui.blur.LocalXvoxOverlaySky
 import com.xvox.music.core.ui.blur.LocalXvoxSurfaceSky
@@ -370,58 +369,10 @@ fun XvoxAppRoot(
                         .fillMaxSize()
                         .then(appBlurMod)
                 ) {
-                    // First launch shows the full setup page; the stage takes over once it is finished.
-                    if (state != AppUiState.Setup && com.xvox.music.core.design.kit.XvoxStage.OnlyBackgroundAndNavBar) {
-                        // Rebuild staging: only the gradient backdrop and the iOS navigation bar.
-                        // Every existing screen stays composed-off, never deleted.
-                        com.xvox.music.core.design.kit.XvoxStageScaffold()
-                    } else if (state == AppUiState.Setup) {
+                    if (state == AppUiState.Setup) {
                         SetupScreen(onSetupComplete = { viewModel.onSetupFinished() })
                     } else {
-                        if (shellMounted && homeVm != null && playerVm != null) {
-                            XvoxMainShell(homeVm, playerVm)
-                        }
-
-                        AnimatedVisibility(
-                            visible = state != AppUiState.Home,
-                            enter = fadeIn(tween(120)),
-                            exit = fadeOut(tween(260))
-                        ) {
-                            val loaderSequenceReady = state == AppUiState.Preparing && minimumReady
-                            XvoxStartupLoadingScreen(
-                                // The ring-to-bar clock starts on the original lightweight bootstrap
-                                // signal. Home is already loading behind it; only the final Home reveal
-                                // waits for that terminal readiness flag, never for noisy Home frames.
-                                readyToEnter = loaderSequenceReady,
-                                canEnterHome = loaderSequenceReady && homeStartupReady,
-                                progress = startupProgress,
-                                onSequenceComplete = {
-                                    if (
-                                        !startupSequenceReleased &&
-                                        state == AppUiState.Preparing &&
-                                        minimumReady &&
-                                        homeStartupReady
-                                    ) {
-                                        startupSequenceReleased = true
-                                        rootScope.launch {
-                                            // Give the first Home runway a short opportunity to warm,
-                                            // but always reveal the application promptly when artwork
-                                            // is unavailable or the cache is cold.
-                                            withTimeoutOrNull(700) {
-                                                snapshotFlow { artworkWarmDone }.first { it }
-                                            }
-                                            // Mount Home while the loader is still a static opaque
-                                            // frame, then wait for a few compose frames before the
-                                            // normal loader fade begins.
-                                            shellMounted = true
-                                            repeat(3) { withFrameNanos { } }
-                                            viewModel.report(1f, "Ready")
-                                            viewModel.onHomeReady()
-                                        }
-                                    }
-                                }
-                            )
-                        }
+                        com.xvox.music.core.design.kit.XvoxStageScaffold()
                     }
                 }
 
