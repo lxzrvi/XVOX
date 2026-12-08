@@ -393,7 +393,7 @@ class MatHomeState(private val scope: CoroutineScope) {
     }
 
     /** Keeps the mix in step with the library: rolls again only when the songs really changed. */
-    fun setLibrary(songs: List<Song>) {
+    fun syncLibrary(songs: List<Song>) {
         if (songs.map { it.id } == library.map { it.id }) return
         val wasEmpty = library.isEmpty()
         library = songs
@@ -447,7 +447,7 @@ fun XvoxMaterialHome(
     var focusSearch by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
 
-    LaunchedEffect(songs) { state.setLibrary(songs) }
+    LaunchedEffect(songs) { state.syncLibrary(songs) }
     LaunchedEffect(currentSongId, isPlaying) {
         state.currentId = currentSongId
         state.playing = isPlaying
