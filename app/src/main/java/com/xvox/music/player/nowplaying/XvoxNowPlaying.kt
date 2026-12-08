@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import com.styropyr0.prismal.sources.prismalGlassLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -184,6 +185,11 @@ fun XvoxNowPlaying(
     onToggleLiked: (() -> Unit)? = null,
     onTimer: (() -> Unit)? = null,
     onQueue: (() -> Unit)? = null,
+    onSleepTimer: ((Int?) -> Unit)? = null,
+    onMoveQueue: ((Int, Int) -> Unit)? = null,
+    onRemoveQueue: ((Int) -> Unit)? = null,
+    /** Lets the host stop its own swipe-to-close while the queue is scrolling. */
+    onQueueVisibility: (Boolean) -> Unit = {},
     onInfo: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null,
@@ -321,11 +327,15 @@ fun XvoxNowPlaying(
     // their blur and their dismissal live outside the blurred player layer.
     val altMenu = remember { XvoxNpMenuState() }
     var queueBoxOpen by remember { mutableStateOf(false) }
+    // iOS and Material draw their own queue and menu inside the player.
+    val altStyle = settingsState.nowPlayingLayout == "ios" || settingsState.nowPlayingLayout == "material"
+    val menuGlass = com.styropyr0.prismal.sources.rememberPrismalGlassLayer()
+    LaunchedEffect(queueBoxOpen) { onQueueVisibility(queueBoxOpen) }
     // Real (RenderEffect) blur of the whole player while an option sheet is open: smooth, not
     // pixelated, and no capture-layer recursion. Only with liquid glass ON.
     val npGlassOn = com.xvox.music.core.ui.chrome.LocalXvoxChromeStyle.current.glassBlurEnabled
     val npSheetBlur by animateDpAsState(
-        targetValue = if ((activeSettingsBox != null || altMenu.open || queueBoxOpen) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
+        targetValue = if ((activeSettingsBox != null || (queueBoxOpen && !altStyle)) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
         animationSpec = androidx.compose.animation.core.tween(260),
         label = "npSheetBlur"
     )
@@ -336,7 +346,14 @@ fun XvoxNowPlaying(
     // queue sheet, so it opens here unless a caller supplied its own.
     fun openQueue() {
         val external = onQueue
-        if (external != null) external() else queueBoxOpen = true
+        if (external != null) {
+            external()
+        } else if (altStyle) {
+            if (isLyricsShowing) setMode(0)
+            queueBoxOpen = !queueBoxOpen
+        } else {
+            queueBoxOpen = true
+        }
     }
     fun openSettingsBox(name: String) {
         optionDraft = settingsState
@@ -662,7 +679,7 @@ fun XvoxNowPlaying(
 
     // One action set for the iOS page, the Material page and the three-dot plate: declared here,
     // above the player surface, so the plate (a sibling of the blurred layer) can use it too.
-    val altActions = remember(song, isLiked, isLyricsShowing) {
+    val altActions = remember(song, isLiked, isLyricsShowing, altStyle) {
         XvoxAltNpActions(
             onClose = { dismiss() },
             onMore = { openSettingsBox("Style") },
@@ -679,7 +696,7 @@ fun XvoxNowPlaying(
             onOpenMenu = { altMenu.show() },
             onTogglePlay = onTogglePlay,
             onSeek = onSeek,
-            onOpenLyrics = { setMode(1) },
+            onOpenLyrics = { queueBoxOpen = false; setMode(1) },
             onCloseLyrics = { setMode(0) },
             onLyricsSettings = { openSettingsBox("Lyrics") }
         )
@@ -849,7 +866,7 @@ fun XvoxNowPlaying(
             // early is STILL hit-tested over the whole screen (it sits outside the graphicsLayer),
             // which froze Home. Absent modifier = Home/tabs get every touch.
             .then(
-                if (dragDismissReady && !isCustomizing && activeSettingsBox == null && !dismissing) {
+                if (dragDismissReady && !isCustomizing && activeSettingsBox == null && !dismissing && !(altStyle && queueBoxOpen)) {
                     Modifier.xvoxSwipeDownToClose(
                         onDrag = { dy -> screenY = (screenY + dy).coerceAtLeast(0f) },
                         onEnd = { finishDragDismissal() },
@@ -917,7 +934,13 @@ fun XvoxNowPlaying(
         // Everything the player draws is ONE capture source for its option sheets, so their empty
         // (scrim) area can live-blur the real player. The sheets are siblings of this Box and never
         // sit inside the layer they sample.
-        Box(Modifier.fillMaxSize().then(if (npSheetBlur > 0.dp) Modifier.blur(npSheetBlur) else Modifier)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (npSheetBlur > 0.dp) Modifier.blur(npSheetBlur) else Modifier)
+                // Recorded only while the three-dot panel is up, for its live glass blur.
+                .then(if (altMenu.open) Modifier.prismalGlassLayer(menuGlass) else Modifier)
+        ) {
         // This sibling is the sole capture source for Now Playing top chrome. It contains the
         // literal player backdrop and responds to cover/palette changes, but never captures the
         // controls that consume it.
@@ -956,6 +979,17 @@ fun XvoxNowPlaying(
         val altLayout = settingsState.nowPlayingLayout.let { (it == "ios" || it == "material") }
         val isIos = settingsState.nowPlayingLayout == "ios"
         if (altLayout) {
+            val altQueue = XvoxAltQueue(
+                open = queueBoxOpen,
+                songs = queue,
+                ids = queueOccurrenceIds,
+                currentIndex = currentIndex,
+                onClose = { queueBoxOpen = false },
+                onPlay = { onPlayQueueIndex(it) },
+                onMove = { from, to -> onMoveQueue?.invoke(from, to) },
+                onRemove = { onRemoveQueue?.invoke(it) },
+                onSleep = { onSleepTimer?.invoke(it) }
+            )
             val altArtwork: XvoxAltArtwork = { m, inset, pad, spacing, corner, depth ->
                 XvoxNowPlayingArtworkPager(
                     queue = queue,
@@ -986,7 +1020,7 @@ fun XvoxNowPlaying(
                     isLiked = isLiked, isShuffleEnabled = isShuffleEnabled, repeatMode = repeatMode,
                     playingSource = playingSource, lyrics = lyricsState.lyrics, lyricsLoading = lyricsState.loading,
                     lyricsOpen = isLyricsShowing, accent = colors.primaryAccent, tone = paletteState.color, landscape = isLandscape,
-                    actions = altActions, artwork = altArtwork, menu = altMenu
+                    actions = altActions, artwork = altArtwork, queue = altQueue
                 )
             } else {
                 XvoxNowPlayingMaterialLayout(
@@ -994,7 +1028,7 @@ fun XvoxNowPlaying(
                     isLiked = isLiked, isShuffleEnabled = isShuffleEnabled, repeatMode = repeatMode,
                     playingSource = playingSource, lyrics = lyricsState.lyrics, lyricsLoading = lyricsState.loading,
                     lyricsOpen = isLyricsShowing, tone = paletteState.color, landscape = isLandscape,
-                    actions = altActions, artwork = altArtwork, menu = altMenu
+                    actions = altActions, artwork = altArtwork, queue = altQueue
                 )
             }
         } else if (isLandscape) {
@@ -1695,18 +1729,22 @@ fun XvoxNowPlaying(
                 state = altMenu,
                 rows = npMenuRows(
                     actions = altActions,
+                    song = song,
+                    duration = duration,
                     isLiked = isLiked,
                     isShuffleEnabled = isShuffleEnabled,
-                    repeatMode = repeatMode
+                    repeatMode = repeatMode,
+                    onSleep = { onSleepTimer?.invoke(it) }
                 ),
                 accent = colors.primaryAccent,
+                backdrop = menuGlass,
                 material = settingsState.nowPlayingLayout == "material",
                 modifier = Modifier.zIndex(70f).fillMaxSize()
             )
         }
 
         // Queue: the host has no sheet of its own, so the player shows its occurrence list.
-        if (queueBoxOpen) {
+        if (queueBoxOpen && !altStyle) {
             XvoxBox(
                 onDismiss = { queueBoxOpen = false },
                 title = "Queue",
@@ -1781,7 +1819,7 @@ fun XvoxNowPlaying(
             val titleColor = if (layoutKey == "ios") Color.White else colors.primaryText
             val artistColor = when (layoutKey) { "ios" -> Color.White.copy(alpha = .6f); "material" -> colors.mutedText; else -> colors.secondaryText }
             val titleWeight = if (layoutKey == "material") FontWeight.Medium else FontWeight.Bold
-            val coverR = when (layoutKey) { "ios" -> 0f; "material" -> 28f; else -> 20f }
+            val coverR = when (layoutKey) { "ios" -> 0f; "material" -> 16f; else -> 20f }
             if (layoutMoving && !isLandscape) {
                 XvoxSharedGhosts(
                     ghosts = listOf(
@@ -1822,7 +1860,7 @@ fun XvoxNowPlaying(
             if (from != null && to != null) {
                 val e = (1f - slideFraction).coerceIn(0f, 1f)
                 fun mix(a: Float, b: Float) = a + (b - a) * e
-                val targetRadius = when (settingsState.nowPlayingLayout) { "ios" -> 0.dp; "material" -> 28.dp; else -> 20.dp }
+                val targetRadius = when (settingsState.nowPlayingLayout) { "ios" -> 0.dp; "material" -> 16.dp; else -> 20.dp }
                 val travelRadius = lerp((chrome.miniCornerRadius - 4f).coerceIn(7f, 28f).dp, targetRadius, e)
                 val growDensity = LocalDensity.current
                 Box(Modifier.fillMaxSize().zIndex(50f)) {

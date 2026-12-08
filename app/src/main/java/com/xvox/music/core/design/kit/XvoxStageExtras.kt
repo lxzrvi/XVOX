@@ -360,6 +360,7 @@ private fun StageNowPlayingContent(
         ?: home.songs.firstOrNull { it.id == player.currentSongId }
         ?: return
     BackHandler(enabled = player.nowPlayingVisible) { playerVm.closeNowPlaying() }
+    val queueShown = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     AnimatedVisibility(
         visible = player.nowPlayingPrepared,
         enter = EnterTransition.None,
@@ -378,7 +379,7 @@ private fun StageNowPlayingContent(
                         if (!change.pressed) break
                         val dy = change.position.y - down.position.y
                         val dx = change.position.x - down.position.x
-                        if (topZone && dy > size.height * .16f && dy > kotlin.math.abs(dx) * 1.6f) {
+                        if (!queueShown.get() && topZone && dy > size.height * .16f && dy > kotlin.math.abs(dx) * 1.6f) {
                             playerVm.closeNowPlaying()
                             break
                         }
@@ -411,7 +412,11 @@ private fun StageNowPlayingContent(
                 shuffleMethod = player.shuffleMethod,
                 repeatTimesLeft = player.repeatTimesLeft,
                 playerStyle = player.playerStyle,
-                playingSource = player.playingSource
+                playingSource = player.playingSource,
+                onSleepTimer = { playerVm.setSleepTimer(it) },
+                onMoveQueue = { from, to -> playerVm.moveQueueItem(from, to) },
+                onRemoveQueue = { playerVm.removeFromQueueAt(it) },
+                onQueueVisibility = { queueShown.set(it) }
             )
         }
     }

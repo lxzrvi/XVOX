@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalGlassSurface
+import com.xvox.music.R
+import com.xvox.music.core.ui.icons.painterResource
 import com.styropyr0.prismal.components.PrismalGlassBottomTab
 import com.styropyr0.prismal.components.PrismalGlassBottomTabs
 import com.xvox.music.core.design.kit.xvoxNavBlurRadius
@@ -467,17 +470,17 @@ fun XvoxBottomChrome(
     }
 }
 
-/** Colours of the Material dock, derived from the theme accent. */
-private class DockColors(val surface: Color, val chip: Color, val strong: Color, val onStrong: Color)
+/** Colours of the Material dock: tints over live glass, text following the theme. */
+private class DockColors(val chip: Color, val strong: Color, val onStrong: Color, val ink: Color)
 
 private fun dockColors(accent: Color, dark: Boolean): DockColors {
     val strong = if (accent.luminance() > .6f) lerpColor(accent, Color.Black, .3f) else accent
-    val surface = if (dark) Color(0xFF1D1D22) else Color.White
+    val ink = if (dark) Color.White else Color(0xFF111114)
     return DockColors(
-        surface = surface,
-        chip = lerpColor(surface, strong, if (dark) .32f else .62f),
+        chip = strong.copy(alpha = if (dark) .26f else .20f),
         strong = strong,
-        onStrong = if (strong.luminance() > .55f) Color.Black else Color.White
+        onStrong = if (strong.luminance() > .55f) Color.Black else Color.White,
+        ink = ink
     )
 }
 
@@ -509,18 +512,14 @@ private fun MaterialDock(
     val miniHeight = miniH(NavStyle.MATERIAL)
     val total = if (mini != null) miniHeight + 12.dp + navH else navH
     val navY = total - navH
-    val shellW = lerpDp(navW, navW + media + gap, t)
+    val stripW = lerpDp(navW, navW - chip, t)
+    val shellW = lerpDp(navW, navW - chip + media + gap, t)
     val shellX = (width - shellW) / 2
     val pill = rememberPill(selected)
     val density = LocalDensity.current
 
     Box(Modifier.fillMaxWidth().height(total)) {
-        Box(
-            Modifier.at(shellX, navY, shellW, navH)
-                .shadow(12.dp, CircleShape, clip = false)
-                .clip(CircleShape)
-                .background(colors.surface)
-        )
+        GlassPanel(modifier = Modifier.at(shellX, navY, shellW, navH)) {}
 
         val pos = pill.value.coerceIn(0f, items.size - 1f)
         val closeness = List(items.size) { max(0f, 1f - abs(pos - it)) }
@@ -530,34 +529,34 @@ private fun MaterialDock(
         val chipY = (navH - chip) / 2
         Box(
             Modifier
-                .at(shellX + (media + gap) * t, navY, navW, navH)
-                .pillGestures(items.size, pill, selected, onSelect, insetPx, chipPx + gapPx, chipPx * 2f) { x ->
-                    slotIndex(x, closeness.map { chipPx * (1f + it) }, insetPx, gapPx)
+                .at(shellX + (media + gap) * t, navY, stripW, navH)
+                .pillGestures(items.size, pill, selected, onSelect, insetPx, chipPx + gapPx, chipPx * (2f - t)) { x ->
+                    slotIndex(x, closeness.map { chipPx * (1f + it * (1f - t)) }, insetPx, gapPx)
                 }
         ) {
             Row(Modifier.offset(inset, chipY), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 closeness.forEach { c ->
-                    Box(Modifier.size(chip * (1f + c), chip).alpha(1f - c).background(colors.chip, CircleShape))
+                    Box(Modifier.size(chip * (1f + c * (1f - t)), chip).alpha(1f - c).background(colors.chip, CircleShape))
                 }
             }
             Box(
                 Modifier
                     .offset(x = inset + (chip + gap) * pos, y = chipY)
-                    .size(chip * 2, chip)
+                    .size(chip * (2f - t), chip)
                     .background(colors.strong, CircleShape)
             )
             Row(Modifier.offset(inset, chipY), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 items.forEachIndexed { i, nav ->
                     val c = closeness[i]
-                    Box(Modifier.size(chip * (1f + c), chip), contentAlignment = Alignment.Center) {
-                        nav.icon(lerpColor(Color.White, colors.onStrong, c), c > .5f)
+                    Box(Modifier.size(chip * (1f + c * (1f - t)), chip), contentAlignment = Alignment.Center) {
+                        nav.icon(lerpColor(colors.ink, colors.onStrong, c), c > .5f)
                     }
                 }
             }
         }
 
         if (mini != null) {
-            val x = lerpDp(0.dp, (width - (navW + media + gap)) / 2 + inset, t)
+            val x = lerpDp(0.dp, (width - (navW - chip + media + gap)) / 2 + inset, t)
             val y = lerpDp(0.dp, navY + chipY, t)
             val w = lerpDp(width, media, t)
             val h = lerpDp(miniHeight, chip, t)
@@ -689,7 +688,7 @@ private fun GlassMini(mini: XvoxMini, dark: Boolean, width: Dp, height: Dp, modi
             }
             PressBox(Modifier.size((height - 18.dp).coerceIn(28.dp, 40.dp)), mini.onToggle) {
                 ProgressRing(mini.progress, on.copy(alpha = .55f), on.copy(alpha = .12f), Modifier.fillMaxSize())
-                PlayPauseGlyph(mini.isPlaying, on, 14.dp)
+                PlayPauseGlyph(mini.isPlaying, on, 18.dp)
             }
         }
     }
@@ -720,14 +719,12 @@ private fun MaterialMini(
     val play = lerpDp(40.dp, 28.dp, t)
     val playX = lerpDp(pillX + 4.dp, (width - 30.dp).coerceAtLeast(0.dp), t)
 
-    Box(
-        modifier
-            .size(width, height)
-            .shadow(lerpDp(12.dp, 0.dp, t), CircleShape, clip = false)
-            .clip(CircleShape)
-            .background(lerpColor(colors.surface, colors.chip, t))
-            .tap(mini.onClick)
-    ) {
+    Box(modifier.size(width, height)) {
+        if (t < 1f) {
+            GlassPanel(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - t }) {}
+        }
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(colors.chip.copy(alpha = colors.chip.alpha * t)).tap(mini.onClick))
+
         if (open > 0f) {
             Box(
                 Modifier.at(pillX, (height - pillH) / 2, pillW, pillH)
@@ -736,17 +733,7 @@ private fun MaterialMini(
             )
         }
 
-        Box(Modifier.at(artX, (height - art) / 2, art, art), contentAlignment = Alignment.Center) {
-            mini.cover(Modifier.size(art - 7.dp).clip(CircleShape))
-            // A full ring at rest; folded, the ring shows the song's progress.
-            ProgressRing(
-                progress = { 1f - t * (1f - mini.progress()) },
-                ringColor = colors.strong,
-                trackColor = Color.White,
-                modifier = Modifier.fillMaxSize(),
-                stroke = 2.5.dp
-            )
-        }
+        mini.cover(Modifier.at(artX, (height - art) / 2, art, art).clip(CircleShape))
 
         val textX = artX + art + 10.dp
         val textW = (pillX - textX - 6.dp).coerceAtLeast(0.dp)
@@ -757,31 +744,31 @@ private fun MaterialMini(
             ) {
                 BasicText(
                     mini.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = colors.strong, fontFamily = family, fontSize = 16.sp, lineHeight = 19.sp)
+                    style = TextStyle(color = colors.ink, fontFamily = family, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
                 )
                 BasicText(
                     mini.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = colors.chip, fontFamily = family, fontSize = 11.sp, lineHeight = 14.sp)
+                    style = TextStyle(color = colors.ink.copy(alpha = .78f), fontFamily = family, fontSize = 12.sp, lineHeight = 15.sp)
                 )
                 BasicText(
                     mini.timeText, maxLines = 1,
-                    style = TextStyle(color = colors.chip, fontFamily = family, fontSize = 9.sp, lineHeight = 12.sp)
+                    style = TextStyle(color = colors.ink.copy(alpha = .55f), fontFamily = family, fontSize = 9.sp, lineHeight = 12.sp)
                 )
             }
         }
 
         PressBox(Modifier.at(playX, (height - play) / 2, play, play), mini.onToggle) {
             if (open > 0f) {
-                ProgressRing(mini.progress, colors.strong, Color.White, Modifier.fillMaxSize().alpha(open), stroke = 2.5.dp)
+                ProgressRing(mini.progress, colors.strong, colors.ink.copy(alpha = .16f), Modifier.fillMaxSize().alpha(open), stroke = 2.5.dp)
             }
-            PlayPauseGlyph(mini.isPlaying, Color.White, 15.dp)
+            PlayPauseGlyph(mini.isPlaying, colors.ink, 18.dp)
         }
 
         if (!narrow && open > 0f) {
             PressBox(
                 Modifier.at(pillX + pillW - 46.dp, (height - 40.dp) / 2, 40.dp, 40.dp).alpha(open),
                 mini.onNext
-            ) { ForwardGlyph(Color.White) }
+            ) { NextGlyph(colors.ink, 22.dp) }
         }
     }
 }
@@ -790,51 +777,22 @@ private fun MaterialMini(
 
 @Composable
 private fun PlayPauseGlyph(playing: Boolean, tint: Color, boxSize: Dp = 20.dp) {
-    Canvas(Modifier.size(boxSize)) {
-        val w = this.size.width
-        val h = this.size.height
-        if (playing) {
-            val bw = w * 0.26f
-            drawRoundRect(tint, Offset(w * 0.14f, h * 0.12f), Size(bw, h * 0.76f), CornerRadius(bw * 0.3f))
-            drawRoundRect(tint, Offset(w * 0.60f, h * 0.12f), Size(bw, h * 0.76f), CornerRadius(bw * 0.3f))
-        } else {
-            val path = Path().apply {
-                moveTo(w * 0.22f, h * 0.10f); lineTo(w * 0.22f, h * 0.90f); lineTo(w * 0.88f, h * 0.50f); close()
-            }
-            drawPath(path, tint)
-        }
-    }
+    Icon(
+        painterResource(if (playing) R.drawable.ic_xvox_pause else R.drawable.ic_xvox_play),
+        contentDescription = if (playing) "Pause" else "Play",
+        tint = tint,
+        modifier = Modifier.size(boxSize)
+    )
 }
 
 @Composable
 private fun NextGlyph(tint: Color, boxSize: Dp = 20.dp) {
-    Canvas(Modifier.size(boxSize)) {
-        val w = this.size.width
-        val h = this.size.height
-        val path = Path().apply {
-            moveTo(w * 0.10f, h * 0.18f); lineTo(w * 0.10f, h * 0.82f); lineTo(w * 0.68f, h * 0.50f); close()
-        }
-        drawPath(path, tint)
-        drawRoundRect(tint, Offset(w * 0.74f, h * 0.18f), Size(w * 0.14f, h * 0.64f), CornerRadius(w * 0.05f))
-    }
-}
-
-/** Double triangle, as in the Material reference. */
-@Composable
-private fun ForwardGlyph(tint: Color, boxSize: Dp = 24.dp) {
-    Canvas(Modifier.size(boxSize)) {
-        val w = this.size.width
-        val h = this.size.height
-        listOf(0f, .46f).forEach { start ->
-            val path = Path().apply {
-                moveTo(w * (start + .04f), h * .20f)
-                lineTo(w * (start + .54f), h * .50f)
-                lineTo(w * (start + .04f), h * .80f)
-                close()
-            }
-            drawPath(path, tint)
-        }
-    }
+    Icon(
+        painterResource(R.drawable.ic_xvox_skip_next),
+        contentDescription = "Next",
+        tint = tint,
+        modifier = Modifier.size(boxSize)
+    )
 }
 
 @Composable

@@ -137,43 +137,55 @@ internal fun fmtQueueTime(ms: Long): String {
     return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
-/**
- * The rows of the iOS / Material three-dot plate. Both surfaces show the same BitChord menu, so
- * they are built once here from the shared action set.
- */
+/** The rows of the iOS / Material three-dot panel, in their groups. */
 internal fun npMenuRows(
     actions: XvoxAltNpActions,
+    song: Song,
+    duration: Long,
     isLiked: Boolean,
     isShuffleEnabled: Boolean,
-    repeatMode: RepeatMode
-): List<XvoxNpMenuRow> = listOf(
-    XvoxNpMenuRow(
-        iconRes = if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
-        label = if (isLiked) "Unlike" else "Like",
-        active = isLiked
-    ) { actions.onToggleLiked() },
-    XvoxNpMenuRow(
-        iconRes = R.drawable.ic_xvox_shuffle,
-        label = if (isShuffleEnabled) "Shuffle  ·  On" else "Shuffle  ·  Off",
-        active = isShuffleEnabled,
-        onLongClick = actions.onShuffleLong
-    ) { actions.onShuffle() },
-    XvoxNpMenuRow(
-        iconRes = if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat,
-        label = "Repeat  ·  " + when (repeatMode) {
-            RepeatMode.OFF -> "Off"
-            RepeatMode.ONE -> "One"
-            RepeatMode.ALL -> "All"
-        },
-        active = repeatMode != RepeatMode.OFF,
-        onLongClick = actions.onRepeatLong
-    ) { actions.onRepeat() },
-    XvoxNpMenuRow(R.drawable.ic_xvox_ios_lyrics, "Lyrics") { actions.onOpenLyrics() },
-    XvoxNpMenuRow(R.drawable.ic_xvox_ios_list, "Queue") { actions.onQueue() },
-    XvoxNpMenuRow(R.drawable.ic_xvox_ios_airplay, "Audio output") { actions.onOutput() },
-    XvoxNpMenuRow(R.drawable.ic_xvox_share, "Share") { actions.onShare() },
-    XvoxNpMenuRow(R.drawable.ic_xvox_more, "Layout & background") { actions.onMore() }
-)
+    repeatMode: RepeatMode,
+    onSleep: (Int?) -> Unit
+): List<XvoxNpMenuRow> {
+    val ext = song.displayName.substringAfterLast('.', "").uppercase().ifBlank { "AUDIO" }
+    val kbps = if (duration > 0 && song.sizeBytes > 0) (song.sizeBytes * 8L / duration).toInt() else 0
+    val details = listOfNotNull(
+        "Format: $ext" + if (kbps > 0) " · $kbps kbps" else "",
+        if (song.sizeBytes > 0) "Size: %.1f MB".format(song.sizeBytes / 1048576f) else null,
+        song.folderName.takeIf { it.isNotBlank() }?.let { "Folder: $it" }
+    ).map { text -> text to {} }
+    val sleep = listOf<Int?>(15, 30, 45, 60, null).map { minutes ->
+        (if (minutes == null) "Turn off" else "$minutes minutes") to { onSleep(minutes) }
+    }
+    return listOf(
+        XvoxNpMenuRow(R.drawable.ic_xvox_share, "Share", 0) { actions.onShare() },
+        XvoxNpMenuRow(
+            if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
+            if (isLiked) "Unlike" else "Like", 1, active = isLiked
+        ) { actions.onToggleLiked() },
+        XvoxNpMenuRow(
+            R.drawable.ic_xvox_shuffle, "Shuffle", 1, active = isShuffleEnabled,
+            subtitle = if (isShuffleEnabled) "On" else "Off", onLongClick = actions.onShuffleLong
+        ) { actions.onShuffle() },
+        XvoxNpMenuRow(
+            if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat,
+            "Repeat", 1, active = repeatMode != RepeatMode.OFF,
+            subtitle = when (repeatMode) {
+                RepeatMode.OFF -> "Off"
+                RepeatMode.ONE -> "One song"
+                RepeatMode.ALL -> "All songs"
+            },
+            onLongClick = actions.onRepeatLong
+        ) { actions.onRepeat() },
+        XvoxNpMenuRow(R.drawable.ic_xvox_ios_lyrics, "Lyrics", 2) { actions.onOpenLyrics() },
+        XvoxNpMenuRow(R.drawable.ic_xvox_ios_list, "Queue", 2) { actions.onQueue() },
+        XvoxNpMenuRow(R.drawable.ic_xvox_ios_airplay, "Audio output", 2) { actions.onOutput() },
+        XvoxNpMenuRow(R.drawable.ic_xvox_info, "Song info", 3, subtitle = song.artist, choices = details),
+        XvoxNpMenuRow(R.drawable.ic_xvox_timer, "Sleep timer", 3, choices = sleep),
+        XvoxNpMenuRow(R.drawable.ic_xvox_settings, "Lyrics settings", 4) { actions.onLyricsSettings() },
+        XvoxNpMenuRow(R.drawable.ic_xvox_more, "Layout & background", 4) { actions.onMore() }
+    )
+}
 
 private fun fmtTime(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
@@ -316,6 +328,30 @@ private fun AltSlider(
                 }
             }
     )
+}
+
+/** Name of the device the music is coming out of. */
+@Composable
+private fun rememberOutputName(): String {
+    val context = LocalContext.current
+    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    fun read(): String {
+        val external = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        return external?.productName?.toString()?.takeIf { it.isNotBlank() } ?: "This phone"
+    }
+    var name by remember { mutableStateOf(read()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1500)
+            name = read()
+        }
+    }
+    return name
 }
 
 /** System media volume as 0..1, kept in sync with hardware keys. */
@@ -681,7 +717,7 @@ private fun IosBlurStrip(song: Song, height: Dp, modifier: Modifier = Modifier) 
 
 /** Lyrics header: [cover slot] title / artist and the lyrics-settings menu (the cover itself is the shared element). */
 @Composable
-private fun IosHeaderRow(song: Song, actions: XvoxAltNpActions, statusTop: Dp, showThumb: Boolean) {
+private fun IosHeaderRow(song: Song, actions: XvoxAltNpActions, statusTop: Dp, showThumb: Boolean, onMore: () -> Unit = actions.onLyricsSettings) {
     val white = Color.White
     Row(
         Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = statusTop + 26.dp),
@@ -694,7 +730,7 @@ private fun IosHeaderRow(song: Song, actions: XvoxAltNpActions, statusTop: Dp, s
             Text(song.title, color = white, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(song.artist, color = white.copy(alpha = .62f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        AltIconButton(R.drawable.ic_xvox_ios_ellipsis, white, 44.dp, background = white.copy(alpha = .2f), onClick = actions.onLyricsSettings)
+        AltIconButton(R.drawable.ic_xvox_ios_ellipsis, white, 44.dp, background = white.copy(alpha = .2f), onClick = onMore)
     }
 }
 
@@ -744,11 +780,12 @@ private fun IosLyricsPage(
 private fun IosControls(
     song: Song, isPlaying: Boolean, position: Long, duration: Long, isLiked: Boolean,
     isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
-    lyrics: XvoxLyrics?, accent: Color, actions: XvoxAltNpActions, menu: XvoxNpMenuState,
+    lyrics: XvoxLyrics?, accent: Color, actions: XvoxAltNpActions,
     modifier: Modifier = Modifier,
-    lyricsActive: Boolean = false, rowsAlpha: Float = 1f, flow: Boolean = false
+    lyricsActive: Boolean = false, rowsAlpha: Float = 1f, flow: Boolean = false, queueOpen: Boolean = false
 ) {
     val white = Color.White
+    val outputName = rememberOutputName()
     Column(modifier.padding(horizontal = 26.dp)) {
         Spacer(Modifier.weight(.35f))
         Row(Modifier.graphicsLayer { alpha = rowsAlpha }, verticalAlignment = Alignment.CenterVertically) {
@@ -756,12 +793,14 @@ private fun IosControls(
                 Text(song.title, color = white, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("title"))
                 Text(song.artist, color = white.copy(alpha = .6f), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("artist"))
             }
-            AltIconButton(
-                if (flow) R.drawable.ic_xvox_star else if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
-                if (flow && isLiked) Color.Black else if (isLiked) accent else white, 40.dp, Modifier.xvoxShared("ios_like"),
-                background = if (flow && isLiked) white.copy(alpha = .9f) else white.copy(alpha = .2f), onClick = actions.onToggleLiked
-            )
-            Spacer(Modifier.width(10.dp))
+            if (!flow) {
+                AltIconButton(
+                    if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
+                    if (isLiked) accent else white, 40.dp, Modifier.xvoxShared("ios_like"),
+                    background = white.copy(alpha = .2f), onClick = actions.onToggleLiked
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             // Three dots open Now Playing's own BitChord-style plate.
             AltIconButton(R.drawable.ic_xvox_ios_ellipsis, white, 40.dp, background = white.copy(alpha = .2f), onClick = actions.onOpenMenu)
         }
@@ -771,11 +810,15 @@ private fun IosControls(
             else ls.firstOrNull { it.text.isNotBlank() }?.text
         }.orEmpty()
         Row(
-            Modifier.fillMaxWidth().graphicsLayer { alpha = rowsAlpha }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = actions.onOpenLyrics),
+            Modifier.fillMaxWidth().graphicsLayer { alpha = if (queueOpen) 1f else rowsAlpha }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = actions.onOpenLyrics),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (current.isBlank()) {
+                Icon(painterResource(R.drawable.ic_xvox_music_note), null, tint = white.copy(alpha = .6f), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+            }
             Text(
-                if (current.isNotBlank()) current else "Lyrics", color = white.copy(alpha = .78f), fontSize = 19.sp,
+                if (current.isNotBlank()) current else if (lyrics?.synchronized == true) "Setting the mood" else "Lyrics", color = white.copy(alpha = .78f), fontSize = 19.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(Modifier.width(10.dp))
@@ -819,6 +862,61 @@ private fun IosControls(
             Icon(painterResource(R.drawable.ic_xvox_volume_high), null, tint = white.copy(alpha = .7f), modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.weight(.10f))
+        if (flow) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    AltIconButton(
+                        R.drawable.ic_xvox_ios_lyrics,
+                        if (lyricsActive) Color.Black.copy(alpha = .78f) else white.copy(alpha = .85f),
+                        48.dp, iconSize = 26.dp,
+                        background = if (lyricsActive) white.copy(alpha = .82f) else Color.Transparent,
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = if (lyricsActive) actions.onCloseLyrics else actions.onOpenLyrics
+                    )
+                }
+                if (queueOpen) {
+                    // With the queue open the middle becomes shuffle | repeat | favourite.
+                    Row(Modifier.clip(CircleShape).background(white.copy(alpha = .12f))) {
+                        val square = androidx.compose.ui.graphics.RectangleShape
+                        fun fill(on: Boolean) = if (on) white.copy(alpha = .24f) else Color.Transparent
+                        AltIconButton(
+                            R.drawable.ic_xvox_shuffle, white, 48.dp, iconSize = 20.dp, shape = square,
+                            background = fill(isShuffleEnabled), onLongClick = actions.onShuffleLong, onClick = actions.onShuffle
+                        )
+                        Box(Modifier.width(1.dp).height(48.dp).background(white.copy(alpha = .16f)))
+                        AltIconButton(
+                            if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat,
+                            white, 48.dp, iconSize = 20.dp, shape = square,
+                            background = fill(repeatMode != RepeatMode.OFF), onLongClick = actions.onRepeatLong, onClick = actions.onRepeat
+                        )
+                        Box(Modifier.width(1.dp).height(48.dp).background(white.copy(alpha = .16f)))
+                        AltIconButton(
+                            if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
+                            white, 48.dp, iconSize = 20.dp, shape = square,
+                            background = fill(isLiked), onClick = actions.onToggleLiked
+                        )
+                    }
+                } else {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        AltIconButton(R.drawable.ic_xvox_ios_airplay, white.copy(alpha = .85f), 48.dp, iconSize = 28.dp, onClick = actions.onOutput)
+                    }
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    AltIconButton(
+                        R.drawable.ic_xvox_ios_list,
+                        if (queueOpen) Color.Black.copy(alpha = .78f) else white.copy(alpha = .85f),
+                        48.dp, iconSize = 26.dp,
+                        background = if (queueOpen) white.copy(alpha = .82f) else Color.Transparent,
+                        shape = RoundedCornerShape(12.dp), onClick = actions.onQueue
+                    )
+                }
+            }
+            Text(
+                outputName, color = white.copy(alpha = .62f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)
+            )
+            Spacer(Modifier.height(14.dp))
+        } else {
         // iOS bottom options: raised off the floor and pulled into one tight cluster.
         Row(
             Modifier.fillMaxWidth(),
@@ -839,6 +937,7 @@ private fun IosControls(
             AltIconButton(R.drawable.ic_xvox_ios_list, white.copy(alpha = .85f), 52.dp, iconSize = 26.dp, onClick = actions.onQueue)
         }
         Spacer(Modifier.height(34.dp))
+        }
     }
 }
 
@@ -853,9 +952,10 @@ fun XvoxNowPlayingIosLayout(
     isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
     lyrics: XvoxLyrics?, lyricsLoading: Boolean, lyricsOpen: Boolean, accent: Color, tone: Color,
     landscape: Boolean, actions: XvoxAltNpActions,
-    artwork: XvoxAltArtwork, menu: XvoxNpMenuState, modifier: Modifier = Modifier
+    artwork: XvoxAltArtwork, queue: XvoxAltQueue, modifier: Modifier = Modifier
 ) {
     val white = Color.White
+    val queueOpen = queue.open && !lyricsOpen
     // Apple-Music lyric stages: 0 = cover, 1 = lyrics replace the cover (controls stay),
     // 2 = full-screen lyrics (reached by scrolling; scrolling back to the top returns to 1).
     var expanded by remember { mutableStateOf(false) }
@@ -866,7 +966,7 @@ fun XvoxNowPlayingIosLayout(
     val pRaw by animateFloatAsState(if (full) 1f else 0f, pSpec, label = "iosP")
     val p = pRaw.coerceIn(0f, 1f)
     val q by animateFloatAsState(if (half) 1f else 0f, tween(420, easing = IosEase), label = "iosQ")
-    val cRaw by animateFloatAsState(if (lyricsOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow), label = "iosC")
+    val cRaw by animateFloatAsState(if (lyricsOpen || queueOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow), label = "iosC")
     val c = cRaw.coerceIn(0f, 1f)
     val context = LocalContext.current
     val prefs = remember(context) { com.xvox.music.data.preferences.UserPreferencesRepository(context.applicationContext) }
@@ -881,12 +981,15 @@ fun XvoxNowPlayingIosLayout(
                 } else {
                     Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
                         Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(18.dp))) { artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false) }
-                        IosControls(song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, lyrics, accent, actions, menu, Modifier.weight(1f).fillMaxHeight())
+                        IosControls(song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, lyrics, accent, actions, Modifier.weight(1f).fillMaxHeight())
                     }
                 }
             }
             Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 18.dp, top = 6.dp).size(34.dp).clickable(onClick = actions.onClose)) {
                 Icon(painterResource(R.drawable.ic_xvox_chevron_down), null, tint = white, modifier = Modifier.size(26.dp))
+            }
+            if (queueOpen) {
+                IosQueuePanel(queue, Modifier.fillMaxSize().background(Color.Black.copy(alpha = .88f)).statusBarsPadding().navigationBarsPadding())
             }
             return@BoxWithConstraints
         }
@@ -908,12 +1011,12 @@ fun XvoxNowPlayingIosLayout(
         // Player controls stay while the lyrics are only open (stage 1); they fade out in full-screen lyrics.
         if (p < .99f) {
             IosControls(
-                song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, lyrics, accent, actions, menu,
+                song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, lyrics, accent, actions,
                 Modifier.fillMaxSize().navigationBarsPadding().padding(top = coverH0)
                     // Scrolling the lyrics slides the whole control block down off the screen; scrolling
                     // back to the top brings it up again.
                     .graphicsLayer { alpha = (1f - p * 1.4f).coerceIn(0f, 1f); translationY = p * 420.dp.toPx() },
-                lyricsActive = lyricsOpen, rowsAlpha = 1f - c, flow = flow
+                lyricsActive = lyricsOpen, rowsAlpha = 1f - c, flow = flow, queueOpen = queueOpen
             )
         }
         // Stage 1: cover + title/artist moved up into the header, lyrics fill the space above the controls.
@@ -970,6 +1073,20 @@ fun XvoxNowPlayingIosLayout(
         ) {
             artwork(Modifier.fillMaxSize(), centredInset, NoPad, 0.dp, corner, false)
         }
+        if (queueOpen) {
+            IosQueuePanel(
+                queue,
+                Modifier
+                    .padding(top = statusTop + 96.dp)
+                    .fillMaxWidth()
+                    .height((coverH0 + 72.dp - statusTop - 96.dp).coerceAtLeast(0.dp))
+                    .graphicsLayer { alpha = c }
+            )
+            Box(
+                Modifier.absoluteOffset(22.dp, statusTop + 26.dp).size(58.dp)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = queue.onClose)
+            )
+        }
         // Tapping the small cover closes the lyrics (stages 1 and 2).
         if (lyricsOpen) {
             Box(
@@ -983,7 +1100,10 @@ fun XvoxNowPlayingIosLayout(
         // tap and with the lyrics open its three-dot button stays reachable.
         if (c > .25f) {
             Box(Modifier.graphicsLayer { alpha = ((c - .3f) / .7f).coerceIn(0f, 1f); translationY = (1f - c) * 40.dp.toPx() }) {
-                IosHeaderRow(song, actions, statusTop, showThumb = false)
+                IosHeaderRow(
+                    song, actions, statusTop, showThumb = false,
+                    onMore = if (queueOpen) actions.onOpenMenu else actions.onLyricsSettings
+                )
             }
         }
         // Grab handle + source.
@@ -1003,78 +1123,121 @@ fun XvoxNowPlayingIosLayout(
 
 // ─────────────────────────────── Material You layout ───────────────────────────────
 
+/** The Material player's colour set, derived from the cover tone. */
+internal class XvoxMaterialColors(
+    val surface: Color,
+    val chip: Color,
+    val light: Color,
+    val tertiary: Color,
+    val onLight: Color,
+    val onTertiary: Color,
+    val text: Color,
+    val muted: Color,
+    val tray: Color,
+    val segment: Color
+)
+
+private fun materialColors(tone: Color): XvoxMaterialColors {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(tone.toArgb(), hsv)
+    val hue = hsv[0]
+    val other = (hue + 80f) % 360f
+    val k = if (hsv[1] < .12f) .22f else 1f
+    fun shade(h: Float, s: Float, v: Float) =
+        Color(android.graphics.Color.HSVToColor(floatArrayOf(h, (s * k).coerceIn(0f, 1f), v)))
+    return XvoxMaterialColors(
+        surface = shade(hue, .64f, .46f),
+        chip = shade(hue, .78f, .37f),
+        light = shade(hue, .34f, 1f),
+        tertiary = shade(other, .17f, .87f),
+        onLight = shade(hue, .80f, .30f),
+        onTertiary = shade(other, .62f, .20f),
+        text = shade(hue, .11f, .99f),
+        muted = shade(hue, .28f, .84f),
+        tray = shade(hue, .55f, .20f),
+        segment = shade(hue, .44f, .26f)
+    )
+}
+
+private fun paddedTime(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%02d:%02d".format(s / 60, s % 60)
+}
+
 @Composable
 private fun MaterialControls(
     song: Song, isPlaying: Boolean, position: Long, duration: Long, isLiked: Boolean,
-    isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
-    surface: Color, onSurface: Color, onMuted: Color, container: Color,
-    accent: Color, accentSoft: Color, onAccent: Color,
-    actions: XvoxAltNpActions, menu: XvoxNpMenuState, modifier: Modifier = Modifier
+    isShuffleEnabled: Boolean, repeatMode: RepeatMode, palette: XvoxMaterialColors,
+    actions: XvoxAltNpActions, modifier: Modifier = Modifier
 ) {
     Column(modifier) {
-        Spacer(Modifier.weight(.6f))
+        Spacer(Modifier.weight(.55f))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(song.title, color = onSurface, fontSize = 30.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("title"))
-                Text(song.artist, color = onMuted, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("artist"))
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(song.title, color = palette.text, fontSize = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("title"))
+                Text(song.artist, color = palette.muted, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("artist"))
             }
-            // Expressive split pill: lyrics on the left, three dots on the right, one shape with a
-            // centre gap instead of two loose buttons.
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                ExpressiveButton(R.drawable.ic_xvox_lyrics, onAccent, accent, 56.dp, Modifier.width(54.dp), ButtonPlace.FIRST, onClick = actions.onOpenLyrics)
-                ExpressiveButton(R.drawable.ic_xvox_more, onAccent, accent, 56.dp, Modifier.width(54.dp), ButtonPlace.LAST, onClick = actions.onOpenMenu)
-            }
+            // Tap for lyrics, hold for the full menu.
+            ExpressiveButton(
+                R.drawable.ic_xvox_lyrics, palette.light, palette.chip, 46.dp, Modifier.width(46.dp),
+                onLongClick = actions.onOpenMenu, onClick = actions.onOpenLyrics
+            )
         }
-        Spacer(Modifier.weight(.5f))
+        Spacer(Modifier.weight(.35f))
         WavySlider(
             fraction = if (duration > 0) position / duration.toFloat() else 0f,
             playing = isPlaying,
             onCommit = { f -> actions.onSeek((f * duration).toLong()) },
-            color = accent, trackColor = accent.copy(alpha = .28f)
+            color = palette.light, trackColor = palette.light.copy(alpha = .22f)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(fmtTime(position), color = onMuted, fontSize = 14.sp)
-            Text(playingSource, color = onSurface, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(accentSoft).padding(horizontal = 12.dp, vertical = 5.dp))
-            Text(fmtTime(duration), color = onMuted, fontSize = 14.sp)
+            Text(paddedTime(position), color = palette.text, fontSize = 13.sp)
+            val ext = song.displayName.substringAfterLast('.', "").uppercase().ifBlank { "AUDIO" }
+            val kbps = if (duration > 0 && song.sizeBytes > 0) (song.sizeBytes * 8L / duration).toInt() else 0
+            Text(
+                if (kbps > 0) "$kbps kbps • $ext" else ext,
+                color = palette.muted, fontSize = 12.sp,
+                modifier = Modifier.clip(CircleShape).background(palette.text.copy(alpha = .10f)).padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+            Text(paddedTime(duration), color = palette.text, fontSize = 13.sp)
         }
-        Spacer(Modifier.weight(.6f))
-        // Only the play button's own corner morphs. The three slots keep fixed, equal weights, so
-        // play/pause can never push or bounce Next/Previous around.
-        val playRadius by animateDpAsState(if (isPlaying) 22.dp else 34.dp, spring(dampingRatio = .62f, stiffness = Spring.StiffnessMediumLow), label = "playMorph")
-        Row(Modifier.fillMaxWidth().height(68.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AltIconButton(R.drawable.ic_xvox_skip_previous, onSurface, 68.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 28.dp, shape = RoundedCornerShape(34.dp), background = accentSoft, onClick = actions.onPrevious)
-            AltIconButton(if (isPlaying) R.drawable.ic_xvox_pause else R.drawable.ic_xvox_play, onAccent, 68.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 32.dp, shape = RoundedCornerShape(playRadius), background = accent, onClick = actions.onTogglePlay)
-            AltIconButton(R.drawable.ic_xvox_skip_next, onSurface, 68.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 28.dp, shape = RoundedCornerShape(34.dp), background = accentSoft, onClick = actions.onNext)
+        Spacer(Modifier.weight(.7f))
+        // Only the play button's own corner morphs; the three slots never move.
+        val playRadius by animateDpAsState(if (isPlaying) 24.dp else 36.dp, spring(dampingRatio = .62f, stiffness = Spring.StiffnessMediumLow), label = "playMorph")
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(72.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AltIconButton(R.drawable.ic_xvox_skip_previous, palette.onLight, 72.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 26.dp, shape = CircleShape, background = palette.light, onClick = actions.onPrevious)
+            AltIconButton(if (isPlaying) R.drawable.ic_xvox_pause else R.drawable.ic_xvox_play, palette.onTertiary, 72.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 28.dp, shape = RoundedCornerShape(playRadius), background = palette.tertiary, onClick = actions.onTogglePlay)
+            AltIconButton(R.drawable.ic_xvox_skip_next, palette.onLight, 72.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 26.dp, shape = CircleShape, background = palette.light, onClick = actions.onNext)
         }
-        Spacer(Modifier.weight(.45f))
-        // One capsule tray holding three buttons, each with its own shape that morphs on touch.
+        Spacer(Modifier.weight(.35f))
         Row(
             Modifier
                 .align(Alignment.CenterHorizontally)
-                .fillMaxWidth()
-                .height(72.dp)
+                .fillMaxWidth(.9f)
+                .height(60.dp)
                 .clip(CircleShape)
-                .background(container)
-                .padding(7.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .background(palette.tray)
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             ExpressiveButton(
-                R.drawable.ic_xvox_shuffle, if (isShuffleEnabled) onAccent else onSurface, if (isShuffleEnabled) accent else accentSoft,
-                58.dp, Modifier.weight(1f), ButtonPlace.FIRST, isShuffleEnabled, actions.onShuffleLong, actions.onShuffle
+                R.drawable.ic_xvox_shuffle, if (isShuffleEnabled) palette.onLight else palette.text,
+                if (isShuffleEnabled) palette.light else palette.segment,
+                50.dp, Modifier.weight(1f), ButtonPlace.FIRST, isShuffleEnabled, actions.onShuffleLong, actions.onShuffle
             )
             val repeating = repeatMode != RepeatMode.OFF
             ExpressiveButton(
                 if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat,
-                if (repeating) onAccent else onSurface, if (repeating) accent else accentSoft,
-                58.dp, Modifier.weight(1f), ButtonPlace.MIDDLE, repeating, actions.onRepeatLong, actions.onRepeat
+                if (repeating) palette.onLight else palette.text, if (repeating) palette.light else palette.segment,
+                50.dp, Modifier.weight(1f), ButtonPlace.MIDDLE, repeating, actions.onRepeatLong, actions.onRepeat
             )
             ExpressiveButton(
                 if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
-                if (isLiked) onAccent else onSurface, if (isLiked) accent else accentSoft,
-                58.dp, Modifier.weight(1f), ButtonPlace.LAST, isLiked, null, actions.onToggleLiked
+                if (isLiked) palette.onLight else palette.text, if (isLiked) palette.light else palette.segment,
+                50.dp, Modifier.weight(1f), ButtonPlace.LAST, isLiked, null, actions.onToggleLiked
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -1126,8 +1289,8 @@ private fun MaterialLyricsPage(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 AltIconButton(R.drawable.ic_xvox_arrow_left, onSurface, 52.dp, background = accentSoft, onClick = actions.onCloseLyrics)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SegmentChip("Synced", syncedMode, accentSoft.copy(alpha = 1f), onSurface, onSurface, container, Modifier.weight(1f)) { syncedMode = true }
-                    SegmentChip("Static", !syncedMode, accentSoft.copy(alpha = 1f), onSurface, onSurface, container, Modifier.weight(1f)) { syncedMode = false }
+                    SegmentChip("Synced", syncedMode, accent, onAccent, onSurface, container, Modifier.weight(1f)) { syncedMode = true }
+                    SegmentChip("Static", !syncedMode, accent, onAccent, onSurface, container, Modifier.weight(1f)) { syncedMode = false }
                 }
                 AltIconButton(R.drawable.ic_xvox_more, onSurface, 52.dp, background = accentSoft, onClick = actions.onLyricsSettings)
             }
@@ -1135,54 +1298,64 @@ private fun MaterialLyricsPage(
     }
 }
 
-/**
- * Material You player: background takes the cover's tone, accent-coloured controls, a boxy
- * edge-to-edge cover that becomes the round header avatar of the lyrics page (one shared element).
- */
+/** Material You player with its "Next up" sheet. */
 @Composable
-fun XvoxNowPlayingMaterialLayout(
+internal fun XvoxNowPlayingMaterialLayout(
     song: Song, isPlaying: Boolean, position: Long, duration: Long, isLiked: Boolean,
     isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
     lyrics: XvoxLyrics?, lyricsLoading: Boolean, lyricsOpen: Boolean, tone: Color,
     landscape: Boolean, actions: XvoxAltNpActions,
-    artwork: XvoxAltArtwork, menu: XvoxNpMenuState, modifier: Modifier = Modifier
+    artwork: XvoxAltArtwork, queue: XvoxAltQueue, modifier: Modifier = Modifier
 ) {
-    val colors = XvoxTheme.colors
-    val toneAnim by androidx.compose.animation.animateColorAsState(tone, tween(700, easing = IosEase), label = "matTone")
-    val surface = androidx.compose.ui.graphics.lerp(colors.background, toneAnim, if (colors.isLight) .22f else .34f)
-    val container = androidx.compose.ui.graphics.lerp(surface, toneAnim, .22f)
-    val onSurface = colors.primaryText
-    val onMuted = colors.mutedText
-    // Palette from the current cover: tone -> background/surfaces; ONE vivid accent for the few
-    // prominent controls (play, progress, lyrics button, active toggles). Everything else is tonal.
-    val vivid = remember(tone, colors.isLight) {
-        val a = FloatArray(3)
-        android.graphics.Color.colorToHSV(tone.toArgb(), a)
-        if (a[1] < .12f) null else {
-            a[1] = (a[1] * 1.1f + .25f).coerceIn(.45f, .9f)
-            a[2] = if (colors.isLight) .42f else .88f
-            Color(android.graphics.Color.HSVToColor(a))
+    val toneAnim by animateColorAsState(tone, tween(700, easing = IosEase), label = "matTone")
+    val palette = materialColors(toneAnim)
+    Box(modifier.fillMaxSize()) {
+        MaterialPlayer(
+            song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode,
+            lyrics, lyricsLoading, lyricsOpen, palette, landscape, actions, artwork
+        )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = queue.open,
+            enter = androidx.compose.animation.slideInVertically(spring(dampingRatio = .86f, stiffness = Spring.StiffnessMediumLow)) { it },
+            exit = androidx.compose.animation.slideOutVertically(tween(240)) { it }
+        ) {
+            MaterialQueueSheet(
+                queue = queue, source = playingSource, palette = palette, dark = !XvoxTheme.colors.isLight,
+                isShuffleEnabled = isShuffleEnabled, repeatMode = repeatMode,
+                onShuffle = actions.onShuffle, onRepeat = actions.onRepeat, onMore = actions.onOpenMenu
+            )
         }
     }
-    val accentTarget = vivid ?: colors.primaryAccent
-    val accent by androidx.compose.animation.animateColorAsState(accentTarget, tween(700, easing = IosEase), label = "matAccent")
-    val onAccent = if (accent.luminance() > .5f) Color.Black else Color.White
-    // Neutral tonal fill (tinted by the cover) for secondary buttons.
-    val accentSoft = androidx.compose.ui.graphics.lerp(surface, onSurface, .12f)
+}
+
+/** Cover-toned page: a clean rounded-square cover that becomes the header avatar of the lyrics. */
+@Composable
+private fun MaterialPlayer(
+    song: Song, isPlaying: Boolean, position: Long, duration: Long, isLiked: Boolean,
+    isShuffleEnabled: Boolean, repeatMode: RepeatMode,
+    lyrics: XvoxLyrics?, lyricsLoading: Boolean, lyricsOpen: Boolean, palette: XvoxMaterialColors,
+    landscape: Boolean, actions: XvoxAltNpActions, artwork: XvoxAltArtwork
+) {
     val pRaw by animateFloatAsState(if (lyricsOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow), label = "matP")
     // Never let a spring overshoot reach layout: negative page spacing / padding crashes the pager.
     val p = pRaw.coerceIn(0f, 1f)
-    BoxWithConstraints(modifier.fillMaxSize().background(surface)) {
+    val lyricsPage: @Composable (Boolean) -> Unit = { thumb ->
+        MaterialLyricsPage(
+            song, isPlaying, position, duration, lyrics, lyricsLoading, palette.surface, palette.chip,
+            palette.text, palette.muted, palette.light, palette.segment, palette.onLight, actions, showThumb = thumb
+        )
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.surface)) {
         if (landscape) {
             Crossfade(targetState = lyricsOpen, animationSpec = tween(380), label = "matLand") { showLyrics ->
                 if (showLyrics) {
-                    MaterialLyricsPage(song, isPlaying, position, duration, lyrics, lyricsLoading, surface, container, onSurface, onMuted, accent, accentSoft, onAccent, actions, showThumb = true)
+                    lyricsPage(true)
                 } else {
                     Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(14.dp))) { artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false) }
+                        Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(16.dp))) { artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false) }
                         Column(Modifier.weight(1f).fillMaxHeight()) {
-                            AltIconButton(R.drawable.ic_xvox_chevron_down, onSurface, 44.dp, background = accentSoft, onClick = actions.onClose)
-                            MaterialControls(song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, surface, onSurface, onMuted, container, accent, accentSoft, onAccent, actions, menu, Modifier.weight(1f))
+                            ExpressiveButton(R.drawable.ic_xvox_chevron_down, palette.light, palette.chip, 44.dp, Modifier.width(44.dp), onClick = actions.onClose)
+                            MaterialControls(song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, palette, actions, Modifier.weight(1f))
                         }
                     }
                 }
@@ -1190,36 +1363,34 @@ fun XvoxNowPlayingMaterialLayout(
             return@BoxWithConstraints
         }
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val statusTop = with(density) { androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density).toDp() }
-        // Square main cover, centred with equal gutters; the neighbours wait in the gaps either side.
-        val size0 = minOf(maxWidth - 56.dp, maxHeight * .46f)
-        val y0 = statusTop + 72.dp
-        // Lyrics page.
+        val statusTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        val size0 = minOf(maxWidth - 60.dp, maxHeight * .46f)
+        val y0 = statusTop + 86.dp
         Crossfade(targetState = lyricsOpen, animationSpec = tween(380), label = "matPages") { showLyrics ->
             if (showLyrics) {
-                MaterialLyricsPage(song, isPlaying, position, duration, lyrics, lyricsLoading, surface, container, onSurface, onMuted, accent, accentSoft, onAccent, actions, showThumb = false)
+                lyricsPage(false)
             } else {
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
-                    // Output on the left, queue on the right: two separate pills. Swipe down closes.
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveButton(R.drawable.ic_xvox_ios_airplay, onSurface, accentSoft, 50.dp, Modifier.width(72.dp), onClick = actions.onOutput)
-                        Text(
-                            "Now Playing", color = onSurface, fontSize = 20.sp, fontWeight = FontWeight.Medium,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f)
-                        )
-                        ExpressiveButton(R.drawable.ic_xvox_queue, onSurface, accentSoft, 50.dp, Modifier.width(72.dp), onClick = actions.onQueue)
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ExpressiveButton(R.drawable.ic_xvox_chevron_down, palette.light, palette.chip, 44.dp, Modifier.width(44.dp), onClick = actions.onClose)
+                        Text("Now Playing", color = palette.text, fontSize = 19.sp, modifier = Modifier.weight(1f).padding(start = 18.dp))
+                        // Output and queue as one split pair.
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            ExpressiveButton(R.drawable.ic_xvox_ios_airplay, palette.light, palette.chip, 44.dp, Modifier.width(48.dp), ButtonPlace.FIRST, onClick = actions.onOutput)
+                            ExpressiveButton(R.drawable.ic_xvox_queue, palette.light, palette.chip, 44.dp, Modifier.width(48.dp), ButtonPlace.LAST, onClick = actions.onQueue)
+                        }
                     }
-                    Spacer(Modifier.height(12.dp + size0))
-                    MaterialControls(song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, surface, onSurface, onMuted, container, accent, accentSoft, onAccent, actions, menu, Modifier.weight(1f))
+                    Spacer(Modifier.height(30.dp + size0))
+                    MaterialControls(song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, palette, actions, Modifier.weight(1f))
                 }
             }
         }
-        // Square cover; it shrinks into the header thumbnail of the lyrics page.
+        // Clean rounded-square cover: nothing drawn behind or around it.
         val s = androidx.compose.ui.unit.lerp(size0, 54.dp, p)
         val cx = androidx.compose.ui.unit.lerp((maxWidth - size0) / 2, 22.dp, p)
         val cy = androidx.compose.ui.unit.lerp(y0, statusTop + 20.dp, p)
-        val coverShape = RoundedCornerShape(androidx.compose.ui.unit.lerp(28.dp, 14.dp, p))
-        Box(Modifier.absoluteOffset(cx, cy).size(s).clip(coverShape).background(accentSoft)) {
+        val coverShape = RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 14.dp, p))
+        Box(Modifier.absoluteOffset(cx, cy).size(s).clip(coverShape)) {
             artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false)
         }
         if (lyricsOpen) {
@@ -1373,12 +1544,7 @@ private fun WavySlider(
                 strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round
             )
         }
-        val thumbH = if (drag != null) 28.dp.toPx() else 20.dp.toPx()
-        drawRoundRect(
-            color,
-            topLeft = Offset(head - stroke / 2f, mid - thumbH / 2f),
-            size = Size(stroke, thumbH),
-            cornerRadius = CornerRadius(stroke / 2f, stroke / 2f)
-        )
+        drawCircle(color, 2.dp.toPx(), Offset(size.width - stroke / 2f, mid))
+        drawCircle(color, (if (drag != null) 10.dp else 7.5.dp).toPx(), Offset(head, mid))
     }
 }
