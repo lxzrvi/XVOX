@@ -83,7 +83,9 @@ fun XvoxNpMenu(
     rows: List<XvoxNpMenuRow>,
     accent: Color,
     modifier: Modifier = Modifier,
-    scrimColor: Color = Color.Black
+    scrimColor: Color = Color.Black,
+    /** Material You look: a themed sheet of grouped, separately shaped rows. */
+    material: Boolean = false
 ) {
     if (!state.open) return
     val scope = rememberCoroutineScope()
@@ -105,10 +107,12 @@ fun XvoxNpMenu(
     BackHandler(onBack = ::close)
 
     val lift = progress.value
-    val plateShape = RoundedCornerShape(26.dp)
-    val plate = Color.Black.copy(alpha = .58f)
+    val theme = com.xvox.music.core.design.theme.XvoxTheme.colors
+    val plateShape = RoundedCornerShape(if (material) 30.dp else 26.dp)
+    val plate = if (material) theme.background else Color.Black.copy(alpha = .58f)
     val hairline = Color.White.copy(alpha = .10f)
-    val rowShape = RoundedCornerShape(15.dp)
+    val ink = if (material) theme.primaryText else Color.White
+    val rowFill = androidx.compose.ui.graphics.lerp(theme.background, theme.primaryText, .08f)
 
     Box(
         modifier
@@ -132,7 +136,9 @@ fun XvoxNpMenu(
                 .clip(plateShape)
                 .background(plate)
                 .xvoxGlassRim(plateShape, hairlineColor = hairline)
-                .padding(vertical = 6.dp)
+                .padding(if (material) 8.dp else 0.dp)
+                .padding(vertical = if (material) 0.dp else 6.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (material) 3.dp else 0.dp)
         ) {
             rows.forEachIndexed { index, row ->
                 // Staggered entrance: each row rises a few pixels behind the plate's own pop.
@@ -145,8 +151,18 @@ fun XvoxNpMenu(
                             translationY = (1f - rowLift) * 12.dp.toPx()
                         }
                         .heightIn(min = 50.dp)
-                        .padding(horizontal = 8.dp)
-                        .clip(rowShape)
+                        .padding(horizontal = if (material) 0.dp else 8.dp)
+                        .clip(
+                            if (!material) RoundedCornerShape(15.dp) else {
+                                val top = if (index == 0) 24.dp else 6.dp
+                                val bottom = if (index == rows.lastIndex) 24.dp else 6.dp
+                                RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
+                            }
+                        )
+                        .background(
+                            if (!material) Color.Transparent
+                            else if (row.active) accent.copy(alpha = .22f) else rowFill
+                        )
                         .combinedClickable(
                             onLongClick = row.onLongClick?.let { long -> { close(); long() } },
                             onClick = { close(); row.onClick() }
@@ -156,7 +172,7 @@ fun XvoxNpMenu(
                 ) {
                     Text(
                         text = row.label,
-                        color = if (row.active) accent else Color.White,
+                        color = if (row.active) accent else ink,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -167,11 +183,11 @@ fun XvoxNpMenu(
                     Icon(
                         painterResource(row.iconRes),
                         contentDescription = null,
-                        tint = if (row.active) accent else Color.White.copy(alpha = .92f),
+                        tint = if (row.active) accent else ink.copy(alpha = .92f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                if (index != rows.lastIndex) HairlineRule(hairline)
+                if (!material && index != rows.lastIndex) HairlineRule(hairline)
             }
         }
     }

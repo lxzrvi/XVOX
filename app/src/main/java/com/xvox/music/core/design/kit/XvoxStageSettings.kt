@@ -196,10 +196,23 @@ fun XvoxStageSettingsPage(
                         "custom" to "Custom"
                     ),
                     selected = design,
-                    onSelected = { scope.launch { prefs.setDesignLanguage(it) } },
+                    onSelected = {
+                        scope.launch {
+                            prefs.setDesignLanguage(it)
+                            if (it != "custom") prefs.setNowPlayingLayout(it)
+                        }
+                    },
                     backdrop = backdrop
                 )
+                val playerLayout by prefs.nowPlayingLayout.collectAsState(initial = "xvox")
                 if (design == "custom") {
+                    PickerRow(
+                        title = "Now Playing",
+                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
+                        selected = playerLayout,
+                        onSelected = { scope.launch { prefs.setNowPlayingLayout(it) } },
+                        backdrop = backdrop
+                    )
                     val customNav by prefs.customNavStyle.collectAsState(initial = "ios")
                     PickerRow(
                         title = "Navigation bar",
@@ -214,6 +227,16 @@ fun XvoxStageSettingsPage(
                         options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
                         selected = customMini,
                         onSelected = { scope.launch { prefs.setCustomMiniStyle(it) } },
+                        backdrop = backdrop
+                    )
+                }
+                if (playerLayout == "ios") {
+                    val iosPlayer by prefs.iosPlayerStyle.collectAsState(initial = "new")
+                    PickerRow(
+                        title = "iOS Now Playing",
+                        options = listOf("new" to "New", "cover" to "Cover"),
+                        selected = iosPlayer,
+                        onSelected = { scope.launch { prefs.setIosPlayerStyle(it) } },
                         backdrop = backdrop
                     )
                 }

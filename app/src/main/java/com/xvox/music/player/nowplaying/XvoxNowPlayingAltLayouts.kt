@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.shadow
 import com.xvox.music.core.ui.blur.xvoxGlassRim
@@ -215,16 +216,26 @@ private fun AltIconButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed) .86f else 1f,
-        spring(dampingRatio = .55f, stiffness = Spring.StiffnessMedium),
+        if (pressed) .82f else 1f,
+        spring(dampingRatio = .45f, stiffness = Spring.StiffnessMedium),
         label = "altBtn"
     )
+    val halo by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 90 else 320), label = "altHalo")
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(pressed) {
+        if (pressed) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    }
     Box(
         modifier = Modifier
             .size(size)
             .then(modifier)
             .xvoxBounceOn(bounceKey)
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .drawBehind {
+                if (halo > 0f && background == Color.Transparent) {
+                    drawCircle(tint.copy(alpha = .18f * halo), this.size.minDimension / 2f * (.7f + .3f * halo))
+                }
+            }
             .clip(shape)
             .background(background)
             .combinedClickable(
@@ -616,6 +627,32 @@ private fun IosColorField(tone: Color, song: Song, modifier: Modifier = Modifier
     }
 }
 
+/** Background of the new iOS player: the cover's own colours, mirrored and melted. */
+@Composable
+private fun IosArtworkMesh(song: Song, tone: Color) {
+    val base by animateColorAsState(
+        androidx.compose.ui.graphics.lerp(tone, Color.Black, .45f), tween(700, easing = IosEase), label = "meshBase"
+    )
+    Box(Modifier.fillMaxSize().background(base)) {
+        Crossfade(targetState = song.artworkUri, animationSpec = tween(700), label = "mesh") { uri ->
+            XvoxSongArtwork(
+                artwork = uri,
+                requestSize = 24,
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = -1.5f }.blur(90.dp)
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = .08f),
+                    .55f to Color.Black.copy(alpha = .20f),
+                    1f to Color.Black.copy(alpha = .46f)
+                )
+            )
+        )
+    }
+}
+
 /** Soft blurred copy of the cover, masked to fade out downward: the Apple "strip" under the status bar. */
 @Composable
 private fun IosBlurStrip(song: Song, height: Dp, modifier: Modifier = Modifier) {
@@ -709,7 +746,7 @@ private fun IosControls(
     isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
     lyrics: XvoxLyrics?, accent: Color, actions: XvoxAltNpActions, menu: XvoxNpMenuState,
     modifier: Modifier = Modifier,
-    lyricsActive: Boolean = false, rowsAlpha: Float = 1f
+    lyricsActive: Boolean = false, rowsAlpha: Float = 1f, flow: Boolean = false
 ) {
     val white = Color.White
     Column(modifier.padding(horizontal = 26.dp)) {
@@ -720,8 +757,9 @@ private fun IosControls(
                 Text(song.artist, color = white.copy(alpha = .6f), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("artist"))
             }
             AltIconButton(
-                if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
-                if (isLiked) accent else white, 40.dp, Modifier.xvoxShared("ios_like"), background = white.copy(alpha = .2f), onClick = actions.onToggleLiked
+                if (flow) R.drawable.ic_xvox_star else if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
+                if (flow && isLiked) Color.Black else if (isLiked) accent else white, 40.dp, Modifier.xvoxShared("ios_like"),
+                background = if (flow && isLiked) white.copy(alpha = .9f) else white.copy(alpha = .2f), onClick = actions.onToggleLiked
             )
             Spacer(Modifier.width(10.dp))
             // Three dots open Now Playing's own BitChord-style plate.
@@ -755,7 +793,7 @@ private fun IosControls(
             // Format + bitrate, centred between the times (headphone icon in front).
             val ext = song.displayName.substringAfterLast('.', "").uppercase().ifBlank { "AUDIO" }
             val kbps = if (duration > 0 && song.sizeBytes > 0) (song.sizeBytes * 8L / duration).toInt() else 0
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!flow) Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_xvox_headset), null, tint = white.copy(alpha = .62f), modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(if (kbps > 0) "$ext · $kbps kbps" else ext, color = white.copy(alpha = .62f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -830,8 +868,12 @@ fun XvoxNowPlayingIosLayout(
     val q by animateFloatAsState(if (half) 1f else 0f, tween(420, easing = IosEase), label = "iosQ")
     val cRaw by animateFloatAsState(if (lyricsOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow), label = "iosC")
     val c = cRaw.coerceIn(0f, 1f)
+    val context = LocalContext.current
+    val prefs = remember(context) { com.xvox.music.data.preferences.UserPreferencesRepository(context.applicationContext) }
+    val iosStyle by prefs.iosPlayerStyle.collectAsState(initial = "new")
+    val flow = iosStyle != "cover"
     BoxWithConstraints(modifier.fillMaxSize()) {
-        IosColorField(tone, song)
+        if (flow) IosArtworkMesh(song, tone) else IosColorField(tone, song)
         if (landscape) {
             Crossfade(targetState = lyricsOpen, animationSpec = tween(420), label = "iosLand") { showLyrics ->
                 if (showLyrics) {
@@ -850,10 +892,11 @@ fun XvoxNowPlayingIosLayout(
         }
         val density = androidx.compose.ui.platform.LocalDensity.current
         val statusTop = with(density) { androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density).toDp() }
-        val coverY0 = statusTop + 46.dp
-        val coverSq = minOf(maxWidth - 52.dp, maxHeight * .40f)
+        // New style: the cover is full-bleed from the very top and melts into the background.
+        val coverY0 = if (flow) 0.dp else statusTop + 46.dp
+        val coverSq = if (flow) minOf(maxWidth, maxHeight * .52f) else minOf(maxWidth - 52.dp, maxHeight * .40f)
         val coverX0 = (maxWidth - coverSq) / 2
-        val coverH0 = coverY0 + coverSq
+        val coverH0 = coverY0 + coverSq - if (flow) 24.dp else 0.dp
         // Stage 2 (full): lyrics page with bottom transport, reached by scrolling the lyrics.
         if (p > .01f) {
             IosLyricsPage(
@@ -870,7 +913,7 @@ fun XvoxNowPlayingIosLayout(
                     // Scrolling the lyrics slides the whole control block down off the screen; scrolling
                     // back to the top brings it up again.
                     .graphicsLayer { alpha = (1f - p * 1.4f).coerceIn(0f, 1f); translationY = p * 420.dp.toPx() },
-                lyricsActive = lyricsOpen, rowsAlpha = 1f - c
+                lyricsActive = lyricsOpen, rowsAlpha = 1f - c, flow = flow
             )
         }
         // Stage 1: cover + title/artist moved up into the header, lyrics fill the space above the controls.
@@ -894,9 +937,9 @@ fun XvoxNowPlayingIosLayout(
         val w = androidx.compose.ui.unit.lerp(coverSq, 58.dp, c)
         val x = androidx.compose.ui.unit.lerp(coverX0, 22.dp, c)
         val y = androidx.compose.ui.unit.lerp(coverY0, statusTop + 26.dp, c)
-        val corner = androidx.compose.ui.unit.lerp(14.dp, 10.dp, c)
+        val corner = androidx.compose.ui.unit.lerp(if (flow) 0.dp else 14.dp, 10.dp, c)
         val breathe by animateFloatAsState(
-            if (isPlaying) 1f else .82f,
+            if (isPlaying || flow) 1f else .82f,
             spring(dampingRatio = .68f, stiffness = Spring.StiffnessLow), label = "iosBreathe"
         )
         val centredInset = ((maxWidth - w) / 2).coerceAtLeast(0.dp)
@@ -911,6 +954,18 @@ fun XvoxNowPlayingIosLayout(
                     val s = breathe + (1f - breathe) * c
                     scaleX = s
                     scaleY = s
+                    if (flow) compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (flow && c < 1f) {
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Black, .62f to Color.Black, 1f to Color.Black.copy(alpha = c)
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
                 }
         ) {
             artwork(Modifier.fillMaxSize(), centredInset, NoPad, 0.dp, corner, false)
@@ -965,16 +1020,17 @@ private fun MaterialControls(
             }
             // Expressive split pill: lyrics on the left, three dots on the right, one shape with a
             // centre gap instead of two loose buttons.
-            ExpressivePill(height = 56.dp) {
-                PillSegment(R.drawable.ic_xvox_lyrics, onAccent, accent, 50.dp, 24.dp) { actions.onOpenLyrics() }
-                PillSegment(R.drawable.ic_xvox_more, onAccent, accent, 50.dp, 24.dp) { actions.onOpenMenu() }
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                ExpressiveButton(R.drawable.ic_xvox_lyrics, onAccent, accent, 56.dp, Modifier.width(54.dp), ButtonPlace.FIRST, onClick = actions.onOpenLyrics)
+                ExpressiveButton(R.drawable.ic_xvox_more, onAccent, accent, 56.dp, Modifier.width(54.dp), ButtonPlace.LAST, onClick = actions.onOpenMenu)
             }
         }
         Spacer(Modifier.weight(.5f))
-        AltSlider(
+        WavySlider(
             fraction = if (duration > 0) position / duration.toFloat() else 0f,
+            playing = isPlaying,
             onCommit = { f -> actions.onSeek((f * duration).toLong()) },
-            trackColor = accent.copy(alpha = .25f), fillColor = accent, thin = 6.dp, thick = 12.dp, thumbRadius = 11.dp
+            color = accent, trackColor = accent.copy(alpha = .28f)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(fmtTime(position), color = onMuted, fontSize = 14.sp)
@@ -991,15 +1047,32 @@ private fun MaterialControls(
             AltIconButton(R.drawable.ic_xvox_skip_next, onSurface, 68.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 28.dp, shape = RoundedCornerShape(34.dp), background = accentSoft, onClick = actions.onNext)
         }
         Spacer(Modifier.weight(.45f))
-        // No bar, no background strip, no bottom caption: each option is its own shape, and the
-        // shape it is drawn in grows its corners as soon as it is chosen.
+        // One capsule tray holding three buttons, each with its own shape that morphs on touch.
         Row(
-            Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(.92f).height(58.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .fillMaxWidth()
+                .height(72.dp)
+                .clip(CircleShape)
+                .background(container)
+                .padding(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            TraySegment(R.drawable.ic_xvox_shuffle, isShuffleEnabled, onSurface, accentSoft, accent, onAccent, Modifier.weight(1f), actions.onShuffle, actions.onShuffleLong)
-            TraySegment(if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat, repeatMode != RepeatMode.OFF, onSurface, accentSoft, accent, onAccent, Modifier.weight(1f), actions.onRepeat, actions.onRepeatLong)
-            TraySegment(if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline, isLiked, onSurface, accentSoft, accent, onAccent, Modifier.weight(1f), actions.onToggleLiked, null)
+            ExpressiveButton(
+                R.drawable.ic_xvox_shuffle, if (isShuffleEnabled) onAccent else onSurface, if (isShuffleEnabled) accent else accentSoft,
+                58.dp, Modifier.weight(1f), ButtonPlace.FIRST, isShuffleEnabled, actions.onShuffleLong, actions.onShuffle
+            )
+            val repeating = repeatMode != RepeatMode.OFF
+            ExpressiveButton(
+                if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat,
+                if (repeating) onAccent else onSurface, if (repeating) accent else accentSoft,
+                58.dp, Modifier.weight(1f), ButtonPlace.MIDDLE, repeating, actions.onRepeatLong, actions.onRepeat
+            )
+            ExpressiveButton(
+                if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
+                if (isLiked) onAccent else onSurface, if (isLiked) accent else accentSoft,
+                58.dp, Modifier.weight(1f), ButtonPlace.LAST, isLiked, null, actions.onToggleLiked
+            )
         }
         Spacer(Modifier.height(14.dp))
     }
@@ -1024,7 +1097,7 @@ private fun MaterialLyricsPage(
                 .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (showThumb) XvoxSongArtwork(artwork = song.artworkUri, requestSize = 160, modifier = Modifier.size(54.dp).clip(CircleShape))
+            if (showThumb) XvoxSongArtwork(artwork = song.artworkUri, requestSize = 160, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)))
             else Spacer(Modifier.size(54.dp))
             Column(Modifier.padding(horizontal = 14.dp).widthIn(max = 180.dp)) {
                 Text(song.title, color = onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1042,10 +1115,11 @@ private fun MaterialLyricsPage(
                 AltIconButton(if (isPlaying) R.drawable.ic_xvox_pause else R.drawable.ic_xvox_play, onAccent, 84.dp, iconSize = 36.dp, background = accent, bounceKey = isPlaying, onClick = actions.onTogglePlay)
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f).height(76.dp).clip(RoundedCornerShape(50)).background(container).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                    AltSlider(
+                    WavySlider(
                         fraction = if (duration > 0) position / duration.toFloat() else 0f,
+                        playing = isPlaying,
                         onCommit = { f -> actions.onSeek((f * duration).toLong()) },
-                        trackColor = accent.copy(alpha = .25f), fillColor = accent, thin = 6.dp, thick = 12.dp, thumbRadius = 11.dp
+                        color = accent, trackColor = accent.copy(alpha = .28f)
                     )
                 }
             }
@@ -1126,35 +1200,27 @@ fun XvoxNowPlayingMaterialLayout(
                 MaterialLyricsPage(song, isPlaying, position, duration, lyrics, lyricsLoading, surface, container, onSurface, onMuted, accent, accentSoft, onAccent, actions, showThumb = false)
             } else {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
+                    // Output on the left, queue on the right: two separate pills. Swipe down closes.
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AltIconButton(R.drawable.ic_xvox_chevron_down, onSurface, 50.dp, background = accentSoft, onClick = actions.onClose)
-                        Text("Now Playing", color = onSurface, fontSize = 21.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 18.dp))
-                        // Queue and devices are one pill with a centre gap, not two loose circles.
-                        ExpressivePill(height = 50.dp) {
-                            PillSegment(R.drawable.ic_xvox_queue, onSurface, accentSoft, 46.dp, 22.dp) { actions.onQueue() }
-                            PillSegment(R.drawable.ic_xvox_ios_airplay, onSurface, accentSoft, 46.dp, 22.dp) { actions.onOutput() }
-                        }
+                        ExpressiveButton(R.drawable.ic_xvox_ios_airplay, onSurface, accentSoft, 50.dp, Modifier.width(72.dp), onClick = actions.onOutput)
+                        Text(
+                            "Now Playing", color = onSurface, fontSize = 20.sp, fontWeight = FontWeight.Medium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f)
+                        )
+                        ExpressiveButton(R.drawable.ic_xvox_queue, onSurface, accentSoft, 50.dp, Modifier.width(72.dp), onClick = actions.onQueue)
                     }
                     Spacer(Modifier.height(12.dp + size0))
                     MaterialControls(song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, surface, onSurface, onMuted, container, accent, accentSoft, onAccent, actions, menu, Modifier.weight(1f))
                 }
             }
         }
-        // The cover sits inside its own circle: the deck is clipped by that circle, so the next
-        // cover can never peek in at the edge, and one tap on the cover opens the lyrics.
+        // Square cover; it shrinks into the header thumbnail of the lyrics page.
         val s = androidx.compose.ui.unit.lerp(size0, 54.dp, p)
-        val cx = androidx.compose.ui.unit.lerp((maxWidth - size0) / 2, 20.dp, p)
-        val cy = androidx.compose.ui.unit.lerp(y0, statusTop + 16.dp, p)
-        val ring = androidx.compose.ui.unit.lerp(9.dp, 2.dp, p)
-        Box(
-            Modifier.absoluteOffset(cx, cy).size(s)
-                .clip(CircleShape)
-                .background(accentSoft)
-                .padding(ring)
-        ) {
-            Box(Modifier.fillMaxSize().clip(CircleShape)) {
-                artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false)
-            }
+        val cx = androidx.compose.ui.unit.lerp((maxWidth - size0) / 2, 22.dp, p)
+        val cy = androidx.compose.ui.unit.lerp(y0, statusTop + 20.dp, p)
+        val coverShape = RoundedCornerShape(androidx.compose.ui.unit.lerp(28.dp, 14.dp, p))
+        Box(Modifier.absoluteOffset(cx, cy).size(s).clip(coverShape).background(accentSoft)) {
+            artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false)
         }
         if (lyricsOpen) {
             Box(Modifier.absoluteOffset(16.dp, statusTop + 14.dp).size(66.dp, 66.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = actions.onCloseLyrics))
@@ -1177,94 +1243,142 @@ private fun SegmentChip(
     }
 }
 
+private enum class ButtonPlace { ALONE, FIRST, MIDDLE, LAST }
+
 /**
- * One of the three bottom Material options. It is a shape on its own (there is no tray behind it),
- * and the shape's corners grow the moment it is pressed or active.
+ * Material 3 Expressive button. Grouped buttons have round outer corners and tight inner ones;
+ * touching one squares it off, and a selected one turns fully round.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TraySegment(
-    res: Int, selected: Boolean, onSurface: Color, soft: Color, accent: Color, onAccent: Color,
-    modifier: Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)?
+private fun ExpressiveButton(
+    res: Int,
+    tint: Color,
+    fill: Color,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    place: ButtonPlace = ButtonPlace.ALONE,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val bg by androidx.compose.animation.animateColorAsState(
-        if (selected) accent else soft, tween(220), label = "trayBg"
-    )
-    val corner by animateDpAsState(
-        if (selected || pressed) 30.dp else 20.dp,
-        spring(dampingRatio = .62f, stiffness = Spring.StiffnessMediumLow),
-        label = "trayCorner"
-    )
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(pressed) {
+        if (pressed) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    }
+    val round = height / 2
+    fun target(outer: Boolean): Dp = when {
+        pressed -> 12.dp
+        selected || outer -> round
+        else -> 10.dp
+    }
+    val motion = spring<Dp>(dampingRatio = .65f, stiffness = Spring.StiffnessMedium)
+    val start by animateDpAsState(target(place == ButtonPlace.ALONE || place == ButtonPlace.FIRST), motion, label = "exStart")
+    val end by animateDpAsState(target(place == ButtonPlace.ALONE || place == ButtonPlace.LAST), motion, label = "exEnd")
+    val colour by animateColorAsState(fill, tween(220), label = "exFill")
     val scale by animateFloatAsState(
-        if (pressed) .92f else 1f,
+        if (pressed) .94f else 1f,
         spring(dampingRatio = .5f, stiffness = Spring.StiffnessMedium),
-        label = "trayPress"
+        label = "exScale"
     )
+    val startCorner = start.coerceAtLeast(0.dp)
+    val endCorner = end.coerceAtLeast(0.dp)
     Box(
-        modifier = modifier
-            .fillMaxHeight()
+        modifier
+            .height(height)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(corner))
-            .background(bg)
-            .combinedClickable(
-                interactionSource = source,
-                indication = null,
-                onLongClick = onLongClick,
-                onClick = onClick
-            ),
+            .clip(RoundedCornerShape(topStart = startCorner, topEnd = endCorner, bottomEnd = endCorner, bottomStart = startCorner))
+            .background(colour)
+            .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painterResource(res),
-            contentDescription = null,
-            tint = if (selected) onAccent else onSurface,
-            modifier = Modifier.size(24.dp)
-        )
+        Icon(painterResource(res), contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
     }
 }
 
 /**
- * Expressive Material pill: two equally shaped halves sitting shoulder to shoulder with one thin
- * centre gap between them, so a pair of icons reads as a single split control rather than as two
- * separate buttons. The gap is real page, not paint.
+ * Material 3 squiggly progress: the played part is a travelling wave that flattens when paused or
+ * while seeking; the rest is a straight track.
  */
 @Composable
-private fun ExpressivePill(
-    height: Dp,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit
+private fun WavySlider(
+    fraction: Float,
+    playing: Boolean,
+    onCommit: (Float) -> Unit,
+    color: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier.height(height),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
-}
-
-@Composable
-private fun PillSegment(
-    res: Int, tint: Color, fill: Color, width: Dp, iconSize: Dp, onClick: () -> Unit
-) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed) .9f else 1f,
-        spring(dampingRatio = .55f, stiffness = Spring.StiffnessMedium),
-        label = "pillSeg"
-    )
-    Box(
-        Modifier
-            .width(width)
-            .fillMaxHeight()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(50))
-            .background(fill)
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val commit by rememberUpdatedState(onCommit)
+    val amplitude by animateFloatAsState(if (playing && drag == null) 1f else 0f, tween(350), label = "waveAmp")
+    val phase = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(playing) {
+        while (playing) {
+            phase.snapTo(0f)
+            phase.animateTo((2.0 * Math.PI).toFloat(), tween(1400, easing = androidx.compose.animation.core.LinearEasing))
+        }
+    }
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    var f = (down.position.x / w).coerceIn(0f, 1f)
+                    drag = f
+                    down.consume()
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        f = (change.position.x / w).coerceIn(0f, 1f)
+                        drag = f
+                        change.consume()
+                    }
+                    commit(f)
+                    drag = null
+                }
+            }
     ) {
-        Icon(painterResource(res), contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        val shown = (drag ?: fraction).coerceIn(0f, 1f)
+        val stroke = 5.dp.toPx()
+        val gap = 7.dp.toPx()
+        val mid = size.height / 2f
+        val head = (size.width * shown).coerceIn(stroke / 2f, size.width - stroke / 2f)
+        val wavelength = 34.dp.toPx()
+        val height = 3.dp.toPx() * amplitude
+        val end = head - gap
+        if (end > stroke / 2f) {
+            val path = Path()
+            var x = stroke / 2f
+            fun waveY(at: Float) =
+                mid + height * kotlin.math.sin(at / wavelength * (2.0 * Math.PI).toFloat() - phase.value)
+            path.moveTo(x, waveY(x))
+            while (x < end) {
+                x = (x + 2.dp.toPx()).coerceAtMost(end)
+                path.lineTo(x, waveY(x))
+            }
+            drawPath(
+                path, color,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            )
+        }
+        if (head + gap < size.width - stroke / 2f) {
+            drawLine(
+                trackColor, Offset(head + gap, mid), Offset(size.width - stroke / 2f, mid),
+                strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
+        val thumbH = if (drag != null) 28.dp.toPx() else 20.dp.toPx()
+        drawRoundRect(
+            color,
+            topLeft = Offset(head - stroke / 2f, mid - thumbH / 2f),
+            size = Size(stroke, thumbH),
+            cornerRadius = CornerRadius(stroke / 2f, stroke / 2f)
+        )
     }
 }

@@ -1700,6 +1700,7 @@ fun XvoxNowPlaying(
                     repeatMode = repeatMode
                 ),
                 accent = colors.primaryAccent,
+                material = settingsState.nowPlayingLayout == "material",
                 modifier = Modifier.zIndex(70f).fillMaxSize()
             )
         }
@@ -1780,7 +1781,7 @@ fun XvoxNowPlaying(
             val titleColor = if (layoutKey == "ios") Color.White else colors.primaryText
             val artistColor = when (layoutKey) { "ios" -> Color.White.copy(alpha = .6f); "material" -> colors.mutedText; else -> colors.secondaryText }
             val titleWeight = if (layoutKey == "material") FontWeight.Medium else FontWeight.Bold
-            val coverR = when (layoutKey) { "ios" -> 0f; "material" -> 22f; else -> 20f }
+            val coverR = when (layoutKey) { "ios" -> 0f; "material" -> 28f; else -> 20f }
             if (layoutMoving && !isLandscape) {
                 XvoxSharedGhosts(
                     ghosts = listOf(
@@ -1821,7 +1822,7 @@ fun XvoxNowPlaying(
             if (from != null && to != null) {
                 val e = (1f - slideFraction).coerceIn(0f, 1f)
                 fun mix(a: Float, b: Float) = a + (b - a) * e
-                val targetRadius = when (settingsState.nowPlayingLayout) { "ios" -> 0.dp; "material" -> 14.dp; else -> 20.dp }
+                val targetRadius = when (settingsState.nowPlayingLayout) { "ios" -> 0.dp; "material" -> 28.dp; else -> 20.dp }
                 val travelRadius = lerp((chrome.miniCornerRadius - 4f).coerceIn(7f, 28f).dp, targetRadius, e)
                 val growDensity = LocalDensity.current
                 Box(Modifier.fillMaxSize().zIndex(50f)) {

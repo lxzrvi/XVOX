@@ -88,6 +88,7 @@ class UserPreferencesRepository(
         val customNavStyle = stringPreferencesKey("custom_nav_style")
         val customMiniStyle = stringPreferencesKey("custom_mini_style")
         val customNowPlayingStyle = stringPreferencesKey("custom_now_playing_style")
+        val iosPlayerStyle = stringPreferencesKey("ios_player_style")
         val hapticIntensity = stringPreferencesKey("haptic_intensity")
         val recentSearches = stringPreferencesKey("recent_searches")
 
@@ -767,6 +768,8 @@ class UserPreferencesRepository(
     suspend fun setCustomNavStyle(v: String) { context.xvoxDataStore.edit { it[Keys.customNavStyle] = v } }
     val customMiniStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.customMiniStyle] ?: "ios" }.distinctUntilChanged()
     suspend fun setCustomMiniStyle(v: String) { context.xvoxDataStore.edit { it[Keys.customMiniStyle] = v } }
+    val iosPlayerStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.iosPlayerStyle] ?: "new" }.distinctUntilChanged()
+    suspend fun setIosPlayerStyle(v: String) { context.xvoxDataStore.edit { it[Keys.iosPlayerStyle] = v } }
     val customNowPlayingStyle: Flow<String> = context.xvoxDataStore.data.map { it[Keys.customNowPlayingStyle] ?: "ios" }.distinctUntilChanged()
     suspend fun setCustomNowPlayingStyle(v: String) { context.xvoxDataStore.edit { it[Keys.customNowPlayingStyle] = v } }
     suspend fun setHapticFeedbackEnabled(v: Boolean) { context.xvoxDataStore.edit { it[Keys.hapticFeedbackEnabled] = v } }

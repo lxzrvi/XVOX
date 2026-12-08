@@ -307,28 +307,23 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     }
     val chromeAccent = colors.primaryAccent
     val chromeOnAccent = if (chromeAccent.luminance() > .55f) Color.Black else Color.White
-    val miniPlayerSlot: @Composable (Modifier) -> Unit = { slotModifier ->
-        val song = currentSong
-        if (song != null) {
-            com.lxzrvi.xvox.ui.XvoxMiniPlayer(
-                modifier = slotModifier,
-                style = miniStyle,
-                dark = !colors.isLight,
-                title = song.title,
-                artist = song.artist,
-                isPlaying = isPlaying,
-                progress = {
-                    val (position, duration) = playerProgress
-                    if (duration <= 0L) 0f else (position.toFloat() / duration).coerceIn(0f, 1f)
-                },
-                onToggle = { playerVm.togglePlay() },
-                onNext = { playerVm.playNext() },
-                onClick = { playerVm.openNowPlaying() },
-                accent = chromeAccent,
-                onAccent = chromeOnAccent,
-                cover = { m -> XvoxSongArtwork(song, m) }
-            )
-        }
+    // Only the song's own length is read here, so playback ticks never recompose the stage.
+    val chromeMini = currentSong?.let { song ->
+        val seconds = song.duration / 1000
+        com.lxzrvi.xvox.ui.XvoxMini(
+            title = song.title,
+            artist = song.artist,
+            isPlaying = isPlaying,
+            timeText = "%d:%02d".format(seconds / 60, seconds % 60),
+            progress = {
+                val (position, duration) = playerProgress
+                if (duration <= 0L) 0f else (position.toFloat() / duration).coerceIn(0f, 1f)
+            },
+            onToggle = { playerVm.togglePlay() },
+            onNext = { playerVm.playNext() },
+            onClick = { playerVm.openNowPlaying() },
+            cover = { m -> XvoxSongArtwork(song, m) }
+        )
     }
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -481,6 +476,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                         if (chromeAlpha > .001f) {
                             com.lxzrvi.xvox.ui.XvoxBottomChrome(
                                 style = chromeStyle,
+                                miniStyle = miniStyle,
                                 dark = !colors.isLight,
                                 items = chromeItems,
                                 selected = selectedIndex,
@@ -500,7 +496,6 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                     },
                                 iosAccent = glass.accent,
                                 materialAccent = chromeAccent,
-                                materialOnAccent = chromeOnAccent,
                                 onSearch = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     searchActive = true
@@ -508,7 +503,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                 searchIcon = { tint ->
                                     SfIcon(SfSymbol.Search, "Search", tint = tint, size = 24.dp)
                                 },
-                                miniPlayer = if (currentSong == null) null else { m -> miniPlayerSlot(m) }
+                                mini = chromeMini
                             )
                         }
                     }
