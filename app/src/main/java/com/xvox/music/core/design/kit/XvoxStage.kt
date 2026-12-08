@@ -229,6 +229,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     val playingStyleKey = designKey
     // One scroll state drives the whole bottom chrome: bar, mini player and their hide/stack rules.
     val bottomScroll = remember { com.lxzrvi.xvox.ui.BottomBarScroll() }
+    // Material UI style gets the M3 Expressive home (floating "Your Mix" shapes); the other
+    // styles keep the existing home. "custom" follows whatever the nav bar was set to.
+    val materialHome = navStyleKey == "material"
     val chromeStyle = com.lxzrvi.xvox.ui.NavStyle.of(navStyleKey)
     val miniStyle = com.lxzrvi.xvox.ui.NavStyle.of(miniStyleKey)
     val playerProgress by remember(playerVm) {
@@ -403,6 +406,34 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                             onBack = { detailExitKey += 1 }
                                         )
                                     }
+                                }
+                            }
+                            // Material home rides above HomeScreen: it is fully opaque when the
+                            // Home tab is up, and parked off-screen (so it takes no touches) while
+                            // Library / Artists are open underneath. Kept composed so the rolled
+                            // mix and its shapes survive a tab switch.
+                            if (materialHome) {
+                                val homeShown = pageIndex == HomeIndex && detailMode == null
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            alpha = if (homeShown) 1f else 0f
+                                            translationY = if (homeShown) 0f else size.height
+                                        }
+                                ) {
+                                    com.xvox.music.features.home.XvoxMaterialHome(
+                                        songs = homeSongs,
+                                        currentSongId = currentId,
+                                        isPlaying = isPlaying,
+                                        onPlay = { mix, song ->
+                                            if (mix.isNotEmpty()) playerVm.setQueue(mix)
+                                            playerVm.play(song)
+                                        },
+                                        onTogglePlay = { playerVm.togglePlay() },
+                                        onActiveListState = { activeList = it },
+                                        active = homeShown
+                                    )
                                 }
                             }
                             // Library / Artists / Settings go back to Home. Pages inside them (details,
