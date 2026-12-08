@@ -22,8 +22,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -54,9 +54,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,7 +93,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -103,15 +105,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xvox.music.core.design.theme.XvoxTheme
-import com.xvox.music.core.model.Song
-import com.xvox.music.core.ui.navigation.LocalXvoxBottomInset
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.drawPrismalGlass
 import com.styropyr0.prismal.prismalGlassEffects
+import com.styropyr0.prismal.shapes.PrismalCapsule
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
+import com.xvox.music.R
+import com.xvox.music.core.design.theme.XvoxTheme
+import com.xvox.music.core.model.Song
+import com.xvox.music.core.ui.icons.painterResource
+import com.xvox.music.core.ui.navigation.LocalXvoxBottomInset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -128,10 +133,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /*
- * Material You home: five floating M3 Expressive shapes, each filled with its own song's cover.
- * Rolled from the user's real library; the dice reshuffles songs, shapes and the layout together.
- * Tapping a shape plays it, the selected shape turns into the playing one, and All Songs opens the
- * library with a filter field.
+ * Material You home: a pill header over live glass, a huge "Your Mix" block with the shuffle
+ * control, five floating M3 Expressive shapes holding real covers, and an ALL SONGS card that
+ * lists the mix. Rolled from the user's own library, played by the real player.
  */
 
 /* ───────────────────────── colours (M3 tokens, light + dark) ───────────────────────── */
@@ -170,11 +174,12 @@ private val ICON_SHUFFLE = matIcon("shuffle", "M10.59 9.17 5.41 4 4 5.41l5.17 5.
 private val ICON_PLAY = matIcon("play", "M8 5v14l11-7z")
 private val ICON_PAUSE = matIcon("pause", "M6 5h4v14H6zm8 0h4v14h-4z")
 private val ICON_BACK = matIcon("back", "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z")
-private val ICON_CHEVRON = matIcon("chevron", "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z")
+private val ICON_ARROW = matIcon("arrow", "M4 11h12.2l-4.6-4.6L13 5l7 7-7 7-1.4-1.4 4.6-4.6H4z")
+private val ICON_MORE = matIcon("more", "M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z")
 
 /* ───────────────────────── songs ───────────────────────── */
 
-/** One song of the mix, with the cover palette its artwork is drawn from. */
+/** One song of the mix, with the fallback cover palette used when it has no artwork. */
 @Immutable
 class MixSong(
     val song: Song,
@@ -193,7 +198,7 @@ class MixSong(
         }
 }
 
-/** Twelve cover palettes, picked per song from its id so a cover never changes colour. */
+/** Twelve cover palettes, picked per song from its id so a fallback cover never changes colour. */
 private val MIX_TONES = listOf(
     Triple(0xFF1B3A1A, 0xFF4C8A3A, 0xFFC8F5A8),
     Triple(0xFF3B1D4A, 0xFF8A4FB3, 0xFFF0C8FF),
@@ -214,7 +219,7 @@ private fun mixSongOf(song: Song): MixSong {
     return MixSong(song, Color(tone.first), Color(tone.second), Color(tone.third))
 }
 
-/** Procedural cover, the same 240-unit canvas the reference draws, scaled to [px]. */
+/** Procedural cover for songs with no artwork: same 240-unit canvas the reference draws. */
 private fun DrawScope.drawMixCover(song: MixSong, variant: Int, px: Float) {
     val u = px / 240f
     drawRect(Brush.linearGradient(0f to song.dark, .55f to song.mid, 1f to song.dark, start = Offset.Zero, end = Offset(px, px)))
@@ -241,7 +246,7 @@ private fun DrawScope.drawMixCover(song: MixSong, variant: Int, px: Float) {
     }
 }
 
-/* ───────────────────────── M3 Expressive shapes (morphable) ───────────────────────── */
+/* ───────────────────── M3 Expressive shapes: circle → squircle → polygons → flowers ───────────────────── */
 
 private const val N = 200
 private val TWO_PI = (2 * PI).toFloat()
@@ -249,24 +254,31 @@ private val COS = FloatArray(N) { cos(-PI.toFloat() + TWO_PI * it / N) }
 private val SIN = FloatArray(N) { sin(-PI.toFloat() + TWO_PI * it / N) }
 
 private object M3Shapes {
-    /** 0 wavy cookie, 1 clover, 2 arch, 3 heart, 4 soft triangle, each as a radius table. */
+    /**
+     * The fourteen shapes of the reference sheet, in order: circle, squircle, cookie, diamond,
+     * hexagon, pentagon, heptagon, 8-point star, 10-point star, 4-lobe clover, then 6 / 8 / 12 /
+     * 14-lobe flowers.
+     */
     val tables: List<FloatArray> by lazy {
         listOf(
-            polar(9, .9f, 1f, 1f),
-            polar(4, .7f, 1f, .8f, PI.toFloat()),
-            Path().apply {
-                moveTo(12f, 80f); quadraticTo(12f, 92f, 24f, 92f); lineTo(76f, 92f)
-                quadraticTo(88f, 92f, 88f, 80f); lineTo(88f, 50f)
-                arcTo(Rect(12f, 12f, 88f, 88f), 0f, -180f, false); close()
-            },
-            Path().apply {
-                moveTo(50f, 90f); cubicTo(12f, 62f, 4f, 42f, 10f, 28f); cubicTo(16f, 12f, 38f, 10f, 50f, 28f)
-                cubicTo(62f, 10f, 84f, 12f, 90f, 28f); cubicTo(96f, 42f, 88f, 62f, 50f, 90f); close()
-            },
-            rounded(regular(3, 50f, 58f), 30f)
+            Path().apply { addOval(Rect(4f, 4f, 96f, 96f)) },
+            rounded(regular(4, 54f, 52f), 30f),
+            rounded(regular(4, 54f, 52f, .28f), 34f),
+            rounded(regular(4, 54f, 50f, 0f), 18f),
+            rounded(regular(6, 54f, 52f, 0f), 17f),
+            rounded(regular(5, 54f, 52f, -PI.toFloat() / 2f), 17f),
+            rounded(regular(7, 54f, 52f, 0f), 16f),
+            polar(8, .74f, 1f, .5f),
+            polar(10, .78f, 1f, .55f),
+            polar(4, .58f, 1f, .5f),
+            polar(6, .82f, 1f, 1f),
+            polar(8, .84f, 1f, 1f),
+            polar(12, .87f, 1f, 1f),
+            polar(14, .88f, 1f, 1f)
         ).map(::table)
     }
 
+    /** Rounded petal shape: [n] lobes between [rin] and [rout], sharpened by [p]. */
     private fun polar(n: Int, rin: Float, rout: Float, p: Float, ph: Float = 0f): Path {
         val path = Path()
         for (i in 0 until 360) {
@@ -280,8 +292,8 @@ private object M3Shapes {
         return path
     }
 
-    private fun regular(n: Int, r: Float, cy: Float) = List(n) {
-        val a = -PI.toFloat() / 2f + it * TWO_PI / n
+    private fun regular(n: Int, r: Float, cy: Float, phase: Float = PI.toFloat() / 4f) = List(n) {
+        val a = phase + it * TWO_PI / n
         Offset(50f + r * cos(a), cy + r * sin(a))
     }
 
@@ -363,8 +375,8 @@ class MatShapeSlot(initial: Int) {
 }
 
 private val MAT_LAY = listOf(
-    listOf(floatArrayOf(0f, 2f, 42f), floatArrayOf(58f, 0f, 42f), floatArrayOf(36f, 34f, 34f), floatArrayOf(0f, 60f, 40f), floatArrayOf(62f, 58f, 38f)),
-    listOf(floatArrayOf(30f, 0f, 40f), floatArrayOf(0f, 26f, 38f), floatArrayOf(62f, 26f, 38f), floatArrayOf(0f, 68f, 32f), floatArrayOf(38f, 58f, 42f))
+    listOf(floatArrayOf(4f, 5f, 21f), floatArrayOf(28f, 13f, 46f), floatArrayOf(76f, 34f, 22f), floatArrayOf(8f, 62f, 30f), floatArrayOf(62f, 64f, 28f)),
+    listOf(floatArrayOf(73f, 4f, 24f), floatArrayOf(10f, 15f, 44f), floatArrayOf(2f, 37f, 22f), floatArrayOf(56f, 60f, 30f), floatArrayOf(20f, 58f, 27f))
 )
 
 private fun matLayout(): List<FloatArray> {
@@ -376,7 +388,7 @@ private fun matLayout(): List<FloatArray> {
 
 /**
  * The mix on screen. [library] is the real song list; [mix] the five floating songs, re-rolled by
- * the dice. Playback itself lives in MainPlayerViewModel — this only reports taps.
+ * the dice. Playback lives in MainPlayerViewModel — this only reports taps.
  */
 @Stable
 class MatHomeState(private val scope: CoroutineScope) {
@@ -411,11 +423,13 @@ class MatHomeState(private val scope: CoroutineScope) {
     fun roll(first: Boolean = false) {
         val picked = library.shuffled().take(5).map { mixSongOf(it) }
         mix = picked
-        val shapes = (0 until 5).shuffled(); val pos = matLayout()
+        val shapes = M3Shapes.tables.indices.shuffled()
+        val pos = matLayout()
         slots.forEachIndexed { i, s ->
             s.left = pos[i][0]; s.top = pos[i][1]; s.z = pos[i][2]; s.index = i
-            if (first) { s.from = M3Shapes.tables[shapes[i]].copyOf(); s.to = s.from }
-            else scope.launch { s.morphTo(shapes[i]) }
+            val shape = shapes[i % shapes.size]
+            if (first) { s.from = M3Shapes.tables[shape].copyOf(); s.to = s.from }
+            else scope.launch { s.morphTo(shape) }
         }
     }
 
@@ -450,7 +464,8 @@ fun XvoxMaterialHome(
     active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val colors = if (XvoxTheme.colors.isLight) MatLightColors else MatDarkColors
+    val light = XvoxTheme.colors.isLight
+    val colors = if (light) MatLightColors else MatDarkColors
     val scope = rememberCoroutineScope()
     val state = remember { MatHomeState(scope) }
     var showAll by rememberSaveable { mutableStateOf(false) }
@@ -477,6 +492,7 @@ fun XvoxMaterialHome(
             MatHomePage(
                 state = state,
                 list = list,
+                light = light,
                 onTap = ::tap,
                 onShuffle = { onShuffleChange(!isShuffleEnabled) },
                 onSeeAll = { focusSearch = false; showAll = true },
@@ -512,76 +528,139 @@ fun XvoxMaterialHome(
     }
 }
 
-/** Height of the glass header bar, below the status bar. */
-private val MatHeaderHeight = 54.dp
+/** Space the pill header occupies, below the status bar. */
+private val MatHeaderHeight = 52.dp
 
 @Composable
 private fun MatHomePage(
     state: MatHomeState,
     list: LazyListState,
+    light: Boolean,
     onTap: (MixSong) -> Unit,
     onShuffle: () -> Unit,
     onSeeAll: () -> Unit,
     onSearch: () -> Unit
 ) {
     val c = LocalMatHomeColors.current
-    // The list is its own recorded layer, so the header refracts the real covers sliding beneath
-    // it instead of painting a flat translucent strip.
+    // The list is its own recorded layer, so the floating header refracts the real covers
+    // sliding beneath it instead of painting a flat strip.
     val glass = rememberPrismalGlassLayer()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = LocalXvoxBottomInset.current
+    val tint = if (light) Color.White.copy(alpha = .58f) else Color(0xFF15170F).copy(alpha = .55f)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().prismalGlassLayer(glass),
             state = list,
-            contentPadding = PaddingValues(top = statusTop + MatHeaderHeight)
+            contentPadding = PaddingValues(
+                start = 18.dp, end = 18.dp,
+                top = statusTop + MatHeaderHeight + 14.dp,
+                bottom = bottomInset
+            )
         ) {
             item { MatMixSection(state, onTap, onShuffle) }
-            item { MatAllSongsSheet(state, onTap, onSeeAll) }
+            item { Spacer(Modifier.height(18.dp)) }
+            item { MatAllSongsCard(state, onTap, onSeeAll) }
         }
-        MatGlassHeader(c = c, glass = glass, onSearch = onSearch)
+        MatPillHeader(c = c, glass = glass, tint = tint, onSearch = onSearch)
     }
 }
 
-/** Slim Prismal header: live blur of the page behind it, never a flat colour. */
+/** Floating glass pill: the app mark and wordmark on the left, search on the right. */
 @Composable
-private fun MatGlassHeader(c: MatHomeColors, glass: PrismalBackdrop, onSearch: () -> Unit) {
-    Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.matchParentSize().matGlass(glass, c.s.copy(alpha = .55f)))
+private fun MatPillHeader(c: MatHomeColors, glass: PrismalBackdrop, tint: Color, onSearch: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 16.dp, top = 8.dp, end = 16.dp).height(MatHeaderHeight),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
-                // The end inset keeps the button clear of the profile button over the corner.
-                .padding(start = 16.dp, end = 62.dp).height(MatHeaderHeight),
+            Modifier.height(44.dp).matGlass(glass, tint, capsule = true).padding(start = 7.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("xvox", color = c.on, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            MatCircleIconButton(ICON_SEARCH, onSearch, size = 38.dp)
+            // The app's own mark, filled with the theme ink so it reads on light glass.
+            Box(Modifier.size(30.dp).background(c.on, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(R.drawable.ic_launcher_foreground_vector),
+                    contentDescription = null,
+                    tint = c.s,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text("xvox", color = c.on, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
         }
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.size(44.dp).matGlass(glass, tint, capsule = true).clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSearch
+            ),
+            contentAlignment = Alignment.Center
+        ) { Icon(ICON_SEARCH, "Search", tint = c.on, modifier = Modifier.size(21.dp)) }
+        // The Stage floats the profile button over this corner.
+        Spacer(Modifier.width(52.dp))
     }
 }
 
-/** Prismal glass over whatever the recorded layer holds, tinted like the reference header. */
+/** Prismal glass over the recorded layer, tinted like the reference header. */
 @Composable
-private fun Modifier.matGlass(backdrop: PrismalBackdrop, tint: Color): Modifier {
+private fun Modifier.matGlass(backdrop: PrismalBackdrop, tint: Color, capsule: Boolean = true): Modifier {
     val density = LocalDensity.current
     return this.background(tint).drawPrismalGlass(
         backdrop = backdrop,
-        shape = { PrismalRoundedRectangle(1.dp) },
+        shape = { if (capsule) PrismalCapsule() else PrismalRoundedRectangle(16.dp) },
         effects = prismalGlassEffects(density)
     )
 }
 
+/* ───────────────────────── your mix ───────────────────────── */
+
 @Composable
 private fun MatMixSection(state: MatHomeState, onTap: (MixSong) -> Unit, onShuffle: () -> Unit) {
     val c = LocalMatHomeColors.current
-    val spin by animateFloatAsState(state.spin, tween(600, easing = CubicBezierEasing(.2f, 0f, 0f, 1f)), label = "spin")
-    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Your Mix", color = c.on, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            MatToggle(ICON_DICE, selected = false, rotation = spin, onClick = state::onRollClick)
-            Spacer(Modifier.width(10.dp))
-            MatToggle(ICON_SHUFFLE, selected = state.shuffleOn, onClick = onShuffle)
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Your\nMix",
+                    color = c.on,
+                    fontSize = 52.sp,
+                    lineHeight = 52.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-1.2).sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("Today's Mix for you", color = c.onv, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            }
+            // Shuffle circle, then the dice pill right under it.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(70.dp)
+                        .background(if (state.shuffleOn) c.p else c.on, CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onShuffle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        ICON_SHUFFLE, "Shuffle",
+                        tint = if (state.shuffleOn) c.op else c.s,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier
+                        .width(70.dp).height(34.dp)
+                        .background(c.hi, CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = state::onRollClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(ICON_DICE, "Roll the mix", tint = c.on, modifier = Modifier.size(19.dp).rotate(state.spin))
+                }
+            }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.TopCenter) {
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             BoxWithConstraints(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1f)) {
                 if (state.mix.isEmpty()) {
                     Text(
@@ -594,52 +673,13 @@ private fun MatMixSection(state: MatHomeState, onTap: (MixSong) -> Unit, onShuff
                     val song = state.mix.getOrNull(slot.index)
                     if (song != null) {
                         key(i) {
-                            MatFloatingShape(
-                                index = i, slot = slot, song = song, w = maxWidth, state = state,
-                                onTap = onTap
-                            )
+                            MatFloatingShape(index = i, slot = slot, song = song, w = maxWidth, state = state, onTap = onTap)
                         }
                     }
                 }
             }
         }
     }
-}
-
-/** M3 toggle button: circle when off, rounded square when on, corners spring while pressed. */
-@Composable
-private fun MatToggle(icon: ImageVector, selected: Boolean, rotation: Float = 0f, onClick: () -> Unit) {
-    val c = LocalMatHomeColors.current
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val radius by animateDpAsState(
-        when { selected && pressed -> 24.dp; selected -> 16.dp; pressed -> 14.dp; else -> 24.dp },
-        spring(dampingRatio = .5f, stiffness = Spring.StiffnessMedium), label = "m3Radius"
-    )
-    val bg by animateColorAsState(if (selected) c.p else c.sc, tween(250), label = "m3Bg")
-    val fg by animateColorAsState(if (selected) c.op else c.osc, tween(250), label = "m3Fg")
-    val scale by animateFloatAsState(if (pressed) .92f else 1f, label = "m3Scale")
-    Box(
-        Modifier.size(48.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(radius.coerceAtLeast(0.dp))).background(bg)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Icon(icon, null, modifier = Modifier.size(22.dp).rotate(rotation), tint = fg) }
-}
-
-@Composable
-private fun MatCircleIconButton(icon: ImageVector, onClick: () -> Unit, size: Dp = 42.dp) {
-    val c = LocalMatHomeColors.current
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val radius by animateDpAsState(if (pressed) 14.dp else 21.dp, spring(dampingRatio = .5f, stiffness = Spring.StiffnessMedium), label = "ibRadius")
-    val scale by animateFloatAsState(if (pressed) .92f else 1f, label = "ibScale")
-    Box(
-        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(radius.coerceAtLeast(0.dp))).background(c.hi)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Icon(icon, null, tint = c.on, modifier = Modifier.size(22.dp)) }
 }
 
 /* ───────────────────────── floating morphing shape ───────────────────────── */
@@ -697,8 +737,6 @@ private fun MatFloatingShape(
             // the same radius table: draw-phase only, no recomposition while the spring runs.
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
-                    // Read the animation here, inside the observed layer block, so every spring
-                    // frame re-creates the clipping shape instead of freezing at the first one.
                     val e = slot.progress.value
                     val from = slot.from
                     val to = slot.to
@@ -745,75 +783,88 @@ private fun MatEq(color: Color, height: Dp) {
     }
 }
 
-/* ───────────────────────── All Songs sheet + See all ───────────────────────── */
+/* ───────────────────────── all songs ───────────────────────── */
 
+/** Dark ALL SONGS card: title, source line and the three most recent covers piled up. */
 @Composable
-private fun MatAllSongsSheet(state: MatHomeState, onTap: (MixSong) -> Unit, onSeeAll: () -> Unit) {
+private fun MatAllSongsCard(state: MatHomeState, onTap: (MixSong) -> Unit, onSeeAll: () -> Unit) {
     val c = LocalMatHomeColors.current
-    val bottomInset = LocalXvoxBottomInset.current
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(c.c)
-            .padding(start = 18.dp, end = 18.dp, top = 24.dp)
-            .padding(bottom = bottomInset + 8.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("All Songs", color = c.on, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            MatCountChip("${state.library.size} tracks")
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.on)
+                .padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("ALL SONGS", color = c.s, fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = .4.sp)
+                Spacer(Modifier.height(2.dp))
+                Text("Based on your files", color = c.s.copy(alpha = .6f), fontSize = 13.sp)
+            }
+            // Three covers, the newest one ringed like the reference.
+            state.mix.take(3).forEachIndexed { i, song ->
+                Box(
+                    Modifier
+                        .offset(x = (-14 * i).dp)
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(c.hi)
+                        .border(1.5.dp, if (i == 0) Color.Transparent else c.on, CircleShape)
+                ) {
+                    if (song.song.artworkUri != null) {
+                        XvoxSongArtwork(artwork = song.song.artworkUri, requestSize = 160, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Canvas(Modifier.fillMaxSize()) { drawMixCover(song, i, size.minDimension) }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        val cur = state.currentId
+        Spacer(Modifier.height(12.dp))
         state.mix.take(5).forEach { song ->
-            MatSongRow(song, cur == song.id, state.playing) { onTap(song) }
-            Spacer(Modifier.height(10.dp))
+            MatSongCard(
+                song = song,
+                current = state.currentId == song.id,
+                playing = state.playing,
+                onPlay = { onTap(song) },
+                onPlayNow = { onTap(song) },
+                onShowAll = onSeeAll
+            )
+            Spacer(Modifier.height(8.dp))
         }
-        MatSeeAllButton(onSeeAll)
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSeeAll)
+                .padding(horizontal = 4.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Check all songs", color = c.on, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Icon(ICON_ARROW, "All songs", tint = c.on, modifier = Modifier.size(22.dp))
+        }
     }
 }
 
+/** One library row: cover, title, artist, and the three-dot menu. */
 @Composable
-private fun MatCountChip(text: String, modifier: Modifier = Modifier) {
-    val c = LocalMatHomeColors.current
-    Text(
-        text, color = c.osc, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-        modifier = modifier.background(c.sc, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 5.dp)
-    )
-}
-
-@Composable
-private fun MatSeeAllButton(onClick: () -> Unit) {
-    val c = LocalMatHomeColors.current
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val radius by animateDpAsState(if (pressed) 16.dp else 25.dp, spring(dampingRatio = .5f, stiffness = Spring.StiffnessMedium), label = "seeAllRadius")
-    val scale by animateFloatAsState(if (pressed) .98f else 1f, label = "seeAllScale")
-    Row(
-        Modifier.fillMaxWidth().height(50.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(radius.coerceAtLeast(0.dp))).background(c.sc)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("See all", color = c.osc, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Icon(ICON_CHEVRON, null, tint = c.osc, modifier = Modifier.padding(start = 6.dp).size(20.dp))
-    }
-}
-
-@Composable
-private fun MatSongRow(song: MixSong, current: Boolean, playing: Boolean, onPlay: () -> Unit) {
+private fun MatSongCard(
+    song: MixSong,
+    current: Boolean,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onPlayNow: () -> Unit,
+    onShowAll: () -> Unit
+) {
     val c = LocalMatHomeColors.current
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .97f else 1f, label = "rowScale")
-    val bg by animateColorAsState(if (current) c.sc else c.lo, tween(250), label = "rowBg")
-    val fg = if (current) c.osc else c.on
+    val scale by animateFloatAsState(if (pressed) .98f else 1f, label = "rowScale")
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(22.dp)).background(bg)
+            .clip(RoundedCornerShape(22.dp)).background(c.lo)
             .clickable(interactionSource = src, indication = null, onClick = onPlay)
-            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 14.dp),
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))) {
             if (song.song.artworkUri != null) {
                 XvoxSongArtwork(artwork = song.song.artworkUri, requestSize = 160, modifier = Modifier.fillMaxSize())
             } else {
@@ -821,20 +872,36 @@ private fun MatSongRow(song: MixSong, current: Boolean, playing: Boolean, onPlay
             }
             if (current) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)), contentAlignment = Alignment.Center) {
-                    if (playing) MatEq(Color.White, 16.dp) else Icon(ICON_PAUSE, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    if (playing) MatEq(Color.White, 16.dp) else Icon(ICON_PAUSE, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(song.title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
-                song.artist, color = fg.copy(alpha = .8f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
+                song.title, color = if (current) c.osc else c.on, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                song.artist, color = c.onv, fontSize = 13.sp, fontWeight = FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        Text(song.dur, color = fg.copy(alpha = .8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Box {
+            Box(
+                Modifier.size(38.dp).background(c.hi, CircleShape)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = true },
+                contentAlignment = Alignment.Center
+            ) { Icon(ICON_MORE, "Options", tint = c.on, modifier = Modifier.size(20.dp)) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Play now") }, onClick = { menu = false; onPlayNow() })
+                DropdownMenuItem(text = { Text("Show in All Songs") }, onClick = { menu = false; onShowAll() })
+            }
+        }
     }
 }
+
+/* ───────────────────────── all songs page ───────────────────────── */
 
 /** Full-screen library page: slides up over Home and covers everything down to the nav bar. */
 @Composable
@@ -861,8 +928,11 @@ private fun MatAllSongsPage(
                 .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MatCircleIconButton(ICON_BACK, onBack)
-                Text("All Songs", color = c.on, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                MatCircleButton(ICON_BACK, "Back", c.hi, c.on, size = 42.dp, onClick = onBack)
+                Text(
+                    "All Songs", color = c.on, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp)
+                )
                 MatCountChip(
                     "${list.size} " + if (list.size == 1) "track" else "tracks",
                     // Clears the profile button the Stage floats over the top-right corner.
@@ -870,7 +940,8 @@ private fun MatAllSongsPage(
                 )
             }
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).height(46.dp).background(c.hi, RoundedCornerShape(50)).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp).height(46.dp)
+                    .background(c.hi, RoundedCornerShape(50)).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(ICON_SEARCH, null, tint = c.on.copy(alpha = .7f), modifier = Modifier.size(20.dp))
@@ -883,7 +954,10 @@ private fun MatAllSongsPage(
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (q.isEmpty()) {
-                                Text("Filter songs or artists...", color = c.onv.copy(alpha = .7f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Filter songs or artists...", color = c.onv.copy(alpha = .7f),
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                                )
                             }
                             inner()
                         }
@@ -899,12 +973,48 @@ private fun MatAllSongsPage(
         }
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = bottomInset + 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = bottomInset),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(list, key = { it.id }) { song ->
-                MatSongRow(song, currentId == song.id, playing) { onTap(song.song) }
+                MatSongCard(
+                    song = song,
+                    current = currentId == song.id,
+                    playing = playing,
+                    onPlay = { onTap(song.song) },
+                    onPlayNow = { onTap(song.song) },
+                    onShowAll = {}
+                )
             }
         }
     }
+}
+
+@Composable
+private fun MatCountChip(text: String, modifier: Modifier = Modifier) {
+    val c = LocalMatHomeColors.current
+    Text(
+        text, color = c.osc, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.background(c.sc, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 5.dp)
+    )
+}
+
+@Composable
+private fun MatCircleButton(
+    icon: ImageVector,
+    label: String,
+    background: Color,
+    tint: Color,
+    size: Dp = 42.dp,
+    onClick: () -> Unit
+) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .92f else 1f, label = "circleScale")
+    Box(
+        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape).background(background)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, label, tint = tint, modifier = Modifier.size(size * .5f)) }
 }
