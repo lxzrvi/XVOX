@@ -232,6 +232,10 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     // Material UI style gets the M3 Expressive home (floating "Your Mix" shapes); the other
     // styles keep the existing home. "custom" follows whatever the nav bar was set to.
     val materialHome = navStyleKey == "material"
+    // The Material home's shuffle button drives the real player shuffle, so nothing moves there.
+    val shuffleOn by remember(playerVm) {
+        playerVm.state.map { it.isShuffleEnabled }.distinctUntilChanged()
+    }.collectAsState(initial = false)
     val chromeStyle = com.lxzrvi.xvox.ui.NavStyle.of(navStyleKey)
     val miniStyle = com.lxzrvi.xvox.ui.NavStyle.of(miniStyleKey)
     val playerProgress by remember(playerVm) {
@@ -426,6 +430,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         songs = homeSongs,
                                         currentSongId = currentId,
                                         isPlaying = isPlaying,
+                                        isShuffleEnabled = shuffleOn,
+                                        onShuffleChange = { on -> if (on != shuffleOn) playerVm.toggleShuffle() },
                                         onPlay = { mix, song ->
                                             if (mix.isNotEmpty()) playerVm.setQueue(mix)
                                             playerVm.play(song)
