@@ -572,6 +572,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                 iosAccent = glass.accent,
                                 materialAccent = chromeAccent,
                                 sheetColor = com.lxzrvi.xvox.ui.XvoxPlayerTint.color,
+                                blurState = pageHaze,
                                 onSearch = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     searchActive = true

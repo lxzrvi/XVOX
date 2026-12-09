@@ -19,6 +19,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import dev.chrisbanes.haze.materials.HazeMaterials
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -537,6 +543,7 @@ fun XvoxMaterialHome(
 private val MatHeaderHeight = 44.dp
 private val MatHeaderTop = 11.dp
 
+@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun MatHomePage(
     state: MatHomeState,
@@ -549,9 +556,17 @@ private fun MatHomePage(
     val c = LocalMatHomeColors.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = LocalXvoxBottomInset.current
+    // Live blur for the header band only: the page is the source, the band samples it.
+    val haze = remember { HazeState() }
+    val headerBlur by remember {
+        androidx.compose.runtime.derivedStateOf {
+            if (list.firstVisibleItemIndex > 0) 1f
+            else (list.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().hazeSource(haze),
             state = list,
             contentPadding = PaddingValues(
                 top = statusTop + MatHeaderTop + MatHeaderHeight,
@@ -562,6 +577,17 @@ private fun MatHomePage(
             item { Spacer(Modifier.height(18.dp)) }
             item { MatAllSongsCard(state, onTap, onSeeAll) }
         }
+        // The band is exactly the header box: blurred page behind, tinted so the pill stays legible.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(statusTop + MatHeaderTop + MatHeaderHeight + 12.dp)
+                .graphicsLayer { alpha = headerBlur }
+                .hazeEffect(state = haze, style = HazeMaterials.ultraThin(c.s)) {
+                    inputScale = HazeInputScale.Fixed(.4f)
+                }
+                .background(c.s.copy(alpha = .38f))
+        )
         MatPillHeader(c = c, onSearch = onSearch)
     }
 }
@@ -575,20 +601,21 @@ private fun MatPillHeader(c: MatHomeColors, onSearch: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            Modifier.height(MatHeaderHeight).clip(CircleShape).background(c.c)
-                .padding(start = 6.dp, end = 18.dp),
+            Modifier.height(MatHeaderHeight).clip(CircleShape).background(c.c.copy(alpha = .58f))
+                .padding(start = 14.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // The launcher art has wide empty margins, hence the large box for a small mark.
+            // The same mark the XVOX home uses, at the wordmark's own height.
             Icon(
-                painterResource(R.drawable.ic_launcher_foreground_vector), null,
-                tint = c.on, modifier = Modifier.size(38.dp)
+                painterResource(R.drawable.xvox), "XVOX",
+                tint = c.on, modifier = Modifier.size(24.dp)
             )
+            Spacer(Modifier.width(7.dp))
             Text("xvox", color = c.on, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
         }
         Spacer(Modifier.weight(1f))
         Box(
-            Modifier.size(MatHeaderHeight).clip(CircleShape).background(c.c)
+            Modifier.size(MatHeaderHeight).clip(CircleShape).background(c.c.copy(alpha = .58f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSearch),
             contentAlignment = Alignment.Center
         ) { Icon(ICON_SEARCH, "Search", tint = c.on, modifier = Modifier.size(22.dp)) }
@@ -603,7 +630,7 @@ fun XvoxMaterialProfileAnchor(onClick: () -> Unit) {
     val theme = XvoxTheme.colors
     val c = matHomeColors(theme.primaryAccent, theme.background, !theme.isLight)
     Box(
-        Modifier.size(MatHeaderHeight).clip(CircleShape).background(c.c)
+        Modifier.size(MatHeaderHeight).clip(CircleShape).background(c.c.copy(alpha = .58f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Icon(ICON_ACCOUNT, "Profile", tint = c.on, modifier = Modifier.size(24.dp)) }
@@ -789,17 +816,15 @@ private fun MatAllSongsCard(state: MatHomeState, onTap: (MixSong) -> Unit, onSee
     Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp))
-                .background(c.ink())
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSeeAll)
-                .padding(start = 18.dp, end = 12.dp)
+                .padding(start = 24.dp, end = 18.dp)
                 .height(80.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("ALL SONGS", color = c.s, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                Text("ALL SONGS", color = c.on, fontSize = 19.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
-                Text("Based on your files", color = c.s.copy(alpha = .8f), fontSize = 14.sp)
+                Text("Based on your files", color = c.onv, fontSize = 14.sp)
             }
             val pile = listOf(
                 Triple(2, SHAPE_FLOWER, 36.dp),
@@ -808,7 +833,7 @@ private fun MatAllSongsCard(state: MatHomeState, onTap: (MixSong) -> Unit, onSee
             )
             Row(horizontalArrangement = Arrangement.spacedBy((-12).dp), verticalAlignment = Alignment.CenterVertically) {
                 pile.forEach { (position, shapeIndex, size) ->
-                    state.mix.getOrNull(position)?.let { MatShapeThumb(it, shapeIndex, size, c.s) }
+                    state.mix.getOrNull(position)?.let { MatShapeThumb(it, shapeIndex, size, c.c) }
                 }
             }
         }
@@ -854,18 +879,25 @@ private fun MatHomeRow(
     Row(
         Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(22.dp))
-            .background(if (current) c.sc else c.lo)
+            // Only the song that is playing wears a card; everything else sits on the page.
+            .background(if (current) c.sc else Color.Transparent)
             .combinedClickable(
                 interactionSource = src, indication = null,
                 onLongClick = { options(song.song, onShowAll) },
                 onClick = onPlay
             )
-            .padding(start = 20.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+            .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (current) {
-            Icon(if (playing) ICON_PAUSE else ICON_PLAY, null, tint = c.osc, modifier = Modifier.padding(end = 10.dp).size(18.dp))
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))) {
+            MatCover(song, requestSize = 200, variant = 1)
+            if (current) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .34f)), contentAlignment = Alignment.Center) {
+                    Icon(if (playing) ICON_PAUSE else ICON_PLAY, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
         }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 song.title, color = if (current) c.osc else c.on, fontSize = 17.sp, fontWeight = FontWeight.Medium,

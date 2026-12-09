@@ -449,6 +449,8 @@ fun XvoxBottomChrome(
     mini: XvoxMini? = null,
     /** The colour Now Playing is painting; the Material mini bar uses it verbatim. */
     sheetColor: Color = Color.Unspecified,
+    /** The page's haze source, so the Material bar can blur what scrolls under it. */
+    blurState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     if (style == NavStyle.MATERIAL) {
         // Prototype chrome: the mini bar is the top of the player sheet, painted in the exact
@@ -460,6 +462,7 @@ fun XvoxBottomChrome(
             mini = mini,
             sheetColor = sheetColor,
             accent = materialAccent,
+            blurState = blurState,
             modifier = modifier
         )
         return
