@@ -93,6 +93,7 @@ fun HomeScreen(
         .collectAsState(initial = false)
     val overlays = LocalXvoxOverlayController.current
     val context = LocalContext.current
+    val materialStyle = com.xvox.music.core.design.kit.xvoxUsesExpressive()
     val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     var internalSelectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -549,7 +550,8 @@ fun HomeScreen(
                 selectionCategoryName = actualSource
                 selectedSongIds = selectedSongIds + song.id
             },
-            onSectionSettings = settingsAction
+            onSectionSettings = settingsAction,
+            material = materialStyle
         )
     }
 

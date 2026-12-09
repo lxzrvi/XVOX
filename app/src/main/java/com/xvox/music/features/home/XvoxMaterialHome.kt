@@ -19,8 +19,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -156,7 +158,7 @@ private fun hsl(h: Float, s: Float, l: Float): Color {
 }
 
 /** The accent's hue drives every role; chroma stays low so surfaces read as neutral-tinted. */
-private fun matHomeColors(accent: Color, dark: Boolean): MatHomeColors {
+private fun matHomeColors(accent: Color, background: Color, dark: Boolean): MatHomeColors {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
     val h = hsv[0]
@@ -168,10 +170,10 @@ private fun matHomeColors(accent: Color, dark: Boolean): MatHomeColors {
             opc = hsl(h, .55f, .12f),
             sc = hsl(h, .30f, .90f),
             osc = hsl(h, .38f, .16f),
-            s = hsl(h, .26f, .985f),
-            c = hsl(h, .22f, .955f),
-            lo = hsl(h, .10f, 1f),
-            hi = hsl(h, .20f, .925f),
+            s = background,
+            c = hsl(h, .18f, .945f),
+            lo = hsl(h, .07f, 1f),
+            hi = hsl(h, .16f, .912f),
             on = hsl(h, .32f, .11f),
             onv = hsl(h, .12f, .36f),
             ov = hsl(h, .08f, .60f)
@@ -184,10 +186,10 @@ private fun matHomeColors(accent: Color, dark: Boolean): MatHomeColors {
             opc = hsl(h, .40f, .92f),
             sc = hsl(h, .28f, .28f),
             osc = hsl(h, .24f, .90f),
-            s = hsl(h, .30f, .07f),
-            c = hsl(h, .22f, .11f),
-            lo = hsl(h, .18f, .155f),
-            hi = hsl(h, .18f, .20f),
+            s = background,
+            c = hsl(h, .20f, .13f),
+            lo = hsl(h, .16f, .175f),
+            hi = hsl(h, .16f, .225f),
             on = hsl(h, .12f, .93f),
             onv = hsl(h, .10f, .72f),
             ov = hsl(h, .12f, .40f)
@@ -488,6 +490,11 @@ class MatHomeState(private val scope: CoroutineScope) {
 
 /* ───────────────────────── screen ───────────────────────── */
 
+/** Opens a song's sheet; the second value is "Show in All Songs" where that makes sense. */
+private val LocalMatSongOptions = androidx.compose.runtime.compositionLocalOf<(Song, (() -> Unit)?) -> Unit> {
+    { _, _ -> }
+}
+
 @Composable
 fun XvoxMaterialHome(
     songs: List<Song>,
@@ -498,6 +505,7 @@ fun XvoxMaterialHome(
     onPlay: (List<Song>, Song) -> Unit,
     onTogglePlay: () -> Unit,
     onActiveListState: (LazyListState) -> Unit = {},
+    onSongOptions: (Song, (() -> Unit)?) -> Unit = { _, _ -> },
     /** False while another tab is up: the surface is still composed, but takes no Back. */
     active: Boolean = true,
     modifier: Modifier = Modifier
@@ -505,7 +513,8 @@ fun XvoxMaterialHome(
     val themeColors = XvoxTheme.colors
     val dark = !themeColors.isLight
     val accent = themeColors.primaryAccent
-    val colors = remember(dark, accent) { matHomeColors(accent, dark) }
+    val background = themeColors.background
+    val colors = remember(dark, accent, background) { matHomeColors(accent, background, dark) }
     val scope = rememberCoroutineScope()
     val state = remember { MatHomeState(scope) }
     var showAll by rememberSaveable { mutableStateOf(false) }
@@ -526,7 +535,10 @@ fun XvoxMaterialHome(
         if (state.currentId == song.id) onTogglePlay() else onPlay(state.mixSongs(), song.song)
     }
 
-    CompositionLocalProvider(LocalMatHomeColors provides colors) {
+    CompositionLocalProvider(
+        LocalMatHomeColors provides colors,
+        LocalMatSongOptions provides onSongOptions
+    ) {
         Box(modifier.fillMaxSize().background(colors.s)) {
             MatHomePage(
                 state = state,
@@ -600,7 +612,7 @@ private fun MatHomePage(
     }
 }
 
-/** Flat pill header: app mark, Cinzel wordmark, search. No glass, no blur. */
+/** Flat pill header: Cinzel wordmark left, search and the app's launcher mark right. No glass. */
 @Composable
 private fun MatPillHeader(c: MatHomeColors, onSearch: () -> Unit) {
     Row(
@@ -610,25 +622,15 @@ private fun MatPillHeader(c: MatHomeColors, onSearch: () -> Unit) {
     ) {
         Row(
             Modifier.height(MatHeaderHeight).clip(CircleShape).background(c.c)
-                .padding(start = 6.dp, end = 16.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // The app's own mark.
-            Box(Modifier.size(30.dp).background(c.on, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(
-                    painterResource(R.drawable.ic_launcher_foreground_vector),
-                    contentDescription = null,
-                    tint = c.s,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(Modifier.width(9.dp))
             Text(
                 "xvox",
                 color = c.on,
                 fontFamily = XvoxLogoFont,
-                fontSize = 19.sp,
-                letterSpacing = .6.sp
+                fontSize = 17.sp,
+                letterSpacing = .5.sp
             )
         }
         Spacer(Modifier.weight(1f))
@@ -637,6 +639,19 @@ private fun MatPillHeader(c: MatHomeColors, onSearch: () -> Unit) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSearch),
             contentAlignment = Alignment.Center
         ) { Icon(ICON_SEARCH, "Search", tint = c.on, modifier = Modifier.size(21.dp)) }
+        Spacer(Modifier.width(10.dp))
+        // The app's own launcher mark, top right (the mark is white, so the launcher's black
+        // background travels with it in both light and dark themes).
+        Box(
+            Modifier.size(MatHeaderHeight).clip(CircleShape).background(Color(0xFF000000)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_foreground_vector),
+                contentDescription = "XVOX",
+                modifier = Modifier.size(72.dp)
+            )
+        }
         // The Stage floats the profile button over this corner.
         Spacer(Modifier.width(52.dp))
     }
@@ -651,15 +666,15 @@ private fun MatMixSection(state: MatHomeState, onTap: (MixSong) -> Unit, onShuff
         Row(Modifier.padding(start = 18.dp, end = 18.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Your\nMix",
+                    "Your Mix",
                     color = c.on,
-                    fontSize = 52.sp,
-                    lineHeight = 52.sp,
+                    fontSize = 26.sp,
+                    lineHeight = 32.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-1.2).sp
+                    letterSpacing = (-.4).sp
                 )
-                Spacer(Modifier.height(10.dp))
-                Text("Today's Mix for you", color = c.onv, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(3.dp))
+                Text("Today's Mix for you", color = c.onv, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
             // Shuffle circle, then the dice pill right under it.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -721,6 +736,7 @@ private fun MatMixSection(state: MatHomeState, onTap: (MixSong) -> Unit, onShuff
 private class MatFloatParams(val dur: Int, val dy: Float, val rot: Float, val offset: Int)
 
 /** A cover in an M3 Expressive shape. No rim, no badges: a tap simply plays the song. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MatFloatingShape(
     index: Int,
@@ -753,6 +769,7 @@ private fun MatFloatingShape(
     val pressed by src.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) .95f else 1f, label = "pressScale")
     val outline = remember { Path() }
+    val options = LocalMatSongOptions.current
     val density = LocalDensity.current.density
 
     Box(
@@ -763,7 +780,11 @@ private fun MatFloatingShape(
                 val e = enter.value
                 scaleX = (.6f + .4f * e) * pressScale; scaleY = scaleX; alpha = e
             }
-            .clickable(interactionSource = src, indication = null) { onTap(song) }
+            .combinedClickable(
+                interactionSource = src, indication = null,
+                onLongClick = { options(song.song, null) },
+                onClick = { onTap(song) }
+            )
     ) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = fl.dy * f * density; rotationZ = fl.rot * f }) {
             // The shape morphs every frame, so the cover is clipped by a GenericShape built from
@@ -831,7 +852,6 @@ private fun MatAllSongsCard(state: MatHomeState, onTap: (MixSong) -> Unit, onSee
                     current = state.currentId == song.id,
                     playing = state.playing,
                     onPlay = { onTap(song) },
-                    onPlayNow = { onTap(song) },
                     onShowAll = onSeeAll
                 )
                 Spacer(Modifier.height(8.dp))
@@ -849,25 +869,29 @@ private fun MatAllSongsCard(state: MatHomeState, onTap: (MixSong) -> Unit, onSee
     }
 }
 
-/** One library row: cover, title, artist, and the three-dot menu. */
+/** One library row: cover, title, artist, and the three-dot button. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MatSongCard(
     song: MixSong,
     current: Boolean,
     playing: Boolean,
     onPlay: () -> Unit,
-    onPlayNow: () -> Unit,
-    onShowAll: () -> Unit
+    onShowAll: (() -> Unit)? = null
 ) {
     val c = LocalMatHomeColors.current
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .98f else 1f, label = "rowScale")
-    var menu by remember { mutableStateOf(false) }
+    val options = LocalMatSongOptions.current
     Row(
         Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(22.dp)).background(c.lo)
-            .clickable(interactionSource = src, indication = null, onClick = onPlay)
+            .combinedClickable(
+                interactionSource = src, indication = null,
+                onLongClick = { options(song.song, onShowAll) },
+                onClick = onPlay
+            )
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -895,17 +919,13 @@ private fun MatSongCard(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        Box {
-            Box(
-                Modifier.size(38.dp).background(c.hi, CircleShape)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = true },
-                contentAlignment = Alignment.Center
-            ) { Icon(ICON_MORE, "Options", tint = c.on, modifier = Modifier.size(20.dp)) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Play now") }, onClick = { menu = false; onPlayNow() })
-                DropdownMenuItem(text = { Text("Show in All Songs") }, onClick = { menu = false; onShowAll() })
-            }
-        }
+        Box(
+            Modifier.size(38.dp).background(c.hi, CircleShape)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    options(song.song, onShowAll)
+                },
+            contentAlignment = Alignment.Center
+        ) { Icon(ICON_MORE, "Options", tint = c.on, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -989,9 +1009,7 @@ private fun MatAllSongsPage(
                     song = song,
                     current = currentId == song.id,
                     playing = playing,
-                    onPlay = { onTap(song.song) },
-                    onPlayNow = { onTap(song.song) },
-                    onShowAll = {}
+                    onPlay = { onTap(song.song) }
                 )
             }
         }

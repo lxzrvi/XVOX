@@ -361,6 +361,7 @@ private fun StageNowPlayingContent(
         ?: return
     BackHandler(enabled = player.nowPlayingVisible) { playerVm.closeNowPlaying() }
     val queueShown = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val songOptions = com.xvox.music.features.home.rememberMaterialSongOptions(playerVm, homeVm)
     AnimatedVisibility(
         visible = player.nowPlayingPrepared,
         enter = EnterTransition.None,
@@ -416,7 +417,14 @@ private fun StageNowPlayingContent(
                 onSleepTimer = { playerVm.setSleepTimer(it) },
                 onMoveQueue = { from, to -> playerVm.moveQueueItem(from, to) },
                 onRemoveQueue = { playerVm.removeFromQueueAt(it) },
-                onQueueVisibility = { queueShown.set(it) }
+                onQueueVisibility = { queueShown.set(it) },
+                onSongOptions = { target, index ->
+                    val extras = mutableListOf<Pair<String, () -> Unit>>()
+                    if (index != player.currentIndex) {
+                        extras += "Remove from queue" to { playerVm.removeFromQueueAt(index) }
+                    }
+                    songOptions(target, { playerVm.playQueueIndex(index, keepPlayingState = true) }, extras)
+                }
             )
         }
     }

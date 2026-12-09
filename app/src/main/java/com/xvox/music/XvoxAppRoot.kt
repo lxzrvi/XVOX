@@ -379,6 +379,7 @@ fun XvoxAppRoot(
                 // A sheet/artist overlay is intentionally outside the app source, so it can
                 // sample the actual underlying page instead of recursively sampling itself.
                 XvoxOverlayHost(controller = overlays, modifier = Modifier.fillMaxSize())
+                com.xvox.music.features.home.XvoxMaterialSongSheetHost()
             }
         }
             }

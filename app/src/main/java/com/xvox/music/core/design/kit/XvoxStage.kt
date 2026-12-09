@@ -417,6 +417,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             // Library / Artists are open underneath. Kept composed so the rolled
                             // mix and its shapes survive a tab switch.
                             if (materialHome) {
+                                val songOptions = com.xvox.music.features.home.rememberMaterialSongOptions(playerVm, homeVm)
                                 val homeShown = pageIndex == HomeIndex && detailMode == null
                                 Box(
                                     Modifier
@@ -438,6 +439,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         },
                                         onTogglePlay = { playerVm.togglePlay() },
                                         onActiveListState = { activeList = it },
+                                        onSongOptions = { song, showInAll ->
+                                            songOptions(song, null, listOfNotNull(showInAll?.let { "Show in All Songs" to it }))
+                                        },
                                         active = homeShown
                                     )
                                 }

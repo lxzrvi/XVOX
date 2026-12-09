@@ -190,6 +190,7 @@ fun XvoxNowPlaying(
     onRemoveQueue: ((Int) -> Unit)? = null,
     /** Lets the host stop its own swipe-to-close while the queue is scrolling. */
     onQueueVisibility: (Boolean) -> Unit = {},
+    onSongOptions: ((Song, Int) -> Unit)? = null,
     onInfo: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null,
@@ -988,7 +989,8 @@ fun XvoxNowPlaying(
                 onPlay = { onPlayQueueIndex(it) },
                 onMove = { from, to -> onMoveQueue?.invoke(from, to) },
                 onRemove = { onRemoveQueue?.invoke(it) },
-                onSleep = { onSleepTimer?.invoke(it) }
+                onSleep = { onSleepTimer?.invoke(it) },
+                onOptions = { index -> queue.getOrNull(index)?.let { onSongOptions?.invoke(it, index) } }
             )
             val altArtwork: XvoxAltArtwork = { m, inset, pad, spacing, corner, depth ->
                 XvoxNowPlayingArtworkPager(

@@ -253,7 +253,11 @@ fun showSongOptionsOverlay(
     onPendingDelete: (Song) -> Unit,
     onSelect: (() -> Unit)? = null,
     sectionSettingsLabel: String? = null,
-    onSectionSettings: (() -> Unit)? = null
+    onSectionSettings: (() -> Unit)? = null,
+    /** Material style shows the tonal bottom sheet instead of the lifted card menu. */
+    material: Boolean = false,
+    onPlayOverride: (() -> Unit)? = null,
+    extraActions: List<Pair<String, () -> Unit>> = emptyList()
 ) {
     val actualSource = when {
         recent -> "Recently Played"
@@ -262,6 +266,64 @@ fun showSongOptionsOverlay(
         else -> "All Songs"
     }
     val sourcedSong = song.copy(source = actualSource)
+
+    if (material) {
+        // No card is lifted here, so drop the long-press snapshot.
+        com.xvox.music.core.ui.effects.XvoxLongPressOrigin.consume()
+        val extras = mutableListOf<Pair<String, () -> Unit>>()
+        extras += extraActions
+        onSelect?.let { extras += "Select" to it }
+        playlist?.let { active ->
+            extras += "Remove from ${active.name}" to {
+                viewModel.removeFromPlaylist(active.id, sourcedSong) { updated ->
+                    if (updated != null) overlays.showP("Removed from ${updated.name}")
+                }
+                Unit
+            }
+        }
+        if (recent) {
+            extras += "Remove from recent" to {
+                viewModel.removeFromRecent(sourcedSong)
+                overlays.showP("Removed from Recently Played")
+            }
+        }
+        XvoxMaterialSongSheet.request = XvoxMaterialSongRequest(
+            song = sourcedSong,
+            liked = isLiked,
+            onPlay = onPlayOverride ?: {
+                val currentSongId = playerViewModel.state.value.currentSongId
+                if (recent) {
+                    viewModel.recordPlayedFromRecent(sourcedSong, currentSongId)
+                } else {
+                    viewModel.recordPlayedFromLibrary(sourcedSong, currentSongId, sourcedSong.source)
+                }
+                if (currentSongId == sourcedSong.id) playerViewModel.seekTo(0L)
+                playerViewModel.play(sourcedSong, sourcedSong.source)
+                Unit
+            },
+            onLiked = { viewModel.toggleLiked(sourcedSong) },
+            onShare = { XvoxSongActions.share(context, sourcedSong) },
+            onAddQueue = { overlays.showP(playerViewModel.addToQueue(sourcedSong)) },
+            onPlayNext = { overlays.showP(playerViewModel.playNextInQueue(sourcedSong)) },
+            onPlaylist = { showPlaylistPickerOverlay(overlays, viewModel, sourcedSong, playlists, songs) },
+            onDelete = {
+                showDeleteOverlay(overlays, context, sourcedSong, playerViewModel, viewModel, deleteLauncher, onPendingDelete)
+            },
+            onRingtone = {
+                if (XvoxSongActions.canWriteSettings(context)) {
+                    val success = XvoxSongActions.setRingtone(context, sourcedSong)
+                    overlays.showP(if (success) "Ringtone set" else "Failed to set ringtone")
+                } else {
+                    XvoxSongActions.openWriteSettings(context)
+                    overlays.showP("Allow modify system settings")
+                }
+            },
+            onEdit = { showSongFileEditOverlay(overlays, sourcedSong, viewModel) },
+            loadInfo = { done -> viewModel.loadInfo(sourcedSong) { done(it) } },
+            extras = extras
+        )
+        return
+    }
 
     overlays.showBox(
         title = "Song Options",

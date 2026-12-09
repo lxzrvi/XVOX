@@ -1,7 +1,9 @@
 package com.xvox.music.player.nowplaying
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -71,7 +73,8 @@ class XvoxAltQueue(
     val onPlay: (Int) -> Unit,
     val onMove: (Int, Int) -> Unit,
     val onRemove: (Int) -> Unit,
-    val onSleep: (Int?) -> Unit
+    val onSleep: (Int?) -> Unit,
+    val onOptions: (Int) -> Unit = {}
 ) {
     private val stableIds = ids.size == songs.size && ids.toHashSet().size == ids.size
 
@@ -217,6 +220,7 @@ private fun QueueTool(
 }
 
 /** Material 3 "Next up" sheet with its floating toolbar. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MaterialQueueSheet(
     queue: XvoxAltQueue,
@@ -285,7 +289,6 @@ internal fun MaterialQueueSheet(
                         val song = queue.songs[index]
                         val current = index == queue.currentIndex
                         var offset by remember { mutableFloatStateOf(0f) }
-                        var options by remember { mutableStateOf(false) }
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -294,7 +297,12 @@ internal fun MaterialQueueSheet(
                                 .graphicsLayer { translationY = offset }
                                 .clip(RoundedCornerShape(if (current) 33.dp else 22.dp))
                                 .background(card)
-                                .plainClick { queue.onPlay(index) }
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onLongClick = { queue.onOptions(index) },
+                                    onClick = { queue.onPlay(index) }
+                                )
                                 .padding(start = if (current) 16.dp else 6.dp, end = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -318,17 +326,14 @@ internal fun MaterialQueueSheet(
                             if (current) {
                                 Box(Modifier.padding(end = 10.dp)) { MoreDots(ink, vertical = false) }
                             }
-                            Box {
+                            Box(
+                                Modifier.size(28.dp, 40.dp).plainClick { queue.onOptions(index) },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Box(
-                                    Modifier.size(20.dp, 32.dp).clip(CircleShape)
-                                        .background(if (current) plum else well)
-                                        .plainClick { if (current) onMore() else options = true },
+                                    Modifier.size(20.dp, 32.dp).clip(CircleShape).background(if (current) plum else well),
                                     contentAlignment = Alignment.Center
                                 ) { MoreDots(ink, vertical = true) }
-                                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
-                                    DropdownMenuItem(text = { Text("Play now") }, onClick = { options = false; queue.onPlay(index) })
-                                    DropdownMenuItem(text = { Text("Remove from queue") }, onClick = { options = false; queue.onRemove(index) })
-                                }
                             }
                         }
                     }
