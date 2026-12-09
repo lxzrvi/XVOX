@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.shadow
 import com.xvox.music.core.ui.blur.xvoxGlassRim
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState

@@ -10,7 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,54 +154,68 @@ internal fun MaterialProtoChrome(
                         indication = null,
                         onClick = mini.onClick
                     )
-                    .pointerInput(mini, drag) {
-                        var travel = 0f
-                        androidx.compose.foundation.gestures.detectHorizontalDragGestures(
-                            onDragStart = { travel = 0f },
-                            onDragEnd = {
-                                val step = with(density) { 56.dp.toPx() }
-                                when {
-                                    travel <= -step -> mini.onNext()
-                                    travel >= step -> mini.onPrevious()
-                                }
-                                travel = 0f
-                            },
-                            onDragCancel = { travel = 0f }
-                        ) { change, dx -> change.consume(); travel += dx }
-                    }
+                    // One gesture detector for both axes: up/down pulls the sheet, left/right
+                    // steps to the previous or next song. The axis is decided by the first move
+                    // that beats the other, so a diagonal flick never does both.
                     .pointerInput(mini) {
-                        detectVerticalDragGestures(
-                            onDragStart = { _ ->
-                                // Mount Now Playing first, held at the bottom, so the very first
-                                // pixel of travel moves the real sheet and nothing is faked.
+                        var axis = 0 // 0 = undecided, 1 = vertical (sheet), 2 = horizontal (song)
+                        var travel = 0f
+                        val step = 56.dp.toPx()
+                        fun reset() { axis = 0; travel = 0f }
+                        fun settleSheet() {
+                            scope.launch {
+                                val open = drag.value > .35f
+                                drag.animateTo(
+                                    if (open) 1f else 0f,
+                                    if (open) tween(180)
+                                    else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
+                                )
                                 XvoxSheetLink.progress = drag.value
-                                XvoxSheetLink.active = true
-                                mini.onClick()
-                            },
+                                XvoxSheetLink.active = false
+                                if (open) drag.snapTo(0f) else mini.onDismiss()
+                            }
+                        }
+                        detectDragGestures(
+                            onDragStart = { reset() },
                             onDragEnd = {
-                                scope.launch {
-                                    val open = drag.value > .35f
-                                    drag.animateTo(
-                                        if (open) 1f else 0f,
-                                        if (open) tween(180)
-                                        else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
-                                    )
-                                    XvoxSheetLink.progress = drag.value
-                                    XvoxSheetLink.active = false
-                                    if (open) drag.snapTo(0f) else mini.onDismiss()
+                                if (axis == 2) {
+                                    when {
+                                        travel <= -step -> mini.onNext()
+                                        travel >= step -> mini.onPrevious()
+                                    }
+                                } else if (axis == 1) {
+                                    settleSheet()
                                 }
+                                reset()
                             },
                             onDragCancel = {
-                                scope.launch {
-                                    drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium))
-                                    XvoxSheetLink.progress = 0f
-                                    XvoxSheetLink.active = false
-                                    mini.onDismiss()
+                                if (axis == 1) {
+                                    scope.launch {
+                                        drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium))
+                                        XvoxSheetLink.progress = 0f
+                                        XvoxSheetLink.active = false
+                                        mini.onDismiss()
+                                    }
+                                }
+                                reset()
+                            }
+                        ) { change, delta ->
+                            change.consume()
+                            if (axis == 0) {
+                                axis = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) 2 else 1
+                                if (axis == 1) {
+                                    // Mount Now Playing held at the bottom, so the very first pixel
+                                    // of travel moves the real sheet and nothing is faked.
+                                    XvoxSheetLink.progress = drag.value
+                                    XvoxSheetLink.active = true
+                                    mini.onClick()
                                 }
                             }
-                        ) { change, dy ->
-                            change.consume()
-                            scope.launch { drag.snapTo((drag.value - dy / openTravel).coerceIn(0f, 1f)) }
+                            if (axis == 1) {
+                                scope.launch { drag.snapTo((drag.value - delta.y / openTravel).coerceIn(0f, 1f)) }
+                            } else {
+                                travel += delta.x
+                            }
                         }
                     }
                     .padding(horizontal = 14.dp),
