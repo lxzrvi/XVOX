@@ -232,6 +232,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     // Material UI style gets the M3 Expressive home (floating "Your Mix" shapes); the other
     // styles keep the existing home. "custom" follows whatever the nav bar was set to.
     val materialHome = navStyleKey == "material"
+    // iOS UI style gets its own home (cover cards, Recent Played, inset song rows).
+    val iosHome = navStyleKey == "ios"
     // The Material home's shuffle button drives the real player shuffle, so nothing moves there.
     val shuffleOn by remember(playerVm) {
         playerVm.state.map { it.isShuffleEnabled }.distinctUntilChanged()
@@ -280,6 +282,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
         playerVm.state.map { it.isPlaying }.distinctUntilChanged()
     }.collectAsState(initial = false)
     val homeSongs by remember(homeVm) { homeVm.state.map { it.songs }.distinctUntilChanged() }.collectAsState(initial = emptyList())
+    val homeRecent by remember(homeVm) {
+        homeVm.state.map { it.recentlyPlayed }.distinctUntilChanged()
+    }.collectAsState(initial = emptyList())
     val currentSong: Song? = remember(currentId) {
         currentId?.let { id ->
             playerVm.state.value.queue.firstOrNull { it.id == id }
@@ -442,6 +447,34 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         onSongOptions = { song, showInAll ->
                                             songOptions(song, null, listOfNotNull(showInAll?.let { "Show in All Songs" to it }))
                                         },
+                                        active = homeShown
+                                    )
+                                }
+                            }
+                            // iOS home rides above HomeScreen the same way: opaque while Home is
+                            // up, parked off-screen for Library / Artists.
+                            if (iosHome) {
+                                val songOptions = com.xvox.music.features.home.rememberIosSongOptions(playerVm, homeVm)
+                                val homeShown = pageIndex == HomeIndex && detailMode == null
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            alpha = if (homeShown) 1f else 0f
+                                            translationY = if (homeShown) 0f else size.height
+                                        }
+                                ) {
+                                    com.xvox.music.features.home.XvoxIosHome(
+                                        songs = homeSongs,
+                                        recent = homeRecent,
+                                        currentSongId = currentId,
+                                        isPlaying = isPlaying,
+                                        onPlay = { list, song ->
+                                            if (list.isNotEmpty()) playerVm.setQueue(list)
+                                            playerVm.play(song)
+                                        },
+                                        onTogglePlay = { playerVm.togglePlay() },
+                                        onSongOptions = { song -> songOptions(song) },
                                         active = homeShown
                                     )
                                 }

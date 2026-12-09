@@ -1,0 +1,593 @@
+package com.xvox.music.features.home
+
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xvox.music.R
+import com.xvox.music.core.model.Song
+import com.xvox.music.core.ui.icons.painterResource
+import com.xvox.music.core.ui.navigation.LocalXvoxBottomInset
+import com.xvox.music.core.ui.overlay.LocalXvoxOverlayController
+import com.xvox.music.player.playback.MainPlayerViewModel
+
+/*
+ * iOS home, built to the prototype: a black page, the XVOX mark scrolling away with the content,
+ * "Top Picks for You" as 268 x 355 cover cards with a soft bottom plate, "Recent Played" as 130 dp
+ * squares, and All Songs as inset iOS rows with hairlines. Light hairline scrim appears only once
+ * the page has actually scrolled.
+ */
+
+private val IosBg = Color(0xFF030303)
+private val IosCardBg = Color(0xFF181615)
+private val IosWell = Color(0xFF1C1C1E)
+private val IosSecondary = Color(0xFF8E8E93)
+private val IosHairline = Color(0x1FFFFFFF)
+private val IosStroke = Color(0x29FFFFFF)
+private val IosGlyph = Color(0xFFD1D1D6)
+
+private fun iosIcon(name: String, d: String): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .addPath(PathParser().parsePathString(d).toNodes(), fill = SolidColor(Color.Black))
+        .build()
+
+private val IOS_MORE = iosIcon("more", "M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z")
+private val IOS_BACK = iosIcon("back", "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z")
+
+/** Opens the app's own (non-Material) song menu for the iOS home. */
+@Composable
+fun rememberIosSongOptions(
+    playerViewModel: MainPlayerViewModel,
+    viewModel: HomeViewModel
+): (Song) -> Unit {
+    val overlays = LocalXvoxOverlayController.current
+    val context = LocalContext.current
+    var pendingDelete by remember { mutableStateOf<Song?>(null) }
+    val deleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val gone = pendingDelete
+        if (result.resultCode == Activity.RESULT_OK && gone != null) {
+            playerViewModel.removeFromQueue(gone.id)
+            viewModel.refresh()
+            overlays.showP("Deleted from device")
+        }
+        pendingDelete = null
+    }
+    return { song ->
+        val library = viewModel.state.value
+        showSongOptionsOverlay(
+            overlays = overlays,
+            context = context,
+            song = song,
+            isLiked = song.id in library.likedSongIds,
+            viewModel = viewModel,
+            playerViewModel = playerViewModel,
+            playlists = library.playlists,
+            songs = library.songs,
+            deleteLauncher = deleteLauncher,
+            onPendingDelete = { pendingDelete = it }
+        )
+    }
+}
+
+/* ───────────────────────── brand mark ───────────────────────── */
+
+/** The prototype's mark, drawn from its own polygon coordinates (viewBox 100 x 84). */
+@Composable
+private fun IosBrandMark(modifier: Modifier = Modifier, tint: Color = Color.White) {
+    Canvas(modifier) {
+        val scale = minOf(size.width / 100f, size.height / 84f)
+        val dx = (size.width - 100f * scale) / 2f
+        val dy = (size.height - 84f * scale) / 2f
+        fun p(x: Float, y: Float) = Offset(dx + x * scale, dy + y * scale)
+
+        fun poly(vararg pts: Float) {
+            val path = Path()
+            for (i in pts.indices step 2) {
+                val o = p(pts[i], pts[i + 1])
+                if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
+            }
+            path.close()
+            drawPath(path, tint)
+        }
+
+        poly(8f, 24f, 22f, 42f, 8f, 60f)
+        poly(56f, 14f, 78f, 14f, 67f, 32f)
+        poly(56f, 70f, 78f, 70f, 67f, 52f)
+        poly(75f, 42f, 91f, 24f, 91f, 60f)
+
+        val ribbon = Path().apply {
+            val a = p(24f, 14f); moveTo(a.x, a.y)
+            val b = p(46f, 14f); lineTo(b.x, b.y)
+            val c = p(64f, 42f); lineTo(c.x, c.y)
+            val d = p(46f, 70f); lineTo(d.x, d.y)
+            val e = p(24f, 70f); lineTo(e.x, e.y)
+            val f = p(42f, 42f); lineTo(f.x, f.y)
+            close()
+        }
+        drawPath(ribbon, tint, style = Stroke(width = 5.5f * scale, join = StrokeJoin.Round))
+    }
+}
+
+/* ───────────────────────── screen ───────────────────────── */
+
+@Composable
+fun XvoxIosHome(
+    songs: List<Song>,
+    recent: List<Song>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    onPlay: (List<Song>, Song) -> Unit,
+    onTogglePlay: () -> Unit,
+    onSongOptions: (Song) -> Unit,
+    /** False while another tab is up: the surface is composed but takes no Back. */
+    active: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val list = rememberLazyListState()
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showAll && active) { showAll = false }
+    androidx.compose.runtime.LaunchedEffect(active) { if (!active) showAll = false }
+
+    val scrolled by remember {
+        derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 10 }
+    }
+    val scrim = animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "iosScrim").value
+
+    val picks = remember(songs) { iosPicks(songs, 6) }
+    val recentList = remember(recent, picks) { if (recent.isNotEmpty()) recent.take(8) else picks }
+    val queue = remember(songs) { songs }
+
+    fun tap(song: Song) {
+        if (song.id == currentSongId) onTogglePlay() else onPlay(queue, song)
+    }
+
+    Box(modifier.fillMaxSize().background(IosBg)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = PaddingValues(
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                bottom = LocalXvoxBottomInset.current + 24.dp
+            )
+        ) {
+            item { IosTopBar() }
+            item {
+                IosSection(
+                    title = "Top Picks for You",
+                    seeAll = null,
+                    first = true
+                ) {
+                    if (picks.isEmpty()) {
+                        IosEmpty("Add some music and your picks appear here.")
+                    } else {
+                        LazyRow(
+                            Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(picks, key = { "pick${it.id}" }) { song ->
+                                IosTopPickCard(
+                                    song = song,
+                                    onOpen = { tap(song) },
+                                    onOptions = { onSongOptions(song) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                IosSection(title = "Recent Played", seeAll = "See All", onSeeAll = { showAll = true }) {
+                    if (recentList.isEmpty()) {
+                        IosEmpty("Nothing played yet.")
+                    } else {
+                        LazyRow(
+                            Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(recentList, key = { "rec${it.id}" }) { song ->
+                                IosRecentCard(song = song, onOpen = { tap(song) }, onOptions = { onSongOptions(song) })
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                IosSection(title = "All Songs", seeAll = "See All", onSeeAll = { showAll = true }) {
+                    val rows = remember(songs) { songs.take(8) }
+                    if (rows.isEmpty()) {
+                        IosEmpty("No songs on this device yet.")
+                    } else {
+                        Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp)) {
+                            rows.forEachIndexed { i, song ->
+                                IosSongRow(
+                                    song = song,
+                                    current = song.id == currentSongId,
+                                    playing = isPlaying,
+                                    last = i == rows.lastIndex,
+                                    onClick = { tap(song) },
+                                    onMore = { onSongOptions(song) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Only once the page is scrolled: a soft plate so text never runs into the status bar.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 54.dp)
+                .graphicsLayer { alpha = scrim }
+                .background(
+                    Brush.verticalGradient(
+                        0f to IosBg.copy(alpha = .88f),
+                        .55f to IosBg.copy(alpha = .48f),
+                        1f to Color.Transparent
+                    )
+                )
+        )
+
+        AnimatedVisibility(
+            visible = showAll,
+            enter = slideInVertically(tween(420, easing = CubicBezierEasing(.2f, 0f, 0f, 1f))) { it },
+            exit = slideOutVertically(tween(280, easing = CubicBezierEasing(.2f, 0f, 0f, 1f))) { it }
+        ) {
+            IosAllSongsPage(
+                songs = songs,
+                currentSongId = currentSongId,
+                playing = isPlaying,
+                onTap = { song -> if (song.id == currentSongId) onTogglePlay() else onPlay(queue, song) },
+                onMore = onSongOptions,
+                onBack = { showAll = false }
+            )
+        }
+    }
+}
+
+/** Stable pseudo-random picks, so the row does not reshuffle on every recomposition. */
+private fun iosPicks(songs: List<Song>, count: Int): List<Song> =
+    songs.sortedBy { (it.id * 2654435761L) % 1_000_003L }.take(count)
+
+/* ───────────────────────── header ───────────────────────── */
+
+@Composable
+private fun IosTopBar() {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IosBrandMark(Modifier.width(34.dp).height(28.dp))
+        Spacer(Modifier.weight(1f))
+        // The Stage floats its profile button in this corner.
+        Spacer(Modifier.size(44.dp))
+    }
+}
+
+/* ───────────────────────── sections ───────────────────────── */
+
+@Composable
+private fun IosSection(
+    title: String,
+    seeAll: String?,
+    onSeeAll: (() -> Unit)? = null,
+    first: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val accent = com.xvox.music.core.design.theme.XvoxTheme.colors.primaryAccent
+    Column(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 20.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                title, color = Color.White, fontSize = 18.5.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = (-.3).sp, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            if (seeAll != null) {
+                Text(
+                    seeAll, color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSeeAll?.invoke() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun IosEmpty(text: String) {
+    Text(
+        text, color = IosSecondary, fontSize = 13.sp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 18.dp)
+    )
+}
+
+/* ───────────────────────── cards ───────────────────────── */
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun IosTopPickCard(song: Song, onOpen: () -> Unit, onOptions: () -> Unit) {
+    Box(
+        Modifier
+            .width(268.dp)
+            .height(355.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(IosCardBg)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = onOptions,
+                onClick = onOpen
+            )
+    ) {
+        XvoxSongArtwork(
+            artwork = song.artworkUri,
+            requestSize = 800,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0x00201818),
+                        .42f to Color(0xB84A3532),
+                        1f to Color(0xF0221A19)
+                    )
+                )
+                .padding(start = 14.dp, end = 14.dp, top = 40.dp, bottom = 14.dp)
+        ) {
+            Text(
+                "From ${song.artist}", color = Color.White.copy(alpha = .72f), fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                song.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                iosMeta(song), color = Color.White.copy(alpha = .68f), fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun IosRecentCard(song: Song, onOpen: () -> Unit, onOptions: () -> Unit) {
+    Column(Modifier.width(130.dp)) {
+        Box(
+            Modifier
+                .size(130.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(IosWell)
+                .combinedClickableLong(onLong = onOptions, onClick = onOpen)
+        ) {
+            XvoxSongArtwork(artwork = song.artworkUri, requestSize = 400, modifier = Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            song.title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            song.artist, color = IosSecondary, fontSize = 11.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun iosMeta(song: Song): String {
+    val s = (song.duration / 1000).coerceAtLeast(0)
+    val dur = "%d:%02d".format(s / 60, s % 60)
+    val album = song.folderName.trim()
+    return if (album.isEmpty()) "Song • $dur" else "$album • $dur"
+}
+
+/* ───────────────────────── rows ───────────────────────── */
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun IosSongRow(
+    song: Song,
+    current: Boolean,
+    playing: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = onMore,
+                onClick = onClick
+            )
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(46.dp).clip(RoundedCornerShape(7.dp)).background(IosWell)
+        ) {
+            XvoxSongArtwork(artwork = song.artworkUri, requestSize = 200, modifier = Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)) {
+                Column(Modifier.weight(1f).padding(end = 6.dp)) {
+                    Text(
+                        song.title,
+                        color = if (current) com.xvox.music.core.design.theme.XvoxTheme.colors.primaryAccent else Color.White,
+                        fontSize = 14.5.sp, fontWeight = FontWeight.Medium, letterSpacing = (-.2).sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        song.artist, color = IosSecondary, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onMore
+                        ),
+                    contentAlignment = Alignment.Center
+                ) { Icon(IOS_MORE, "More", tint = IosSecondary, modifier = Modifier.size(18.dp)) }
+            }
+            if (!last) Box(Modifier.fillMaxWidth().height(.5.dp).background(IosHairline))
+        }
+    }
+}
+
+/** Long press + tap without pulling combinedClickable into every call site's signature. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableLong(onLong: () -> Unit, onClick: () -> Unit): Modifier =
+    this.combinedClickable(
+        interactionSource = MutableInteractionSource(),
+        indication = null,
+        onLongClick = onLong,
+        onClick = onClick
+    )
+
+/* ───────────────────────── all songs page ───────────────────────── */
+
+@Composable
+private fun IosAllSongsPage(
+    songs: List<Song>,
+    currentSongId: Long?,
+    playing: Boolean,
+    onTap: (Song) -> Unit,
+    onMore: (Song) -> Unit,
+    onBack: () -> Unit
+) {
+    val bottomInset = LocalXvoxBottomInset.current
+    Column(Modifier.fillMaxSize().background(IosBg)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(
+                    start = 6.dp, end = 16.dp,
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                    bottom = 10.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) { Icon(IOS_BACK, "Back", tint = Color.White, modifier = Modifier.size(22.dp)) }
+            Text(
+                "All Songs", color = Color.White, fontSize = 18.5.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = (-.3).sp, modifier = Modifier.weight(1f).padding(start = 4.dp)
+            )
+            Text("${songs.size} tracks", color = IosSecondary, fontSize = 12.5.sp)
+        }
+        if (songs.isEmpty()) {
+            IosEmpty("No songs on this device yet.")
+        }
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = bottomInset + 24.dp)
+        ) {
+            items(songs, key = { it.id }) { song ->
+                IosSongRow(
+                    song = song,
+                    current = song.id == currentSongId,
+                    playing = playing,
+                    last = song.id == songs.last().id,
+                    onClick = { onTap(song) },
+                    onMore = { onMore(song) }
+                )
+            }
+        }
+    }
+}
