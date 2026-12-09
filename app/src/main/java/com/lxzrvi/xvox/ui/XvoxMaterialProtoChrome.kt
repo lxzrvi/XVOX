@@ -106,9 +106,16 @@ internal fun MaterialProtoChrome(
     val playInk = lerp(sheet, Color.Black, if (sheet.luminance() < .5f) .42f else .22f)
     // Tabs follow the accent, not the song.
     val activeTint = if (accent.luminance() > .58f) lerp(accent, Color.Black, .28f) else accent
-    val navBg = if (palette.isLight) Color.White.copy(alpha = .94f) else palette.surface.copy(alpha = .96f)
-    val hairline = palette.primaryText.copy(alpha = .08f)
-    val idleTint = palette.primaryText.copy(alpha = .62f)
+    // The bar is the player's colour: it follows the song and crossfades with the same curve as
+    // the sheet, never switching in a single frame.
+    val navTone by animateColorAsState(
+        lerp(sheet, if (palette.isLight) Color.White else Color.Black, if (palette.isLight) .22f else .10f),
+        tween(460),
+        label = "navTone"
+    )
+    val navBg = navTone.copy(alpha = .96f)
+    val hairline = ink.copy(alpha = .10f)
+    val idleTint = ink.copy(alpha = .62f)
 
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
@@ -147,6 +154,21 @@ internal fun MaterialProtoChrome(
                         indication = null,
                         onClick = mini.onClick
                     )
+                    .pointerInput(mini, drag) {
+                        var travel = 0f
+                        androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                            onDragStart = { travel = 0f },
+                            onDragEnd = {
+                                val step = with(density) { 56.dp.toPx() }
+                                when {
+                                    travel <= -step -> mini.onNext()
+                                    travel >= step -> mini.onPrevious()
+                                }
+                                travel = 0f
+                            },
+                            onDragCancel = { travel = 0f }
+                        ) { change, dx -> change.consume(); travel += dx }
+                    }
                     .pointerInput(mini) {
                         detectVerticalDragGestures(
                             onDragStart = { _ ->
@@ -225,7 +247,11 @@ internal fun MaterialProtoChrome(
         ) {
             items.forEachIndexed { index, item ->
                 val active = index == selected
-                val tint by animateColorAsState(if (active) activeTint else idleTint, label = "navTint")
+                val tint by animateColorAsState(
+                    if (active) lerp(activeTint, ink, if (sheet.luminance() < .5f) .30f else 0f) else idleTint,
+                    tween(240),
+                    label = "navTint"
+                )
                 val pop by animateFloatAsState(
                     if (active) 1.18f else 1f,
                     spring(dampingRatio = .72f, stiffness = Spring.StiffnessMedium),

@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -140,6 +141,7 @@ fun rememberIosSongOptions(
 
 /** The prototype's mark, drawn from its own polygon coordinates (viewBox 100 x 84). */
 @Composable
+@Suppress("unused")
 private fun IosBrandMark(modifier: Modifier = Modifier, tint: Color = Color.White) {
     Canvas(modifier) {
         val scale = minOf(size.width / 100f, size.height / 84f)
@@ -222,7 +224,9 @@ fun XvoxIosHome(
                 IosSection(
                     title = "Top Picks for You",
                     seeAll = null,
-                    first = true
+                    first = true,
+                    large = true,
+                    subLines = listOf("Picked from your own files", "Refreshed as you listen")
                 ) {
                     if (picks.isEmpty()) {
                         IosEmpty("Add some music and your picks appear here.")
@@ -327,7 +331,11 @@ private fun IosTopBar() {
         Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IosBrandMark(Modifier.width(34.dp).height(28.dp))
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(com.xvox.music.R.drawable.xvox),
+            contentDescription = "XVOX",
+            modifier = Modifier.size(30.dp)
+        )
         Spacer(Modifier.weight(1f))
         // The Stage floats its profile button in this corner.
         Spacer(Modifier.size(44.dp))
@@ -342,6 +350,10 @@ private fun IosSection(
     seeAll: String?,
     onSeeAll: (() -> Unit)? = null,
     first: Boolean = false,
+    /** Optional smaller lines under the heading, already resolved for the section. */
+    subLines: List<String> = emptyList(),
+    /** Bigger heading, used by the lead section. */
+    large: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val accent = com.xvox.music.core.design.theme.XvoxTheme.colors.primaryAccent
@@ -350,11 +362,20 @@ private fun IosSection(
             Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                title, color = Color.White, fontSize = 18.5.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = (-.3).sp, modifier = Modifier.weight(1f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title, color = Color.White, fontSize = if (large) 23.sp else 18.5.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                subLines.forEach { line ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        line, color = IosSecondary, fontSize = 11.5.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             if (seeAll != null) {
                 Text(
                     seeAll, color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
@@ -403,18 +424,27 @@ private fun IosTopPickCard(song: Song, onOpen: () -> Unit, onOptions: () -> Unit
             requestSize = 800,
             modifier = Modifier.fillMaxSize()
         )
+        // The plate behind the label is blurred and fades out upwards, so the cover melts into
+        // the text instead of ending on a hard line.
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(150.dp)
+                .blur(16.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0x00201818),
+                        .50f to Color(0xC44A3532),
+                        1f to Color(0xF0221A19)
+                    )
+                )
+        )
         Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color(0x00201818),
-                        .42f to Color(0xB84A3532),
-                        1f to Color(0xF0221A19)
-                    )
-                )
-                .padding(start = 14.dp, end = 14.dp, top = 40.dp, bottom = 14.dp)
+                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
         ) {
             Text(
                 "From ${song.artist}", color = Color.White.copy(alpha = .72f), fontSize = 12.sp,
@@ -446,12 +476,11 @@ private fun IosRecentCard(song: Song, onOpen: () -> Unit, onOptions: () -> Unit)
         ) {
             XvoxSongArtwork(artwork = song.artworkUri, requestSize = 400, modifier = Modifier.fillMaxSize())
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             song.title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
         Text(
             song.artist, color = IosSecondary, fontSize = 11.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis

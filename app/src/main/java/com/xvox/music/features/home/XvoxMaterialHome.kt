@@ -689,8 +689,11 @@ private fun MatMixSection(state: MatHomeState, onTap: (MixSong) -> Unit, onShuff
             // The mix pill: rolls new covers for Your Mix and for the All Songs rows below.
             Box(
                 Modifier
-                    .width(84.dp).height(34.dp)
-                    .background(c.hi, CircleShape)
+                    .width(88.dp).height(40.dp)
+                    .background(
+                        c.hi,
+                        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -932,14 +935,14 @@ private fun MatHomeRow(
             Spacer(Modifier.height(2.dp))
             Text(song.artist, color = c.onv, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        // Bare dots: no chip behind them, only the glyph follows the row.
         Box(
             Modifier.size(38.dp)
-                .background(if (current) c.osc.copy(alpha = .16f) else c.hi, CircleShape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     options(song.song, onShowAll)
                 },
             contentAlignment = Alignment.Center
-        ) { Icon(ICON_MORE, "Options", tint = if (current) c.osc else c.on, modifier = Modifier.size(20.dp)) }
+        ) { Icon(ICON_MORE, "Options", tint = if (current) c.osc else c.on.copy(alpha = .72f), modifier = Modifier.size(21.dp)) }
     }
 }
 
@@ -960,7 +963,8 @@ private fun MatSongCard(
     val options = LocalMatSongOptions.current
     Row(
         Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(22.dp)).background(c.lo)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (current) c.lo else Color.Transparent)
             .combinedClickable(
                 interactionSource = src, indication = null,
                 onLongClick = { options(song.song, onShowAll) },
@@ -993,14 +997,14 @@ private fun MatSongCard(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
+        // Bare dots: no chip behind them, only the glyph follows the row.
         Box(
             Modifier.size(38.dp)
-                .background(if (current) c.osc.copy(alpha = .16f) else c.hi, CircleShape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     options(song.song, onShowAll)
                 },
             contentAlignment = Alignment.Center
-        ) { Icon(ICON_MORE, "Options", tint = if (current) c.osc else c.on, modifier = Modifier.size(20.dp)) }
+        ) { Icon(ICON_MORE, "Options", tint = if (current) c.osc else c.on.copy(alpha = .72f), modifier = Modifier.size(21.dp)) }
     }
 }
 

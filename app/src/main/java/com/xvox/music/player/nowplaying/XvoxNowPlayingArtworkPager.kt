@@ -397,11 +397,14 @@ private fun XvoxNowPlayingArtworkPage(
                 scaleX = s
                 scaleY = s
                 // Parallax: the cover drifts a touch slower than the slide (or crossfades in place).
+                // Depth off means the cover is not its own moving layer: it travels with its
+                // page, so the next cover enters from the screen edge and the current one leaves
+                // through the opposite edge, like a sheet of artwork being pulled across.
                 val extent = if (verticalPaging) size.height else size.width
                 if (inPlaceFade) {
                     if (verticalPaging) translationY = offset * extent else translationX = offset * extent
                     alpha = 1f - e
-                } else {
+                } else if (applyDepth) {
                     if (verticalPaging) translationY = offset * (1f - a) * extent * .16f else translationX = offset * (1f - a) * extent * .16f
                 }
             }

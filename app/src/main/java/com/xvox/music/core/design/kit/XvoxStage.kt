@@ -454,7 +454,18 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         currentSongId = currentId,
                                         isPlaying = isPlaying,
                                         isShuffleEnabled = shuffleOn,
-                                        onShuffleChange = { on -> if (on != shuffleOn) playerVm.toggleShuffle() },
+                                        onShuffleChange = { on ->
+                                            if (on != shuffleOn) {
+                                                playerVm.toggleShuffle()
+                                                // Turning shuffle on starts the mix instead of
+                                                // only reordering a queue that may be paused.
+                                                if (on && !playerVm.state.value.isPlaying &&
+                                                    playerVm.state.value.currentSongId != null
+                                                ) {
+                                                    playerVm.togglePlay()
+                                                }
+                                            }
+                                        },
                                         onPlay = { mix, song ->
                                             if (mix.isNotEmpty()) playerVm.setQueue(mix)
                                             playerVm.play(song)

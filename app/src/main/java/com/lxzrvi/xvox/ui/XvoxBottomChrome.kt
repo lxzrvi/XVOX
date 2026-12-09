@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -173,13 +174,14 @@ private fun Modifier.at(x: Dp, y: Dp, w: Dp, h: Dp): Modifier = this.offset(x, y
 private fun GlassPanel(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
     PrismalGlassSurface(
         backdrop = xvoxClearGlassBackdrop(),
-        modifier = modifier.shadow(10.dp, CircleShape, clip = false),
-        shape = { CircleShape },
+        modifier = modifier.shadow(10.dp, shape, clip = false),
+        shape = { shape },
         onClick = onClick,
         blurRadius = xvoxNavBlurRadius(),
         surfaceColor = xvoxPrismalSurface(),
@@ -585,7 +587,7 @@ private fun MaterialDock(
             if (miniStyle == NavStyle.MATERIAL) {
                 MaterialMini(mini, colors, t, w, h, Modifier.offset(x, y))
             } else {
-                GlassMini(mini, dark, w, h, Modifier.offset(x, y))
+                GlassMini(mini, dark, w, h, Modifier.offset(x, y), squircle = miniStyle == NavStyle.IOS)
             }
         }
     }
@@ -671,7 +673,7 @@ private fun PillChrome(
             if (miniStyle == NavStyle.MATERIAL) {
                 MaterialMini(mini, dockColors(materialAccent, dark), 0f, w, miniHeight, Modifier.offset(x, y))
             } else {
-                GlassMini(mini, dark, w, miniHeight, Modifier.offset(x, y))
+                GlassMini(mini, dark, w, miniHeight, Modifier.offset(x, y), squircle = miniStyle == NavStyle.IOS)
             }
         }
     }
@@ -681,18 +683,31 @@ private fun PillChrome(
 
 /** Glass capsule used by the XVOX and iOS styles. Controls drop out as it gets narrower. */
 @Composable
-private fun GlassMini(mini: XvoxMini, dark: Boolean, width: Dp, height: Dp, modifier: Modifier) {
+private fun GlassMini(
+    mini: XvoxMini,
+    dark: Boolean,
+    width: Dp,
+    height: Dp,
+    modifier: Modifier,
+    /** iOS: the card is a squircle and the cover follows it, inset by exactly its own margin. */
+    squircle: Boolean = false
+) {
     val on = if (dark) Color.White else Color(0xFF0B0B0B)
     val muted = if (dark) Color(0xFF9A9AA0) else Color(0xFF6E6E73)
     val family = LocalTextStyle.current.fontFamily
     val text = width > 150.dp
-    GlassPanel(modifier = modifier.size(width, height)) {
+    val cardShape: androidx.compose.ui.graphics.Shape =
+        if (squircle) RoundedCornerShape(22.dp) else CircleShape
+    // Cover radius = card radius minus the inset it sits in, so the two curves stay parallel.
+    val coverShape: androidx.compose.ui.graphics.Shape =
+        if (squircle) RoundedCornerShape(22.dp - 7.dp) else CircleShape
+    GlassPanel(modifier = modifier.size(width, height), shape = cardShape) {
         Row(
             Modifier.fillMaxSize().tap(mini.onClick).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (text) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween,
         ) {
-            mini.cover(Modifier.size((height - 14.dp).coerceAtLeast(24.dp)).clip(CircleShape))
+            mini.cover(Modifier.size((height - 14.dp).coerceAtLeast(24.dp)).clip(coverShape))
             if (text) {
                 Column(Modifier.weight(1f)) {
                     BasicText(

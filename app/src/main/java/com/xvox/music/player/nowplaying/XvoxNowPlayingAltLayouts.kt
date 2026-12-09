@@ -223,10 +223,12 @@ private fun AltIconButton(
     shape: androidx.compose.ui.graphics.Shape = CircleShape,
     onLongClick: (() -> Unit)? = null,
     bounceKey: Any? = null,
+    onPressedChange: ((Boolean) -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    LaunchedEffect(pressed) { onPressedChange?.invoke(pressed) }
     val scale by animateFloatAsState(
         if (pressed) .82f else 1f,
         spring(dampingRatio = .45f, stiffness = Spring.StiffnessMedium),
@@ -1202,12 +1204,43 @@ private fun MaterialControls(
             Text(paddedTime(duration), color = palette.text, fontSize = 13.sp)
         }
         Spacer(Modifier.weight(.7f))
-        // Only the play button's own corner morphs; the three slots never move.
+        // The three buttons share one row by weight, and the weight follows the press: pause sits
+        // wider than the skips, and pressing Next stretches it towards the left while the other two
+        // give up their width. Everything settles on a spring, so the row breathes instead of
+        // snapping.
         val playRadius by animateDpAsState(if (isPlaying) 24.dp else 36.dp, spring(dampingRatio = .62f, stiffness = Spring.StiffnessMediumLow), label = "playMorph")
+        var holding by remember { mutableIntStateOf(0) } // 1 = previous, 2 = play, 3 = next
+        val morph = spring<Float>(dampingRatio = .48f, stiffness = Spring.StiffnessMediumLow)
+        fun widthFor(slot: Int): Float = when {
+            holding == slot -> 1.62f
+            holding != 0 -> .69f
+            slot == 2 -> if (isPlaying) 1.44f else 1f
+            isPlaying -> .78f
+            else -> 1f
+        }
+        val wPrev by animateFloatAsState(widthFor(1), morph, label = "wPrev")
+        val wPlay by animateFloatAsState(widthFor(2), morph, label = "wPlay")
+        val wNext by animateFloatAsState(widthFor(3), morph, label = "wNext")
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(72.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AltIconButton(R.drawable.ic_xvox_skip_previous, palette.onLight, 72.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 26.dp, shape = CircleShape, background = palette.light, onClick = actions.onPrevious)
-            AltIconButton(if (isPlaying) R.drawable.ic_xvox_pause else R.drawable.ic_xvox_play, palette.onTertiary, 72.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 28.dp, shape = RoundedCornerShape(playRadius), background = palette.tertiary, onClick = actions.onTogglePlay)
-            AltIconButton(R.drawable.ic_xvox_skip_next, palette.onLight, 72.dp, Modifier.weight(1f).fillMaxHeight(), iconSize = 26.dp, shape = CircleShape, background = palette.light, onClick = actions.onNext)
+            AltIconButton(
+                R.drawable.ic_xvox_skip_previous, palette.onLight, 72.dp, Modifier.weight(wPrev).fillMaxHeight(),
+                iconSize = 26.dp, shape = CircleShape, background = palette.light,
+                onPressedChange = { down -> holding = if (down) 1 else if (holding == 1) 0 else holding },
+                onClick = actions.onPrevious
+            )
+            AltIconButton(
+                if (isPlaying) R.drawable.ic_xvox_pause else R.drawable.ic_xvox_play, palette.onTertiary, 72.dp,
+                Modifier.weight(wPlay).fillMaxHeight(), iconSize = 28.dp, shape = RoundedCornerShape(playRadius),
+                background = palette.tertiary,
+                onPressedChange = { down -> holding = if (down) 2 else if (holding == 2) 0 else holding },
+                onClick = actions.onTogglePlay
+            )
+            AltIconButton(
+                R.drawable.ic_xvox_skip_next, palette.onLight, 72.dp, Modifier.weight(wNext).fillMaxHeight(),
+                iconSize = 26.dp, shape = CircleShape, background = palette.light,
+                onPressedChange = { down -> holding = if (down) 3 else if (holding == 3) 0 else holding },
+                onClick = actions.onNext
+            )
         }
         Spacer(Modifier.weight(.35f))
         Row(
@@ -1307,7 +1340,7 @@ internal fun XvoxNowPlayingMaterialLayout(
     landscape: Boolean, actions: XvoxAltNpActions,
     artwork: XvoxAltArtwork, queue: XvoxAltQueue, modifier: Modifier = Modifier
 ) {
-    val toneAnim by animateColorAsState(tone, tween(700, easing = IosEase), label = "matTone")
+    val toneAnim by animateColorAsState(tone, tween(300, easing = IosEase), label = "matTone")
     val palette = materialColors(toneAnim)
     Box(modifier.fillMaxSize()) {
         MaterialPlayer(
@@ -1389,7 +1422,9 @@ private fun MaterialPlayer(
         val s = androidx.compose.ui.unit.lerp(size0, 54.dp, p)
         val cx = androidx.compose.ui.unit.lerp((maxWidth - size0) / 2, 22.dp, p)
         val cy = androidx.compose.ui.unit.lerp(y0, statusTop + 20.dp, p)
-        val coverShape = RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 14.dp, p))
+        // Travelling up to the lyrics header rounds the square into an avatar: at the end of the
+        // travel the radius is half of the shrunken side, so it lands as a clean circle.
+        val coverShape = RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, s / 2, p))
         Box(Modifier.absoluteOffset(cx, cy).size(s).clip(coverShape)) {
             artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false)
         }
