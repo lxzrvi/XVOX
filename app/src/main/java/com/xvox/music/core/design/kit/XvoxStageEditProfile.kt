@@ -59,7 +59,9 @@ fun XvoxProfileMenu(
     backdrop: Backdrop,
     onOpenSettings: () -> Unit,
     onSearch: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Replaces the glass button that opens the menu. */
+    flatAnchor: (@Composable (() -> Unit) -> Unit)? = null
 ) {
     val colors = XvoxTheme.colors
     val glass = LocalGlassColors.current
@@ -86,7 +88,8 @@ fun XvoxProfileMenu(
                 afterClose = 0
             },
             anchor = { open ->
-                GlasmioIconButton(onClick = open, backdrop = backdrop, size = 44.dp) {
+                if (flatAnchor != null) flatAnchor { open() }
+                else GlasmioIconButton(onClick = open, backdrop = backdrop, size = 44.dp) {
                     Icon(
                         painter = painterResource(R.drawable.ic_xvox_user),
                         contentDescription = "Profile",

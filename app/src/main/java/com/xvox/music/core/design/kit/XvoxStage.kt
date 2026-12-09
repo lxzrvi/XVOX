@@ -555,6 +555,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                     backdrop = floatingBackdrop,
                     onOpenSettings = { selectedIndex = SettingsIndex },
                     onSearch = { searchActive = true },
+                    flatAnchor = if (materialHome && pageIndex == HomeIndex && detailMode == null) {
+                        { open -> com.xvox.music.features.home.XvoxMaterialProfileAnchor(open) }
+                    } else null,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
