@@ -172,6 +172,12 @@ fun XvoxNowPlaying(
     duration: Long,
     /** Set only after Mini Player has fully crossed below the bottom boundary. */
     entranceEnabled: Boolean = true,
+    /**
+     * Material chrome: the finger that drags the mini bar also positions this surface. While the
+     * link is active the sheet sits exactly at `1 - progress` of its travel, so opening (and
+     * closing) is one continuous gesture with no second animation and no flick.
+     */
+    dragLink: com.lxzrvi.xvox.ui.XvoxSheetDragLink? = null,
     onClose: () -> Unit,
     /** Begins dismissal housekeeping while this surface completes its fixed descent. */
     onDismissStart: () -> Unit = {},
@@ -481,11 +487,38 @@ fun XvoxNowPlaying(
             dragDismissReady = false
             if (entranceEnabled) {
                 entered = true
-                animateScreen(target = 0f) {
-                    if (!dismissing) dragDismissReady = true
+                if (dragLink?.active == true) {
+                    // Opened by a finger, not by a tap: take its exact position instead of
+                    // starting an animation of our own.
+                    screenY = belowBottomY * (1f - dragLink.progress.coerceIn(0f, 1f))
+                } else {
+                    animateScreen(target = 0f) {
+                        if (!dismissing) dragDismissReady = true
+                    }
                 }
             }
         }
+    }
+
+    // Follow the mini bar's drag frame by frame. The sheet's own dismissal drag is untouched:
+    // this only writes while the chrome owns the gesture, or once it has handed the rest over.
+    LaunchedEffect(dragLink) {
+        val link = dragLink ?: return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { link.active to link.progress }
+            .collect { (active, progress) ->
+                if (!entered || screenHeight <= 0f || dismissing) return@collect
+                when {
+                    active -> {
+                        motionJob?.cancel()
+                        screenY = belowBottomY * (1f - progress.coerceIn(0f, 1f))
+                        dragDismissReady = false
+                    }
+                    progress >= .999f -> {
+                        screenY = 0f
+                        dragDismissReady = true
+                    }
+                }
+            }
     }
     fun dismiss() {
         if (dismissing) return

@@ -588,20 +588,23 @@ private fun MatHomePage(
                 }
                 .background(c.s.copy(alpha = .38f))
         )
-        MatPillHeader(c = c, onSearch = onSearch)
+        MatPillHeader(c = c, onSearch = onSearch, shown = { headerBlur })
     }
 }
 
 /** App mark and name in a pill on the left; search beside the profile button on the right. */
 @Composable
-private fun MatPillHeader(c: MatHomeColors, onSearch: () -> Unit) {
+private fun MatPillHeader(c: MatHomeColors, onSearch: () -> Unit, shown: () -> Float = { 1f }) {
+    // Read inside this composable so a scroll tick only restyles the header, never the page.
+    val shownNow = shown()
     Row(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
             .padding(start = 16.dp, top = MatHeaderTop, end = 16.dp).height(MatHeaderHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            Modifier.height(MatHeaderHeight).clip(CircleShape).background(c.c.copy(alpha = .58f))
+            Modifier.height(MatHeaderHeight).clip(CircleShape)
+                .background(c.c.copy(alpha = .62f * shownNow))
                 .padding(start = 14.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -615,7 +618,7 @@ private fun MatPillHeader(c: MatHomeColors, onSearch: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Box(
-            Modifier.size(MatHeaderHeight).clip(CircleShape).background(c.c.copy(alpha = .58f))
+            Modifier.size(MatHeaderHeight).clip(CircleShape).background(c.c.copy(alpha = .62f * shownNow))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSearch),
             contentAlignment = Alignment.Center
         ) { Icon(ICON_SEARCH, "Search", tint = c.on, modifier = Modifier.size(22.dp)) }
@@ -661,6 +664,7 @@ private fun MatMixSection(state: MatHomeState, onTap: (MixSong) -> Unit, onShuff
                 Text("Today's Mix for you", color = c.on, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
             }
             // Tap: shuffle. Hold: roll a new mix.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier
                     .padding(top = 4.dp)
@@ -680,6 +684,26 @@ private fun MatMixSection(state: MatHomeState, onTap: (MixSong) -> Unit, onShuff
                     tint = if (state.shuffleOn) c.op else c.s,
                     modifier = Modifier.size(32.dp).rotate(spin)
                 )
+            }
+            Spacer(Modifier.height(9.dp))
+            // The mix pill: rolls new covers for Your Mix and for the All Songs rows below.
+            Box(
+                Modifier
+                    .width(84.dp).height(34.dp)
+                    .background(c.hi, CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = state::onRollClick
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ICON_DICE, "New mix", tint = c.on, modifier = Modifier.size(15.dp).rotate(spin))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Mix", color = c.on, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 52.dp)) {
@@ -816,15 +840,17 @@ private fun MatAllSongsCard(state: MatHomeState, onTap: (MixSong) -> Unit, onSee
     Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
         Row(
             Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
+                .background(c.ink())
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onSeeAll)
-                .padding(start = 24.dp, end = 18.dp)
+                .padding(start = 18.dp, end = 12.dp)
                 .height(80.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("ALL SONGS", color = c.on, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                Text("ALL SONGS", color = c.s, fontSize = 19.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
-                Text("Based on your files", color = c.onv, fontSize = 14.sp)
+                Text("Based on your files", color = c.s.copy(alpha = .8f), fontSize = 14.sp)
             }
             val pile = listOf(
                 Triple(2, SHAPE_FLOWER, 36.dp),
@@ -833,7 +859,7 @@ private fun MatAllSongsCard(state: MatHomeState, onTap: (MixSong) -> Unit, onSee
             )
             Row(horizontalArrangement = Arrangement.spacedBy((-12).dp), verticalAlignment = Alignment.CenterVertically) {
                 pile.forEach { (position, shapeIndex, size) ->
-                    state.mix.getOrNull(position)?.let { MatShapeThumb(it, shapeIndex, size, c.c) }
+                    state.mix.getOrNull(position)?.let { MatShapeThumb(it, shapeIndex, size, c.s) }
                 }
             }
         }
@@ -907,12 +933,13 @@ private fun MatHomeRow(
             Text(song.artist, color = c.onv, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
-            Modifier.size(38.dp).background(c.hi, CircleShape)
+            Modifier.size(38.dp)
+                .background(if (current) c.osc.copy(alpha = .16f) else c.hi, CircleShape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     options(song.song, onShowAll)
                 },
             contentAlignment = Alignment.Center
-        ) { Icon(ICON_MORE, "Options", tint = c.on, modifier = Modifier.size(20.dp)) }
+        ) { Icon(ICON_MORE, "Options", tint = if (current) c.osc else c.on, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -967,12 +994,13 @@ private fun MatSongCard(
             )
         }
         Box(
-            Modifier.size(38.dp).background(c.hi, CircleShape)
+            Modifier.size(38.dp)
+                .background(if (current) c.osc.copy(alpha = .16f) else c.hi, CircleShape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     options(song.song, onShowAll)
                 },
             contentAlignment = Alignment.Center
-        ) { Icon(ICON_MORE, "Options", tint = c.on, modifier = Modifier.size(20.dp)) }
+        ) { Icon(ICON_MORE, "Options", tint = if (current) c.osc else c.on, modifier = Modifier.size(20.dp)) }
     }
 }
 

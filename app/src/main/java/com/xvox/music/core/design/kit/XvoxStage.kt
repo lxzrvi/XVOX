@@ -335,8 +335,22 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
             onNext = { playerVm.playNext() },
             onPrevious = { playerVm.playPrevious() },
             onClick = { playerVm.openNowPlaying() },
+            onDismiss = { playerVm.closeNowPlaying() },
             cover = { m -> XvoxSongArtwork(song, m) }
         )
+    }
+
+    // The bar wears the playing song's own colour and must switch on the same frame as the
+    // song does - so it is read here, from the artwork, instead of waiting for Now Playing
+    // to repaint its canvas behind it.
+    val tintLoader = remember(context) {
+        com.xvox.music.player.nowplaying.XvoxArtworkPaletteLoader(context)
+    }
+    LaunchedEffect(currentSong?.xvoxArtworkPaletteKey()) {
+        val song = currentSong ?: return@LaunchedEffect
+        val dominant = tintLoader.load(song.artworkUri, song.xvoxArtworkPaletteKey())
+        com.lxzrvi.xvox.ui.XvoxPlayerTint.color =
+            com.xvox.music.player.nowplaying.xvoxNowPlayingBackgroundColor(player.playerStyle, dominant)
     }
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

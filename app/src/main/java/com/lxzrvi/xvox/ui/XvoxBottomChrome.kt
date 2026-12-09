@@ -121,6 +121,8 @@ class XvoxMini(
     val onClick: () -> Unit,
     val cover: @Composable (Modifier) -> Unit,
     val onPrevious: () -> Unit = {},
+    /** Puts Now Playing back down when a swipe-up is released too early. */
+    val onDismiss: () -> Unit = {},
 )
 
 /* ───────────────────────── scroll behaviour ───────────────────────── */

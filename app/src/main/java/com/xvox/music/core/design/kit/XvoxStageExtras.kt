@@ -398,6 +398,7 @@ private fun StageNowPlayingContent(
                 position = player.position,
                 duration = player.duration,
                 entranceEnabled = player.nowPlayingVisible,
+                dragLink = com.lxzrvi.xvox.ui.XvoxSheetLink,
                 onClose = { playerVm.closeNowPlaying() },
                 onDismissStart = { playerVm.beginNowPlayingDismissal() },
                 onTogglePlay = { playerVm.togglePlay() },

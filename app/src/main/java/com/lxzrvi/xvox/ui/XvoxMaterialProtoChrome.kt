@@ -55,6 +55,21 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.launch
 
 /**
+ * One gesture, two surfaces. The mini bar writes the finger's travel here, and Now Playing reads
+ * it back to place its own sheet at exactly that spot - so the sheet is attached to the finger
+ * instead of starting a second animation once the bar lets go.
+ */
+class XvoxSheetDragLink {
+    /** The finger is currently holding the sheet. */
+    var active by mutableStateOf(false)
+    /** 0 = resting closed (sheet at the bottom), 1 = fully open. */
+    var progress by mutableStateOf(0f)
+}
+
+/** The single link the Material chrome and Now Playing share. */
+val XvoxSheetLink = XvoxSheetDragLink()
+
+/**
  * The colour Now Playing is currently painting its canvas with (the song's own colour). The mini
  * player reads it, so both surfaces are always literally the same colour.
  */
@@ -103,6 +118,11 @@ internal fun MaterialProtoChrome(
     val navPx = with(density) { NavHeight.toPx() }
     val liftPx = with(density) { 56.dp.toPx() }
     val p = drag.value.coerceIn(0f, 1f)
+    // Mirror every frame of the drag into the shared link: Now Playing rides the same finger.
+    androidx.compose.runtime.LaunchedEffect(drag) {
+        androidx.compose.runtime.snapshotFlow { drag.value }
+            .collect { XvoxSheetLink.progress = it }
+    }
 
     Column(modifier.fillMaxWidth()) {
         if (mini != null) {
@@ -129,18 +149,34 @@ internal fun MaterialProtoChrome(
                     )
                     .pointerInput(mini) {
                         detectVerticalDragGestures(
+                            onDragStart = { _ ->
+                                // Mount Now Playing first, held at the bottom, so the very first
+                                // pixel of travel moves the real sheet and nothing is faked.
+                                XvoxSheetLink.progress = drag.value
+                                XvoxSheetLink.active = true
+                                mini.onClick()
+                            },
                             onDragEnd = {
                                 scope.launch {
-                                    if (drag.value > .35f) {
-                                        drag.animateTo(1f, tween(160))
-                                        mini.onClick()
-                                        drag.snapTo(0f)
-                                    } else {
-                                        drag.animateTo(0f, spring(dampingRatio = .8f, stiffness = Spring.StiffnessMedium))
-                                    }
+                                    val open = drag.value > .35f
+                                    drag.animateTo(
+                                        if (open) 1f else 0f,
+                                        if (open) tween(180)
+                                        else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
+                                    )
+                                    XvoxSheetLink.progress = drag.value
+                                    XvoxSheetLink.active = false
+                                    if (open) drag.snapTo(0f) else mini.onDismiss()
                                 }
                             },
-                            onDragCancel = { scope.launch { drag.animateTo(0f) } }
+                            onDragCancel = {
+                                scope.launch {
+                                    drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium))
+                                    XvoxSheetLink.progress = 0f
+                                    XvoxSheetLink.active = false
+                                    mini.onDismiss()
+                                }
+                            }
                         ) { change, dy ->
                             change.consume()
                             scope.launch { drag.snapTo((drag.value - dy / openTravel).coerceIn(0f, 1f)) }
