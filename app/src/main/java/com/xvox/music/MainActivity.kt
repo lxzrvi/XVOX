@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
 
+    /** Set on the first composed content frame; the platform splash waits for it. */
+    private val contentReady = androidx.compose.runtime.mutableStateOf(false)
+
     /**
      * Prefer a 120 Hz presentation pipeline on capable Android 13+ displays. This is a request,
      * not a hardware bypass: panels limited to 60/90 Hz, battery saver, thermal policy, and the
@@ -81,8 +84,13 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         com.xvox.music.core.ui.blur.XvoxGpuGuard.onProcessStart(this)
-        installSplashScreen()
+        val splash = installSplashScreen()
+        // The mark stays up until the app has really composed (Home, chrome, Now Playing), so the
+        // opening never shows a half-built or half-themed frame.
+        splash.setKeepOnScreenCondition { !contentReady.value }
         super.onCreate(savedInstanceState)
+        // Safety net: a stalled frame callback must never trap the user on the splash.
+        window.decorView.postDelayed({ contentReady.value = true }, 2500)
         if (savedInstanceState == null) com.xvox.music.features.home.allsongs.XvoxMosaicSession.begin()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
@@ -103,7 +111,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             XvoxTheme {
-                XvoxAppRoot()
+                com.xvox.music.core.ui.launch.XvoxLaunchGate(
+                    onContentReady = { contentReady.value = true }
+                ) {
+                    XvoxAppRoot()
+                }
             }
         }
     }
