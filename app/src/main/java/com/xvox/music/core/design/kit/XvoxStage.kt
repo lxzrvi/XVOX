@@ -117,6 +117,7 @@ import com.xvox.music.features.home.HomeScreen
 import com.xvox.music.features.home.HomeViewModel
 import com.xvox.music.features.home.XvoxSongArtwork
 import com.xvox.music.features.playlist.XvoxHomeLibraryMode
+import com.xvox.music.player.nowplaying.xvoxArtworkPaletteKey
 import com.xvox.music.player.playback.MainPlayerViewModel
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
@@ -348,9 +349,10 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(currentSong?.xvoxArtworkPaletteKey()) {
         val song = currentSong ?: return@LaunchedEffect
-        val dominant = tintLoader.load(song.artworkUri, song.xvoxArtworkPaletteKey())
+        // The loader returns exactly the dominant colour Now Playing paints its canvas with,
+        // so both surfaces resolve the same value without one waiting for the other.
         com.lxzrvi.xvox.ui.XvoxPlayerTint.color =
-            com.xvox.music.player.nowplaying.xvoxNowPlayingBackgroundColor(player.playerStyle, dominant)
+            tintLoader.load(song.artworkUri, song.xvoxArtworkPaletteKey())
     }
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
