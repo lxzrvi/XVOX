@@ -333,6 +333,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
             },
             onToggle = { playerVm.togglePlay() },
             onNext = { playerVm.playNext() },
+            onPrevious = { playerVm.playPrevious() },
             onClick = { playerVm.openNowPlaying() },
             cover = { m -> XvoxSongArtwork(song, m) }
         )
@@ -570,6 +571,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                     },
                                 iosAccent = glass.accent,
                                 materialAccent = chromeAccent,
+                                sheetColor = com.lxzrvi.xvox.ui.XvoxPlayerTint.color,
                                 onSearch = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     searchActive = true

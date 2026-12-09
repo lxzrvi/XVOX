@@ -120,6 +120,7 @@ class XvoxMini(
     val onNext: () -> Unit,
     val onClick: () -> Unit,
     val cover: @Composable (Modifier) -> Unit,
+    val onPrevious: () -> Unit = {},
 )
 
 /* ───────────────────────── scroll behaviour ───────────────────────── */
@@ -446,7 +447,23 @@ fun XvoxBottomChrome(
     onSearch: () -> Unit = {},
     searchIcon: @Composable (tint: Color) -> Unit = {},
     mini: XvoxMini? = null,
+    /** The colour Now Playing is painting; the Material mini bar uses it verbatim. */
+    sheetColor: Color = Color.Unspecified,
 ) {
+    if (style == NavStyle.MATERIAL) {
+        // Prototype chrome: the mini bar is the top of the player sheet, painted in the exact
+        // colour Now Playing is painting, over a translucent flat navigation bar.
+        MaterialProtoChrome(
+            items = items,
+            selected = selected,
+            onSelect = onSelect,
+            mini = mini,
+            sheetColor = sheetColor,
+            accent = materialAccent,
+            modifier = modifier
+        )
+        return
+    }
     val folded = scroll.hidden > .5f && (style != NavStyle.MATERIAL || mini != null)
     val raw by animateFloatAsState(
         targetValue = if (folded) 1f else 0f,

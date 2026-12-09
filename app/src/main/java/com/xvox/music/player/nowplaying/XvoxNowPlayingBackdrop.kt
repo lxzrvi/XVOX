@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -57,6 +58,8 @@ fun XvoxNowPlayingBackdrop(
     modifier: Modifier = Modifier
 ) {
     val target = xvoxNowPlayingBackgroundColor(style, dominant)
+    // Publish the canvas colour so the Material mini bar is literally the same colour.
+    SideEffect { com.lxzrvi.xvox.ui.XvoxPlayerTint.color = target }
     val displayed = remember { Animatable(target, Color.VectorConverter(target.colorSpace)) }
 
     LaunchedEffect(target, isCoverTransitionInProgress) {
