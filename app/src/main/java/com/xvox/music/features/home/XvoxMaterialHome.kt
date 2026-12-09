@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -501,10 +502,10 @@ fun XvoxMaterialHome(
     active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val dark = !XvoxTheme.colors.isLight
-    val colors = remember(dark, XvoxTheme.colors.primaryAccent) {
-        matHomeColors(XvoxTheme.colors.primaryAccent, dark)
-    }
+    val themeColors = XvoxTheme.colors
+    val dark = !themeColors.isLight
+    val accent = themeColors.primaryAccent
+    val colors = remember(dark, accent) { matHomeColors(accent, dark) }
     val scope = rememberCoroutineScope()
     val state = remember { MatHomeState(scope) }
     var showAll by rememberSaveable { mutableStateOf(false) }
