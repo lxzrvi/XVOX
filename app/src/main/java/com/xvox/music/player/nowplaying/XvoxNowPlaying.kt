@@ -509,9 +509,10 @@ fun XvoxNowPlaying(
                     // starting an animation of our own.
                     screenY = belowBottomY * (1f - dragLink.progress.coerceIn(0f, 1f))
                 } else {
-                    animateScreen(target = 0f) {
-                        if (!dismissing) dragDismissReady = true
-                    }
+                    animateScreen(
+                        target = 0f,
+                        finished = { if (!dismissing) dragDismissReady = true }
+                    )
                 }
             }
         }
@@ -556,11 +557,15 @@ fun XvoxNowPlaying(
         previewCommitJob?.cancel()
         previewCommitJob = null
         onDismissStart()
-        animateScreen(target = belowBottomY, velocity = velocity?.coerceAtLeast(0f)) {
-            // This is the first frame after the full player has physically cleared the bottom.
-            // onClose mounts the Mini Player immediately; there is no post-animation delay.
-            onClose()
-        }
+        animateScreen(
+            target = belowBottomY,
+            finished = {
+                // This is the first frame after the full player has physically cleared the bottom.
+                // onClose mounts the Mini Player immediately; there is no post-animation delay.
+                onClose()
+            },
+            velocity = velocity?.coerceAtLeast(0f)
+        )
     }
 
     fun returnToRest(velocity: Float? = null) {

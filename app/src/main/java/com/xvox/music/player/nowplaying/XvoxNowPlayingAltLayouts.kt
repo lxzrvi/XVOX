@@ -1511,13 +1511,15 @@ private fun MaterialPlayer(
         // The pager spans the full width, so the next cover really arrives from the screen edge
         // and the previous one leaves through the other, with a gap between them. Opening the
         // lyrics closes a window around the one cover until it is the avatar.
-        val gapRest = ((maxWidth - size0) / 2).coerceAtLeast(18.dp)
+        // Captured once: inside the Box content the BoxWithConstraints receiver is shadowed.
+        val deckWidth = maxWidth
+        val gapRest = ((deckWidth - size0) / 2).coerceAtLeast(18.dp)
         val gap = androidx.compose.ui.unit.lerp(gapRest, 0.dp, p).coerceAtLeast(0.dp)
-        val window = remember(p, cx, s, maxWidth) { MatCoverWindow(cx, s, maxWidth, p) }
-        Box(Modifier.absoluteOffset(0.dp, cy).width(maxWidth).height(s).clip(window)) {
+        val window = remember(p, cx, s, deckWidth) { MatCoverWindow(cx, s, deckWidth, p) }
+        Box(Modifier.absoluteOffset(0.dp, cy).width(deckWidth).height(s).clip(window)) {
             artwork(
                 Modifier.fillMaxSize(), 0.dp,
-                PaddingValues(start = cx, end = (maxWidth - cx - s).coerceAtLeast(0.dp)),
+                PaddingValues(start = cx, end = (deckWidth - cx - s).coerceAtLeast(0.dp)),
                 gap, androidx.compose.ui.unit.lerp(16.dp, s / 2, p), false
             )
         }
