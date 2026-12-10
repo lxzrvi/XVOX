@@ -231,8 +231,8 @@ private fun AltIconButton(
     val pressed by source.collectIsPressedAsState()
     LaunchedEffect(pressed) { onPressedChange?.invoke(pressed) }
     val scale by animateFloatAsState(
-        if (pressed) .82f else 1f,
-        spring(dampingRatio = .45f, stiffness = Spring.StiffnessMedium),
+        if (pressed) .88f else 1f,
+        spring(dampingRatio = .7f, stiffness = Spring.StiffnessMediumLow),
         label = "altBtn"
     )
     val halo by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 90 else 320), label = "altHalo")
@@ -1180,11 +1180,17 @@ private fun MaterialControls(
                 Text(song.title, color = palette.text, fontSize = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("title"))
                 Text(song.artist, color = palette.muted, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("artist"))
             }
-            // Tap for lyrics, hold for the full menu.
-            ExpressiveButton(
-                R.drawable.ic_xvox_lyrics, palette.light, palette.chip, 46.dp, Modifier.width(46.dp),
-                onLongClick = actions.onOpenMenu, onClick = actions.onOpenLyrics
-            )
+            // Lyrics and the full menu as one split pair, the same way output and queue sit above.
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ExpressiveButton(
+                    R.drawable.ic_xvox_lyrics, palette.light, palette.chip, 46.dp, Modifier.width(50.dp),
+                    ButtonPlace.FIRST, onClick = actions.onOpenLyrics
+                )
+                ExpressiveButton(
+                    R.drawable.ic_xvox_more, palette.light, palette.chip, 46.dp, Modifier.width(50.dp),
+                    ButtonPlace.LAST, onClick = actions.onOpenMenu
+                )
+            }
         }
         Spacer(Modifier.weight(.35f))
         WavySlider(
@@ -1209,14 +1215,14 @@ private fun MaterialControls(
         // wider than the skips, and pressing Next stretches it towards the left while the other two
         // give up their width. Everything settles on a spring, so the row breathes instead of
         // snapping.
-        val playRadius by animateDpAsState(if (isPlaying) 24.dp else 36.dp, spring(dampingRatio = .62f, stiffness = Spring.StiffnessMediumLow), label = "playMorph")
+        val playRadius by animateDpAsState(if (isPlaying) 24.dp else 36.dp, spring(dampingRatio = .8f, stiffness = Spring.StiffnessMediumLow), label = "playMorph")
         var holding by remember { mutableIntStateOf(0) } // 1 = previous, 2 = play, 3 = next
-        val morph = spring<Float>(dampingRatio = .48f, stiffness = Spring.StiffnessMediumLow)
+        val morph = spring<Float>(dampingRatio = .78f, stiffness = Spring.StiffnessMediumLow)
         fun widthFor(slot: Int): Float = when {
-            holding == slot -> 1.62f
-            holding != 0 -> .69f
-            slot == 2 -> if (isPlaying) 1.44f else 1f
-            isPlaying -> .78f
+            holding == slot -> 1.4f
+            holding != 0 -> .8f
+            slot == 2 -> if (isPlaying) 1.3f else 1f
+            isPlaying -> .85f
             else -> 1f
         }
         val wPrev by animateFloatAsState(widthFor(1), morph, label = "wPrev")
@@ -1339,9 +1345,17 @@ internal fun XvoxNowPlayingMaterialLayout(
     isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
     lyrics: XvoxLyrics?, lyricsLoading: Boolean, lyricsOpen: Boolean, tone: Color,
     landscape: Boolean, actions: XvoxAltNpActions,
-    artwork: XvoxAltArtwork, queue: XvoxAltQueue, modifier: Modifier = Modifier
+    artwork: XvoxAltArtwork, queue: XvoxAltQueue, modifier: Modifier = Modifier,
+    /** True while a cover is being swiped: [tone] is then already blended per frame by the pager. */
+    toneFollowsFinger: Boolean = false
 ) {
-    val toneAnim by animateColorAsState(tone, tween(300, easing = IosEase), label = "matTone")
+    // During a swipe the tone is the pager's own per-frame blend, so it is used as it is; an
+    // animation chasing it would trail the finger and then jump when the swipe settles.
+    val toneAnim by animateColorAsState(
+        tone,
+        if (toneFollowsFinger) androidx.compose.animation.core.snap() else tween(300, easing = IosEase),
+        label = "matTone"
+    )
     val palette = materialColors(toneAnim)
     Box(modifier.fillMaxSize()) {
         MaterialPlayer(
@@ -1425,9 +1439,18 @@ private fun MaterialPlayer(
         val cy = androidx.compose.ui.unit.lerp(y0, statusTop + 20.dp, p)
         // Travelling up to the lyrics header rounds the square into an avatar: at the end of the
         // travel the radius is half of the shrunken side, so it lands as a clean circle.
-        val coverShape = RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, s / 2, p))
-        Box(Modifier.absoluteOffset(cx, cy).size(s).clip(coverShape)) {
-            artwork(Modifier.fillMaxSize(), 0.dp, NoPad, 0.dp, 0.dp, false)
+        // The pager spans the full width, so the next cover really arrives from the screen edge
+        // and the previous one leaves through the other, with a gap between them. Opening the
+        // lyrics closes a window around the one cover until it is the avatar.
+        val gapRest = ((maxWidth - size0) / 2).coerceAtLeast(18.dp)
+        val gap = androidx.compose.ui.unit.lerp(gapRest, 0.dp, p).coerceAtLeast(0.dp)
+        val window = remember(p, cx, s, maxWidth) { MatCoverWindow(cx, s, maxWidth, p) }
+        Box(Modifier.absoluteOffset(0.dp, cy).width(maxWidth).height(s).clip(window)) {
+            artwork(
+                Modifier.fillMaxSize(), 0.dp,
+                PaddingValues(start = cx, end = (maxWidth - cx - s).coerceAtLeast(0.dp)),
+                gap, androidx.compose.ui.unit.lerp(16.dp, s / 2, p), false
+            )
         }
         if (lyricsOpen) {
             Box(Modifier.absoluteOffset(16.dp, statusTop + 14.dp).size(66.dp, 66.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = actions.onCloseLyrics))
@@ -1447,6 +1470,24 @@ private fun SegmentChip(
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = if (selected) onAccent else onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** A window over the cover strip: the whole width at rest, shrinking to the avatar as lyrics open. */
+private class MatCoverWindow(
+    private val cover: Dp, private val side: Dp, private val width: Dp, private val p: Float
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline {
+        val left = with(density) { cover.toPx() } * p
+        val right = with(density) { width.toPx() } - with(density) { (width - cover - side).coerceAtLeast(0.dp).toPx() } * p
+        val radius = with(density) { (side / 2).toPx() } * p
+        return androidx.compose.ui.graphics.Outline.Rounded(
+            androidx.compose.ui.geometry.RoundRect(left, 0f, right, size.height, CornerRadius(radius, radius))
+        )
     }
 }
 
@@ -1481,13 +1522,13 @@ private fun ExpressiveButton(
         selected || outer -> round
         else -> 10.dp
     }
-    val motion = spring<Dp>(dampingRatio = .65f, stiffness = Spring.StiffnessMedium)
+    val motion = spring<Dp>(dampingRatio = .82f, stiffness = Spring.StiffnessMediumLow)
     val start by animateDpAsState(target(place == ButtonPlace.ALONE || place == ButtonPlace.FIRST), motion, label = "exStart")
     val end by animateDpAsState(target(place == ButtonPlace.ALONE || place == ButtonPlace.LAST), motion, label = "exEnd")
     val colour by animateColorAsState(fill, tween(220), label = "exFill")
     val scale by animateFloatAsState(
-        if (pressed) .94f else 1f,
-        spring(dampingRatio = .5f, stiffness = Spring.StiffnessMedium),
+        if (pressed) .95f else 1f,
+        spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow),
         label = "exScale"
     )
     val startCorner = start.coerceAtLeast(0.dp)

@@ -458,11 +458,28 @@ fun XvoxNowPlaying(
     var headerHeightDp by remember { mutableStateOf(56.dp) }
     var bottomHeightDp by remember { mutableStateOf(if (isCompact) 175.dp else 245.dp) }
 
-    fun animateScreen(target: Float, finished: (() -> Unit)? = null) {
+    // The finger's speed at release, so the sheet carries on from exactly where the hand left it.
+    val dragClock = remember { LongArray(1) }
+    val dragSpeed = remember { FloatArray(1) }
+
+    fun animateScreen(target: Float, finished: (() -> Unit)? = null, velocity: Float? = null) {
         motionJob?.cancel()
         val start = screenY
         motionJob = scope.launch {
             val animation = Animatable(start)
+            if (velocity != null) {
+                // Released by a finger: a critically damped spring starting at the finger's own
+                // speed, so there is no fast-start curve and nothing jumps at the half way mark.
+                animation.animateTo(
+                    target,
+                    androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 340f),
+                    initialVelocity = velocity
+                ) { screenY = value }
+                screenY = target
+                motionJob = null
+                finished?.invoke()
+                return@launch
+            }
             // Both directions use the same Now Playing curve and full-distance duration. A
             // reversal keeps the current physical frame, then scales time only to the remaining
             // travel so the surface maintains the same visual speed.
@@ -531,7 +548,7 @@ fun XvoxNowPlaying(
     androidx.compose.runtime.DisposableEffect(dragLink) {
         onDispose { if (dragLink?.active != true) dragLink?.progress = 0f }
     }
-    fun dismiss() {
+    fun dismiss(velocity: Float? = null) {
         if (dismissing) return
         dismissing = true
         dragDismissReady = false
@@ -539,19 +556,17 @@ fun XvoxNowPlaying(
         previewCommitJob?.cancel()
         previewCommitJob = null
         onDismissStart()
-        animateScreen(target = belowBottomY) {
+        animateScreen(target = belowBottomY, velocity = velocity?.coerceAtLeast(0f)) {
             // This is the first frame after the full player has physically cleared the bottom.
             // onClose mounts the Mini Player immediately; there is no post-animation delay.
             onClose()
         }
     }
 
-    fun returnToRest() {
+    fun returnToRest(velocity: Float? = null) {
         // A stale drag callback must not cancel an already intentional close animation.
         if (dismissing) return
-        animateScreen(0f) {
-            if (!dismissing) dragDismissReady = true
-        }
+        animateScreen(0f, { if (!dismissing) dragDismissReady = true }, velocity)
     }
 
     fun finishDragDismissal() {
@@ -560,10 +575,14 @@ fun XvoxNowPlaying(
             // A header/lyrics touch arrived during the handoff. Recover to the settled player
             // rather than converting the handoff's travel distance into an unwanted close.
             returnToRest()
-        } else if (screenY > screenHeight * 0.18f) {
-            dismiss()
         } else {
-            returnToRest()
+            // Position and speed decide together: a flick closes from anywhere, a slow pull
+            // closes past a fifth of the screen, and a flick back up returns.
+            val v = dragSpeed[0]
+            dragSpeed[0] = 0f
+            if (v < -700f) returnToRest(v)
+            else if (v > 900f || screenY > screenHeight * 0.2f) dismiss(v)
+            else returnToRest(v)
         }
     }
 
@@ -913,8 +932,14 @@ fun XvoxNowPlaying(
             .then(
                 if (dragDismissReady && !isCustomizing && activeSettingsBox == null && !dismissing && !(altStyle && queueBoxOpen)) {
                     Modifier.xvoxSwipeDownToClose(
-                        onDrag = { dy -> screenY = (screenY + dy).coerceAtLeast(0f) },
-                        onEnd = { finishDragDismissal() },
+                        onDrag = { dy ->
+                            screenY = (screenY + dy).coerceAtLeast(0f)
+                            val now = System.nanoTime()
+                            val dt = (now - dragClock[0]) / 1_000_000_000f
+                            dragSpeed[0] = if (dragClock[0] != 0L && dt in .001f..0.1f) dragSpeed[0] * .55f + (dy / dt) * .45f else 0f
+                            dragClock[0] = now
+                        },
+                        onEnd = { dragClock[0] = 0L; finishDragDismissal() },
                         onCancel = { returnToRest() },
                         onUpDrag = if (!isLyricsShowing && !isLandscape) { dy ->
                             val cur = upStretch.value
@@ -1084,7 +1109,7 @@ fun XvoxNowPlaying(
                     song = song, isPlaying = isPlaying, position = position, duration = duration,
                     isLiked = isLiked, isShuffleEnabled = isShuffleEnabled, repeatMode = repeatMode,
                     playingSource = playingSource, lyrics = lyricsState.lyrics, lyricsLoading = lyricsState.loading,
-                    lyricsOpen = isLyricsShowing, tone = paletteState.color, landscape = isLandscape,
+                    lyricsOpen = isLyricsShowing, tone = paletteState.color, toneFollowsFinger = paletteState.isCoverTransitionInProgress, landscape = isLandscape,
                     actions = altActions, artwork = altArtwork, queue = altQueue
                 )
             }
