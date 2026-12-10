@@ -841,17 +841,39 @@ fun XvoxNowPlaying(
     val layoutFromRects = remember(layoutKey) {
         val snapshot = HashMap(XvoxShared.rects)
         if (firstLayoutPass[0]) firstLayoutPass[0] = false
-        else if (!isLandscape) { XvoxShared.hidden = setOf("cover", "title", "artist"); layoutMoving = true }
+        else if (!isLandscape) { XvoxShared.hideGhosts(setOf("cover", "title", "artist")); layoutMoving = true }
         snapshot
     }
+    // The layout ghost hides the real cover/title/artist while it travels. If that animation is
+    // cancelled (back, a second switch, the player leaving composition) the hide must not survive
+    // it, or the cover stays invisible until the next completed switch.
     LaunchedEffect(layoutKey) {
         if (layoutMoving) {
             layoutTravel.snapTo(0f)
             androidx.compose.runtime.withFrameNanos { }
             androidx.compose.runtime.withFrameNanos { }
-            layoutTravel.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .74f, stiffness = androidx.compose.animation.core.Spring.StiffnessLow))
+            try {
+                layoutTravel.animateTo(
+                    1f,
+                    androidx.compose.animation.core.spring(
+                        dampingRatio = .74f,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                    )
+                )
+            } finally {
+                XvoxShared.hidden = emptySet()
+                layoutMoving = false
+            }
+        }
+    }
+    // Safety net: nothing is travelling, so nothing may stay hidden.
+    androidx.compose.runtime.SideEffect {
+        if (!layoutMoving && XvoxShared.hidden.isNotEmpty()) XvoxShared.hidden = emptySet()
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
             XvoxShared.hidden = emptySet()
-            layoutMoving = false
+            XvoxShared.growHide = false
         }
     }
     val cornerRadiusDp = maxOf(

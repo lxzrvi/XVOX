@@ -43,6 +43,30 @@ object XvoxShared {
     /** Keys whose real element is invisible while a ghost copy travels. */
     var hidden by mutableStateOf(emptySet<String>())
 
+    /** When [hidden] was last armed, so a cancelled ghost can never hide an element forever. */
+    private var hiddenAt = 0L
+
+    /** How long a ghost may keep its real element hidden: longer than any switch animation. */
+    private const val GhostWindowNanos = 1_600_000_000L
+
+    /** Hides [keys] for the ghost that is about to travel. */
+    fun hideGhosts(keys: Set<String>) {
+        hidden = keys
+        hiddenAt = System.nanoTime()
+    }
+
+    /** True while [key] is still inside an in-flight ghost's window. */
+    fun isHidden(key: String): Boolean {
+        if (key !in hidden) return false
+        if (System.nanoTime() - hiddenAt > GhostWindowNanos) {
+            // The animation that armed this never finished (cancelled by back, a second switch or
+            // the player leaving composition). Drop the hide instead of losing the cover.
+            hidden = emptySet()
+            return false
+        }
+        return true
+    }
+
     /** True while Now Playing grows out of the Mini Player (hides both real title/artist). */
     var growHide by mutableStateOf(false)
 }
@@ -55,7 +79,7 @@ fun Modifier.xvoxShared(key: String): Modifier = this
         if (key == "cover") XvoxMiniBounds.coverRect = r
     }
     .graphicsLayer {
-        alpha = if (key in XvoxShared.hidden || (XvoxShared.growHide && key != "cover")) 0f else 1f
+        alpha = if (XvoxShared.isHidden(key) || (XvoxShared.growHide && key != "cover")) 0f else 1f
     }
 
 /** Mini Player side: reports bounds; hidden while its text has grown into the player. */
