@@ -22,8 +22,8 @@ fun Modifier.xvoxBounceOn(key: Any?, dip: Float = .9f): Modifier {
     val first = remember { booleanArrayOf(true) }
     LaunchedEffect(key) {
         if (first[0]) { first[0] = false; return@LaunchedEffect }
-        scale.animateTo(dip, tween(70))
-        scale.animateTo(1f, spring(dampingRatio = .32f, stiffness = Spring.StiffnessMediumLow))
+        scale.animateTo(dip, tween(110))
+        scale.animateTo(1f, spring(dampingRatio = .56f, stiffness = Spring.StiffnessMediumLow))
     }
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -85,6 +86,8 @@ fun XvoxArtworkLyrics(
     backgroundColor: Color = Color.Unspecified,
     /** Lyric-only color resolved from the explicit Cover / Black / White setting. */
     textColor: Color = Color.Unspecified,
+    /** Small round cover at the start of the action pill; tapping it closes the lyrics. */
+    cover: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = XvoxTheme.colors
@@ -515,15 +518,24 @@ fun XvoxArtworkLyrics(
 
                     Row(
                         modifier = Modifier
-                            .xvoxLiveBlur(
-                                shape = RoundedCornerShape(18.dp),
-                                level = com.xvox.music.core.ui.blur.XvoxBlurLevel.Chrome,
-                                baseColor = colors.card.copy(alpha = 0.32f),
-                                sky = lyricsSky
-                            )
-                            .padding(horizontal = 4.dp),
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = .34f))
+                            .padding(start = if (cover != null) 4.dp else 4.dp, end = 4.dp, top = if (cover != null) 4.dp else 0.dp, bottom = if (cover != null) 4.dp else 0.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (cover != null) {
+                            cover(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = { registerUserActivity(); onClose() }
+                                    )
+                            )
+                            Spacer(Modifier.size(2.dp))
+                        }
                         val gradientActive = gradientAnim != "off"
                         LyricsAction(
                             resource = R.drawable.ic_xvox_sparkle,

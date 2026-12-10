@@ -1478,6 +1478,7 @@ fun XvoxNowPlaying(
                             },
                             backgroundColor = paletteState.color,
                             textColor = lyricsTextColor,
+                            cover = { m -> XvoxSongArtwork(artwork = song.artworkUri, requestSize = 120, modifier = m) },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = currentPadH)
@@ -1494,12 +1495,6 @@ fun XvoxNowPlaying(
                                     rotationZ = fullscreenMotion.tiltDegrees * fullscreenMotionPulse
                                 }
                                 .clip(RoundedCornerShape(currentCardRadius))
-                        )
-                        XvoxLyricsInfoPill(
-                            song = song, isPlaying = isPlaying, isLiked = isLiked,
-                            onToggleLiked = { onToggleLiked?.invoke() }, onTogglePlay = onTogglePlay,
-                            onTap = { setMode(0) },
-                            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = currentPadH)
                         )
                       }
                     } else {
@@ -1523,16 +1518,15 @@ fun XvoxNowPlaying(
                                 applyPagerPalette(base, adjacent, fraction)
                             },
                             onSettledPage = { settledIndex, settledSong -> commitSettledPreview(settledIndex, settledSong) },
-                            // Same footprint and rounding as the lyrics box; neighbours never leak out.
+                            // The deck spans the whole width: a cover leaves through the screen's edge
+                            // keeping its own corner radius, and the next one arrives from the other
+                            // edge with the same gap between them, never from inside a box.
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = currentPadH)
-                                .xvoxShared("cover")
-                                .clip(RoundedCornerShape(currentCardRadius)),
-                            contentPadding = PaddingValues(0.dp),
-                            // A real gap between covers: the next cover arrives with air between it
-                            // and the current one instead of touching it.
-                            pageSpacing = 18.dp,
+                                .xvoxShared("cover"),
+                            contentPadding = PaddingValues(horizontal = currentPadH),
+                            pageSpacing = maxOf(currentPadH, 18.dp),
+                            artworkCornerRadius = currentCardRadius,
                             repeatMode = repeatMode
                         )
                         }

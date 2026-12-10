@@ -133,8 +133,7 @@ fun XvoxNowPlayingControls(
             contentDescription = "Previous track preview",
             onStep = onPreviewPrevious,
             onCommit = onCommitPreview,
-            onCancel = onCancelPreview,
-            bounceKey = isPlaying
+            onCancel = onCancelPreview
         )
     }
 
@@ -148,8 +147,7 @@ fun XvoxNowPlayingControls(
             contentDescription = "Next track preview",
             onStep = onPreviewNext,
             onCommit = onCommitPreview,
-            onCancel = onCancelPreview,
-            bounceKey = isPlaying
+            onCancel = onCancelPreview
         )
     }
 
