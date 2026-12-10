@@ -83,6 +83,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawWithContent
@@ -204,8 +207,8 @@ private fun Modifier.xvoxBounceOn(key: Any?): Modifier {
         if (first) {
             first = false
         } else {
-            scale.snapTo(.84f)
-            scale.animateTo(1f, spring(dampingRatio = .48f, stiffness = Spring.StiffnessMedium))
+            scale.snapTo(.9f)
+            scale.animateTo(1f, spring(dampingRatio = .62f, stiffness = Spring.StiffnessMediumLow))
         }
     }
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
@@ -618,7 +621,7 @@ private fun rememberIosFieldColors(song: Song, tone: Color): List<Color> {
 }
 
 @Composable
-private fun IosColorField(tone: Color, song: Song, modifier: Modifier = Modifier) {
+private fun IosColorField(tone: Color, song: Song, modifier: Modifier = Modifier, follow: Boolean = false) {
     val seed = remember(song.id, song.artworkUri) {
         (song.id.hashCode() * 31) xor (song.artworkUri?.toString()?.hashCode() ?: 0)
     }
@@ -626,7 +629,7 @@ private fun IosColorField(tone: Color, song: Song, modifier: Modifier = Modifier
     val targets = rememberIosFieldColors(song, tone)
     // A song change morphs every colour instead of cutting to a new random painting.
     val colors = targets.mapIndexed { index, colour ->
-        animateColorAsState(colour, tween(720, easing = IosEase), label = "iosField$index").value
+        animateColorAsState(colour, if (follow) androidx.compose.animation.core.snap() else tween(720, easing = IosEase), label = "iosField$index").value
     }
     val base = colors.minByOrNull { it.luminance() } ?: tone
     Box(
@@ -668,17 +671,29 @@ private fun IosColorField(tone: Color, song: Song, modifier: Modifier = Modifier
 
 /** Background of the new iOS player: the cover's own colours, mirrored and melted. */
 @Composable
-private fun IosArtworkMesh(song: Song, tone: Color) {
-    val base by animateColorAsState(
-        androidx.compose.ui.graphics.lerp(tone, Color.Black, .45f), tween(700, easing = IosEase), label = "meshBase"
+private fun IosArtworkMesh(
+    song: Song, tone: Color, follow: Boolean, base: Song?, adjacent: Song?, fraction: () -> Float, lyricsOpen: Boolean
+) {
+    // While a cover is swiped the tone is already the pager's per-frame blend: use it as it is.
+    val baseColor by animateColorAsState(
+        androidx.compose.ui.graphics.lerp(tone, Color.Black, .45f),
+        if (follow) androidx.compose.animation.core.snap() else tween(700, easing = IosEase), label = "meshBase"
     )
-    Box(Modifier.fillMaxSize().background(base)) {
-        Crossfade(targetState = song.artworkUri, animationSpec = tween(700), label = "mesh") { uri ->
-            XvoxSongArtwork(
-                artwork = uri,
-                requestSize = 24,
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = -1.5f }.blur(90.dp)
-            )
+    Box(Modifier.fillMaxSize().background(baseColor)) {
+        if (lyricsOpen) {
+            Crossfade(targetState = song.artworkUri, animationSpec = tween(700), label = "mesh") { uri ->
+                IosMeshCover(uri)
+            }
+        } else {
+            // The outgoing cover stays at full strength and the incoming one fades in with the
+            // finger, so the picture changes in the same frames as the cover, never after it.
+            val shown = base ?: song
+            androidx.compose.runtime.key(shown.xvoxArtworkPaletteKey()) { IosMeshCover(shown.artworkUri) }
+            adjacent?.let { next ->
+                androidx.compose.runtime.key(next.xvoxArtworkPaletteKey()) {
+                    IosMeshCover(next.artworkUri) { fraction() }
+                }
+            }
         }
         Box(
             Modifier.fillMaxSize().background(
@@ -690,6 +705,19 @@ private fun IosArtworkMesh(song: Song, tone: Color) {
             )
         )
     }
+}
+
+@Composable
+private fun IosMeshCover(uri: android.net.Uri?, alpha: () -> Float = { 1f }) {
+    XvoxSongArtwork(
+        artwork = uri,
+        requestSize = 24,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = alpha().coerceIn(0f, 1f) }
+            .graphicsLayer { scaleX = 1.5f; scaleY = -1.5f }
+            .blur(90.dp)
+    )
 }
 
 /** Soft blurred copy of the cover, masked to fade out downward: the Apple "strip" under the status bar. */
@@ -771,9 +799,9 @@ private fun IosLyricsPage(
                 trackColor = white.copy(alpha = .26f), fillColor = white
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                AltIconButton(R.drawable.ic_xvox_ios_rewind, white, 56.dp, iconSize = 30.dp, bounceKey = isPlaying, onClick = actions.onPrevious)
+                AltIconButton(R.drawable.ic_xvox_ios_rewind, white, 56.dp, iconSize = 30.dp, onClick = actions.onPrevious)
                 AltIconButton(if (isPlaying) R.drawable.ic_xvox_ios_pause else R.drawable.ic_xvox_ios_play, white, 64.dp, iconSize = 38.dp, bounceKey = isPlaying, onClick = actions.onTogglePlay)
-                AltIconButton(R.drawable.ic_xvox_ios_forward, white, 56.dp, iconSize = 30.dp, bounceKey = isPlaying, onClick = actions.onNext)
+                AltIconButton(R.drawable.ic_xvox_ios_forward, white, 56.dp, iconSize = 30.dp, onClick = actions.onNext)
             }
         }
     }
@@ -785,13 +813,14 @@ private fun IosControls(
     isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
     lyrics: XvoxLyrics?, accent: Color, actions: XvoxAltNpActions,
     modifier: Modifier = Modifier,
-    lyricsActive: Boolean = false, rowsAlpha: Float = 1f, flow: Boolean = false, queueOpen: Boolean = false
+    lyricsActive: Boolean = false, rowsAlpha: Float = 1f, flow: Boolean = false, queueOpen: Boolean = false,
+    onTitleTop: (Float) -> Unit = {}
 ) {
     val white = Color.White
     val outputName = rememberOutputName()
     Column(modifier.padding(horizontal = 26.dp)) {
         Spacer(Modifier.weight(.35f))
-        Row(Modifier.graphicsLayer { alpha = rowsAlpha }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.onGloballyPositioned { onTitleTop(it.positionInRoot().y) }.graphicsLayer { alpha = rowsAlpha }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song.title, color = white, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("title"))
                 Text(song.artist, color = white.copy(alpha = .6f), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("artist"))
@@ -848,9 +877,9 @@ private fun IosControls(
         }
         Spacer(Modifier.weight(.4f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            AltIconButton(R.drawable.ic_xvox_ios_rewind, white, 78.dp, iconSize = 40.dp, bounceKey = isPlaying, onClick = actions.onPrevious)
+            AltIconButton(R.drawable.ic_xvox_ios_rewind, white, 78.dp, iconSize = 40.dp, onClick = actions.onPrevious)
             AltIconButton(if (isPlaying) R.drawable.ic_xvox_ios_pause else R.drawable.ic_xvox_ios_play, white, 88.dp, Modifier.xvoxShared("ios_play"), iconSize = 54.dp, bounceKey = isPlaying, onClick = actions.onTogglePlay)
-            AltIconButton(R.drawable.ic_xvox_ios_forward, white, 78.dp, iconSize = 40.dp, bounceKey = isPlaying, onClick = actions.onNext)
+            AltIconButton(R.drawable.ic_xvox_ios_forward, white, 78.dp, iconSize = 40.dp, onClick = actions.onNext)
         }
         // The volume bar sits up under the transport instead of being pushed to the floor.
         Spacer(Modifier.weight(.20f))
@@ -877,31 +906,48 @@ private fun IosControls(
                         onClick = if (lyricsActive) actions.onCloseLyrics else actions.onOpenLyrics
                     )
                 }
-                if (queueOpen) {
-                    // With the queue open the middle becomes shuffle | repeat | favourite.
-                    Row(Modifier.clip(CircleShape).background(white.copy(alpha = .12f))) {
-                        val square = androidx.compose.ui.graphics.RectangleShape
-                        fun fill(on: Boolean) = if (on) white.copy(alpha = .24f) else Color.Transparent
-                        AltIconButton(
-                            R.drawable.ic_xvox_shuffle, white, 48.dp, iconSize = 20.dp, shape = square,
-                            background = fill(isShuffleEnabled), onLongClick = actions.onShuffleLong, onClick = actions.onShuffle
-                        )
-                        Box(Modifier.width(1.dp).height(48.dp).background(white.copy(alpha = .16f)))
-                        AltIconButton(
-                            if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat,
-                            white, 48.dp, iconSize = 20.dp, shape = square,
-                            background = fill(repeatMode != RepeatMode.OFF), onLongClick = actions.onRepeatLong, onClick = actions.onRepeat
-                        )
-                        Box(Modifier.width(1.dp).height(48.dp).background(white.copy(alpha = .16f)))
-                        AltIconButton(
-                            if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
-                            white, 48.dp, iconSize = 20.dp, shape = square,
-                            background = fill(isLiked), onClick = actions.onToggleLiked
-                        )
-                    }
-                } else {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        AltIconButton(R.drawable.ic_xvox_ios_airplay, white.copy(alpha = .85f), 48.dp, iconSize = 28.dp, onClick = actions.onOutput)
+                val pillT by animateFloatAsState(
+                    if (queueOpen) 1f else 0f,
+                    spring(dampingRatio = .84f, stiffness = Spring.StiffnessMediumLow), label = "iosPill"
+                )
+                // One slot for the middle button. With the queue open it grows into a long pill
+                // (shuffle | repeat | favourite) over the free space, so lyrics and queue stay put.
+                Box(Modifier.weight(1f).height(48.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .requiredWidth(androidx.compose.ui.unit.lerp(48.dp, 146.dp, pillT.coerceIn(0f, 1f)))
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .background(white.copy(alpha = .12f * pillT.coerceIn(0f, 1f))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (pillT < .98f) {
+                            Box(Modifier.graphicsLayer { alpha = (1f - pillT * 1.6f).coerceIn(0f, 1f) }) {
+                                AltIconButton(R.drawable.ic_xvox_ios_airplay, white.copy(alpha = .85f), 48.dp, iconSize = 28.dp, onClick = actions.onOutput)
+                            }
+                        }
+                        if (pillT > .02f) {
+                            Row(Modifier.requiredWidth(146.dp).graphicsLayer { alpha = ((pillT - .35f) / .65f).coerceIn(0f, 1f) }) {
+                                val square = androidx.compose.ui.graphics.RectangleShape
+                                fun fill(on: Boolean) = if (on) white.copy(alpha = .24f) else Color.Transparent
+                                AltIconButton(
+                                    R.drawable.ic_xvox_shuffle, white, 48.dp, iconSize = 20.dp, shape = square,
+                                    background = fill(isShuffleEnabled), onLongClick = actions.onShuffleLong, onClick = actions.onShuffle
+                                )
+                                Box(Modifier.width(1.dp).height(48.dp).background(white.copy(alpha = .16f)))
+                                AltIconButton(
+                                    if (repeatMode == RepeatMode.ONE) R.drawable.ic_xvox_repeat_one else R.drawable.ic_xvox_repeat,
+                                    white, 48.dp, iconSize = 20.dp, shape = square,
+                                    background = fill(repeatMode != RepeatMode.OFF), onLongClick = actions.onRepeatLong, onClick = actions.onRepeat
+                                )
+                                Box(Modifier.width(1.dp).height(48.dp).background(white.copy(alpha = .16f)))
+                                AltIconButton(
+                                    if (isLiked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline,
+                                    white, 48.dp, iconSize = 20.dp, shape = square,
+                                    background = fill(isLiked), onClick = actions.onToggleLiked
+                                )
+                            }
+                        }
                     }
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -955,7 +1001,9 @@ fun XvoxNowPlayingIosLayout(
     isShuffleEnabled: Boolean, repeatMode: RepeatMode, playingSource: String,
     lyrics: XvoxLyrics?, lyricsLoading: Boolean, lyricsOpen: Boolean, accent: Color, tone: Color,
     landscape: Boolean, actions: XvoxAltNpActions,
-    artwork: XvoxAltArtwork, queue: XvoxAltQueue, modifier: Modifier = Modifier
+    artwork: XvoxAltArtwork, queue: XvoxAltQueue, modifier: Modifier = Modifier,
+    toneFollowsFinger: Boolean = false,
+    swipeBase: Song? = null, swipeAdjacent: Song? = null, swipeFraction: () -> Float = { 0f }
 ) {
     val white = Color.White
     val queueOpen = queue.open && !lyricsOpen
@@ -975,8 +1023,14 @@ fun XvoxNowPlayingIosLayout(
     val prefs = remember(context) { com.xvox.music.data.preferences.UserPreferencesRepository(context.applicationContext) }
     val iosStyle by prefs.iosPlayerStyle.collectAsState(initial = "new")
     val flow = iosStyle != "cover"
+    // Scrolling the queue works like scrolling the lyrics: the controls below blur and slide away.
+    var qScrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(queueOpen) { if (!queueOpen) qScrolled = false }
+    val qs by animateFloatAsState(if (qScrolled && queueOpen) 1f else 0f, pSpec, label = "iosQs").let { it }
+    val slide = maxOf(p, qs.coerceIn(0f, 1f))
+    var titleTop by remember { mutableStateOf(0f) }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        if (flow) IosArtworkMesh(song, tone) else IosColorField(tone, song)
+        if (flow) IosArtworkMesh(song, tone, toneFollowsFinger, swipeBase, swipeAdjacent, swipeFraction, lyricsOpen) else IosColorField(tone, song, follow = toneFollowsFinger)
         if (landscape) {
             Crossfade(targetState = lyricsOpen, animationSpec = tween(420), label = "iosLand") { showLyrics ->
                 if (showLyrics) {
@@ -1012,14 +1066,24 @@ fun XvoxNowPlayingIosLayout(
             )
         }
         // Player controls stay while the lyrics are only open (stage 1); they fade out in full-screen lyrics.
-        if (p < .99f) {
+        if (slide < .99f) {
             IosControls(
                 song, isPlaying, position, duration, isLiked, isShuffleEnabled, repeatMode, playingSource, lyrics, accent, actions,
                 Modifier.fillMaxSize().navigationBarsPadding().padding(top = coverH0)
                     // Scrolling the lyrics slides the whole control block down off the screen; scrolling
                     // back to the top brings it up again.
-                    .graphicsLayer { alpha = (1f - p * 1.4f).coerceIn(0f, 1f); translationY = p * 420.dp.toPx() },
-                lyricsActive = lyricsOpen, rowsAlpha = 1f - c, flow = flow, queueOpen = queueOpen
+                    .graphicsLayer {
+                        alpha = (1f - slide * 1.4f).coerceIn(0f, 1f)
+                        translationY = slide * 420.dp.toPx()
+                        if (slide > .02f && android.os.Build.VERSION.SDK_INT >= 31) {
+                            val r = slide * 22f
+                            renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r)
+                        } else {
+                            renderEffect = null
+                        }
+                    },
+                lyricsActive = lyricsOpen, rowsAlpha = 1f - c, flow = flow, queueOpen = queueOpen,
+                onTitleTop = { titleTop = it }
             )
         }
         // Stage 1: cover + title/artist moved up into the header, lyrics fill the space above the controls.
@@ -1082,8 +1146,12 @@ fun XvoxNowPlayingIosLayout(
                 Modifier
                     .padding(top = statusTop + 96.dp)
                     .fillMaxWidth()
-                    .height((coverH0 + 72.dp - statusTop - 96.dp).coerceAtLeast(0.dp))
-                    .graphicsLayer { alpha = c }
+                    .height(
+                        (coverH0 + 72.dp - statusTop - 96.dp +
+                            (maxHeight - coverH0 - 90.dp).coerceAtLeast(0.dp) * qs.coerceIn(0f, 1f)).coerceAtLeast(0.dp)
+                    )
+                    .graphicsLayer { alpha = c },
+                onScrolled = { qScrolled = it }
             )
             Box(
                 Modifier.absoluteOffset(22.dp, statusTop + 26.dp).size(58.dp)
@@ -1101,8 +1169,9 @@ fun XvoxNowPlayingIosLayout(
         // Header (title / artist / three dots) beside the small cover. It is composed above the
         // cover deck and only once it is actually visible, so at rest it can never swallow a cover
         // tap and with the lyrics open its three-dot button stays reachable.
-        if (c > .25f) {
-            Box(Modifier.graphicsLayer { alpha = ((c - .3f) / .7f).coerceIn(0f, 1f); translationY = (1f - c) * 40.dp.toPx() }) {
+        if (c > .01f) {
+            // Title, artist and dots travel up from where they sit in the controls.
+            Box(Modifier.graphicsLayer { alpha = (c * 1.6f).coerceIn(0f, 1f); translationY = (titleTop - (statusTop + 26.dp).toPx()) * (1f - c) }) {
                 IosHeaderRow(
                     song, actions, statusTop, showThumb = false,
                     onMore = if (queueOpen) actions.onOpenMenu else actions.onLyricsSettings

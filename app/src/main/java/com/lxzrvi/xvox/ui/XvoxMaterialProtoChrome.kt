@@ -37,6 +37,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -94,7 +96,7 @@ object XvoxPlayerTint {
  * Draws the chrome over Now Playing only while the sheet is between closed and open, so the tab bar
  * can slide away over it like the prototype; settled either way it sits under it as before.
  */
-private fun Modifier.liftOverSheet(): Modifier = layout { measurable, constraints ->
+internal fun Modifier.liftOverSheet(): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) {
         val p = XvoxSheetLink.progress
@@ -389,3 +391,40 @@ private fun SheetControl(
 /** The song colour for the sheet when Now Playing has not painted yet. */
 private fun deepAccent(accent: Color, light: Boolean): Color =
     lerp(accent, if (light) Color(0xFF3A1A0A) else Color.Black, .45f)
+
+
+/**
+ * Swiping a mini card up opens Now Playing on the finger, exactly like the Material bar: the card
+ * rises with the hand while Now Playing follows, and letting go settles both on one progress.
+ * [top] is the card's top edge on screen, i.e. how far it travels to reach the top.
+ */
+internal fun Modifier.miniSheetPull(mini: XvoxMini, top: () -> Float): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    val fallback = with(LocalDensity.current) { 320.dp.toPx() }
+    fun settle(forceClose: Boolean) {
+        scope.launch {
+            val open = !forceClose && XvoxSheetLink.progress > .35f
+            androidx.compose.animation.core.animate(
+                initialValue = XvoxSheetLink.progress,
+                targetValue = if (open) 1f else 0f,
+                animationSpec = if (open) tween(180) else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
+            ) { v, _ -> XvoxSheetLink.progress = v }
+            XvoxSheetLink.active = false
+            if (!open) mini.onDismiss()
+        }
+    }
+    pointerInput(mini) {
+        detectVerticalDragGestures(
+            onDragStart = {
+                XvoxSheetLink.active = true
+                mini.onClick()
+            },
+            onDragEnd = { settle(false) },
+            onDragCancel = { settle(true) }
+        ) { change, dy ->
+            change.consume()
+            val travel = top().let { if (it > 100f) it else fallback }
+            XvoxSheetLink.progress = (XvoxSheetLink.progress - dy / travel).coerceIn(0f, 1f)
+        }
+    }
+}

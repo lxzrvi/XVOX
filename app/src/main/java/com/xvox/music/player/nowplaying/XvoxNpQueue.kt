@@ -125,7 +125,7 @@ private fun Modifier.plainClick(onClick: () -> Unit): Modifier =
 
 /** The iOS queue sits where the cover was, above the transport. */
 @Composable
-internal fun IosQueuePanel(queue: XvoxAltQueue, modifier: Modifier = Modifier) {
+internal fun IosQueuePanel(queue: XvoxAltQueue, modifier: Modifier = Modifier, onScrolled: (Boolean) -> Unit = {}) {
     BackHandler(enabled = queue.open, onBack = queue.onClose)
     val white = Color.White
     val first = queue.currentIndex + 1
@@ -141,7 +141,30 @@ internal fun IosQueuePanel(queue: XvoxAltQueue, modifier: Modifier = Modifier) {
         if (upcoming.isEmpty()) {
             Text("Nothing up next", color = white.copy(alpha = .6f), fontSize = 15.sp, modifier = Modifier.padding(horizontal = 26.dp, vertical = 14.dp))
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
+        val listState = rememberLazyListState()
+        val scrolledNow by rememberUpdatedState(onScrolled)
+        androidx.compose.runtime.LaunchedEffect(listState) {
+            androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 }
+                .collect { scrolledNow(it) }
+        }
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f)
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    // Rows melt into the player at both ends instead of being cut off.
+                    val fade = (28.dp.toPx()).coerceAtMost(size.height / 3f)
+                    val f = if (size.height > 0f) fade / size.height else 0f
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                },
+            state = listState,
+            contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp)
+        ) {
             items(upcoming, key = { queue.keyAt(it) }) { index ->
                 val song = queue.songs[index]
                 var offset by remember { mutableFloatStateOf(0f) }

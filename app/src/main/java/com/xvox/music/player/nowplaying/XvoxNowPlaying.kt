@@ -1102,6 +1102,8 @@ fun XvoxNowPlaying(
                     isLiked = isLiked, isShuffleEnabled = isShuffleEnabled, repeatMode = repeatMode,
                     playingSource = playingSource, lyrics = lyricsState.lyrics, lyricsLoading = lyricsState.loading,
                     lyricsOpen = isLyricsShowing, accent = colors.primaryAccent, tone = paletteState.color, landscape = isLandscape,
+                    toneFollowsFinger = paletteState.isCoverTransitionInProgress,
+                    swipeBase = coverSwipeBase, swipeAdjacent = coverSwipeAdjacent, swipeFraction = { coverSwipeFraction },
                     actions = altActions, artwork = altArtwork, queue = altQueue
                 )
             } else {

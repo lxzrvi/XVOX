@@ -65,6 +65,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -481,7 +485,7 @@ fun XvoxBottomChrome(
     val t = raw.coerceIn(0f, 1f)
     val side = if (style == NavStyle.MATERIAL) 10.dp else 16.dp
     BoxWithConstraints(
-        modifier.fillMaxWidth().navigationBarsPadding().padding(start = side, end = side, bottom = 12.dp)
+        modifier.liftOverSheet().fillMaxWidth().navigationBarsPadding().padding(start = side, end = side, bottom = 12.dp)
     ) {
         if (style == NavStyle.MATERIAL) {
             MaterialDock(maxWidth, t, miniStyle, dark, items, selected, onSelect, materialAccent, mini)
@@ -620,16 +624,29 @@ private fun PillChrome(
     val circle = miniH(style)
     val iconTint = if (dark) Color.White else Color.Black
     val total = if (mini != null) miniHeight + ChromeGap + navH else navH
-    val fullW = width - navH - ChromeGap
+    // The tab bar is a little narrower than the row, and bar + search sit centred together.
+    val sideInset = 14.dp
+    val fullW = width - navH - ChromeGap - sideInset * 2
 
     val bar = ramp(t, 0f, .72f)
     val travel = ramp(t, .12f, 1f)
     val shellW = lerpDp(fullW, circle, bar)
     val shellH = lerpDp(navH, circle, bar)
-    val shellX = lerpDp(0.dp, if (style == NavStyle.XVOX) width - circle * 2 - ChromeGap else 0.dp, bar)
+    val shellX = lerpDp(sideInset, if (style == NavStyle.XVOX) width - circle * 2 - ChromeGap else 0.dp, bar)
     val search = lerpDp(navH, circle, t)
+    val searchEdge = sideInset * (1f - t)
 
-    Box(Modifier.fillMaxWidth().height(total)) {
+    // Sheet progress: the card rides up with Now Playing while the bar sinks away beneath it.
+    val sheetP = XvoxSheetLink.progress.coerceIn(0f, 1f)
+    var rootTop by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxWidth().height(total).onGloballyPositioned { rootTop = it.positionInRoot().y }) {
+      Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            translationY = (navH + 60.dp).toPx() * sheetP
+            alpha = (1f - sheetP * 1.6f).coerceIn(0f, 1f)
+        }
+      ) {
         if (bar > 0f) {
             GlassPanel(
                 modifier = Modifier.at(shellX, total - shellH, shellW, shellH)
@@ -661,9 +678,10 @@ private fun PillChrome(
             }
         }
 
-        GlassPanel(modifier = Modifier.at(width - search, total - search, search, search), onClick = onSearch) {
+        GlassPanel(modifier = Modifier.at(width - search - searchEdge, total - search, search, search), onClick = onSearch) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { searchIcon(iconTint) }
         }
+      }
 
         if (mini != null) {
             val foldedW = width - circle * 2 - ChromeGap * 2
@@ -673,7 +691,17 @@ private fun PillChrome(
             if (miniStyle == NavStyle.MATERIAL) {
                 MaterialMini(mini, dockColors(materialAccent, dark), 0f, w, miniHeight, Modifier.offset(x, y))
             } else {
-                GlassMini(mini, dark, w, miniHeight, Modifier.offset(x, y), squircle = miniStyle == NavStyle.IOS)
+                val yPx = with(density) { y.toPx() }
+                GlassMini(
+                    mini, dark, w, miniHeight,
+                    Modifier.offset(x, y).graphicsLayer {
+                        translationY = -(rootTop + yPx) * sheetP
+                        alpha = (1f - sheetP * 1.8f).coerceIn(0f, 1f)
+                    },
+                    squircle = miniStyle == NavStyle.IOS,
+                    fold = t,
+                    pull = Modifier.miniSheetPull(mini) { rootTop + yPx }
+                )
             }
         }
     }
@@ -681,7 +709,13 @@ private fun PillChrome(
 
 /* ───────────────────────── mini players ───────────────────────── */
 
-/** Glass capsule used by the XVOX and iOS styles. Controls drop out as it gets narrower. */
+/**
+ * Glass card used by the XVOX and iOS styles.
+ * iOS: a squircle that rounds into a circle as the bar folds, cover following it, progress as a
+ * thin line glued to the top edge. XVOX: almost square, cover inset by the same gap so the two
+ * radii stay parallel, progress as a border around the cover, and a sideways swipe that stretches
+ * the content and steps to the next or previous song. Play sits before next in both.
+ */
 @Composable
 private fun GlassMini(
     mini: XvoxMini,
@@ -689,25 +723,82 @@ private fun GlassMini(
     width: Dp,
     height: Dp,
     modifier: Modifier,
-    /** iOS: the card is a squircle and the cover follows it, inset by exactly its own margin. */
-    squircle: Boolean = false
+    squircle: Boolean = false,
+    fold: Float = 0f,
+    pull: Modifier = Modifier
 ) {
     val on = if (dark) Color.White else Color(0xFF0B0B0B)
     val muted = if (dark) Color(0xFF9A9AA0) else Color(0xFF6E6E73)
     val family = LocalTextStyle.current.fontFamily
     val text = width > 150.dp
-    val cardShape: androidx.compose.ui.graphics.Shape =
-        if (squircle) RoundedCornerShape(22.dp) else CircleShape
-    // Cover radius = card radius minus the inset it sits in, so the two curves stay parallel.
-    val coverShape: androidx.compose.ui.graphics.Shape =
-        if (squircle) RoundedCornerShape(22.dp - 7.dp) else CircleShape
+    val cardRadius = if (squircle) lerpDp(22.dp, height / 2, fold) else lerpDp(8.dp, 14.dp, fold)
+    val cardShape = RoundedCornerShape(cardRadius)
+    val gap = if (squircle) 7.dp else 6.dp
+    val cover = (height - gap * 2).coerceAtLeast(24.dp)
+    val coverRadius = if (squircle) lerpDp((cardRadius - gap).coerceAtLeast(0.dp), cover / 2, fold)
+    else (cardRadius - gap).coerceAtLeast(2.dp)
+    val scope = rememberCoroutineScope()
+    val stretch = remember { androidx.compose.animation.core.Animatable(0f) }
+    val step = with(LocalDensity.current) { 56.dp.toPx() }
     GlassPanel(modifier = modifier.size(width, height), shape = cardShape) {
+        if (squircle) {
+            Canvas(Modifier.fillMaxSize().clip(cardShape)) {
+                val p = mini.progress().coerceIn(0f, 1f)
+                val h = 2.5.dp.toPx()
+                drawRect(on.copy(alpha = .12f), Offset(0f, 0f), Size(size.width, h))
+                drawRect(on.copy(alpha = .7f), Offset(0f, 0f), Size(size.width * p, h))
+            }
+        }
         Row(
-            Modifier.fillMaxSize().tap(mini.onClick).padding(horizontal = 6.dp),
+            Modifier.fillMaxSize().tap(mini.onClick).then(pull)
+                .then(
+                    if (squircle) Modifier else Modifier.pointerInput(mini) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                val d = stretch.value
+                                if (d <= -step) mini.onNext() else if (d >= step) mini.onPrevious()
+                                scope.launch { stretch.animateTo(0f, spring(dampingRatio = .6f, stiffness = 380f)) }
+                            },
+                            onDragCancel = { scope.launch { stretch.animateTo(0f, spring(dampingRatio = .6f, stiffness = 380f)) } }
+                        ) { change, dx ->
+                            change.consume()
+                            scope.launch { stretch.snapTo((stretch.value + dx * .6f).coerceIn(-step * 2f, step * 2f)) }
+                        }
+                    }
+                )
+                .graphicsLayer {
+                    val s = stretch.value
+                    translationX = s * .35f
+                    scaleX = 1f + kotlin.math.abs(s) / (size.width.coerceAtLeast(1f)) * .6f
+                }
+                .padding(horizontal = gap),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (text) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween,
         ) {
-            mini.cover(Modifier.size((height - 14.dp).coerceAtLeast(24.dp)).clip(coverShape))
+            Box(Modifier.size(cover).clip(RoundedCornerShape(coverRadius))) {
+                mini.cover(Modifier.fillMaxSize())
+                if (!squircle) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val stroke = 3.dp.toPx()
+                        val half = stroke / 2f
+                        val round = coverRadius.toPx().coerceAtLeast(1f)
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            addRoundRect(
+                                androidx.compose.ui.geometry.RoundRect(
+                                    half, half, size.width - half, size.height - half,
+                                    androidx.compose.ui.geometry.CornerRadius(round, round)
+                                )
+                            )
+                        }
+                        drawPath(path, Color.White.copy(alpha = .28f), style = Stroke(stroke))
+                        val measure = androidx.compose.ui.graphics.PathMeasure()
+                        measure.setPath(path, false)
+                        val part = androidx.compose.ui.graphics.Path()
+                        measure.getSegment(0f, measure.length * mini.progress().coerceIn(0f, 1f), part, true)
+                        drawPath(part, Color.White, style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                }
+            }
             if (text) {
                 Column(Modifier.weight(1f)) {
                     BasicText(
@@ -720,12 +811,11 @@ private fun GlassMini(
                     )
                 }
             }
+            PressBox(Modifier.size((height - 18.dp).coerceIn(28.dp, 40.dp)), mini.onToggle) {
+                PlayPauseGlyph(mini.isPlaying, on, 18.dp)
+            }
             if (width > 270.dp) {
                 PressBox(Modifier.size(36.dp), mini.onNext) { NextGlyph(on) }
-            }
-            PressBox(Modifier.size((height - 18.dp).coerceIn(28.dp, 40.dp)), mini.onToggle) {
-                ProgressRing(mini.progress, on.copy(alpha = .55f), on.copy(alpha = .12f), Modifier.fillMaxSize())
-                PlayPauseGlyph(mini.isPlaying, on, 18.dp)
             }
         }
     }
