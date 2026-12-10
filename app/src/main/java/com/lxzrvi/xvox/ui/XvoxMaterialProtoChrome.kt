@@ -205,7 +205,7 @@ internal fun MaterialProtoChrome(
                                     if (open) 1f else 0f,
                                     if (open) tween(180)
                                     else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
-                                ) { _, value -> XvoxSheetLink.progress = value }
+                                ) { v -> XvoxSheetLink.progress = v }
                                 XvoxSheetLink.progress = drag.value
                                 XvoxSheetLink.active = false
                                 // Open: Now Playing now owns the position and keeps progress at 1.
@@ -229,8 +229,8 @@ internal fun MaterialProtoChrome(
                                 if (axis == 1) {
                                     scope.launch {
                                         drag.snapTo(XvoxSheetLink.progress)
-                                        drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)) { _, value ->
-                                            XvoxSheetLink.progress = value
+                                        drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)) { v ->
+                                            XvoxSheetLink.progress = v
                                         }
                                         XvoxSheetLink.progress = 0f
                                         XvoxSheetLink.active = false
