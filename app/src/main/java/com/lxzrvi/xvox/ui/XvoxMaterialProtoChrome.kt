@@ -203,7 +203,6 @@ internal fun MaterialProtoChrome(
                                 // Animate the shared progress itself, so the sheet, the bar and the
                                 // tab bar all settle on the very same frame.
                                 androidx.compose.animation.core.animate(
-                                    typeConverter = androidx.compose.animation.core.Float.VectorConverter,
                                     initialValue = XvoxSheetLink.progress,
                                     targetValue = if (open) 1f else 0f,
                                     animationSpec = if (open) tween(180)
@@ -232,7 +231,6 @@ internal fun MaterialProtoChrome(
                                 if (axis == 1) {
                                     scope.launch {
                                         androidx.compose.animation.core.animate(
-                                            typeConverter = androidx.compose.animation.core.Float.VectorConverter,
                                             initialValue = XvoxSheetLink.progress,
                                             targetValue = 0f,
                                             animationSpec = spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
