@@ -633,6 +633,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                             com.xvox.music.features.library.XvoxMaterialLibrary(
                                                 data = libraryData,
                                                 isLight = colors.isLight,
+                                                accent = colors.primaryAccent,
                                                 onPlay = playMix,
                                                 onTogglePlay = { playerVm.togglePlay() },
                                                 onSongOptions = songOptions,
@@ -652,6 +653,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                             com.xvox.music.features.artist.XvoxIosArtists(
                                                 artists = homeArtists,
                                                 data = libraryData,
+                                                isLight = colors.isLight,
                                                 onPlay = playMix,
                                                 onTogglePlay = { playerVm.togglePlay() },
                                                 onSongOptions = songOptions,

@@ -321,7 +321,7 @@ private fun XvoxStrip(
     items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, dark: Boolean,
     accent: Color, modifier: Modifier,
 ) {
-    val off = if (dark) Color(0xFF9A9AA0) else Color(0xFF8E8E93)
+    val off = if (dark) Color(0xFF9A9AA0) else Color(0xFF111114)
     val family = LocalTextStyle.current.fontFamily
     val pill = rememberPill(selected)
     BoxWithConstraints(modifier) {
@@ -381,7 +381,7 @@ private fun IosStrip(
     val current by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
     val indexProvider = remember { { current } }
-    val idle = if (dark) Color.White.copy(0.75f) else Color(0xCC3C3C43)
+    val idle = if (dark) Color.White.copy(0.78f) else Color(0xFF111114)
     val family = LocalTextStyle.current.fontFamily
     val slop = LocalViewConfiguration.current.touchSlop
     // Prismal drags only from the droplet itself. This lets a swipe that starts anywhere else on
@@ -731,7 +731,7 @@ private fun GlassMini(
     val muted = if (dark) Color(0xFF9A9AA0) else Color(0xFF6E6E73)
     val family = LocalTextStyle.current.fontFamily
     val text = width > 150.dp
-    val cardRadius = if (squircle) lerpDp(22.dp, height / 2, fold) else lerpDp(8.dp, 14.dp, fold)
+    val cardRadius = if (squircle) lerpDp(22.dp, height / 2, fold) else lerpDp(16.dp, 22.dp, fold)
     val cardShape = RoundedCornerShape(cardRadius)
     val gap = if (squircle) 7.dp else 6.dp
     val cover = (height - gap * 2).coerceAtLeast(24.dp)

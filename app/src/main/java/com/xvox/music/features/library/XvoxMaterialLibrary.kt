@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -84,26 +85,36 @@ import kotlin.math.roundToInt
  * rows, and two bottom sheets (playlist detail, new playlist with a shape picker).
  */
 
-private class M3LibTokens(val isLight: Boolean) {
-    val surface = if (isLight) Color(0xFFFEF7FF) else Color(0xFF141218)
-    val surfaceLow = if (isLight) Color(0xFFF7F2FA) else Color(0xFF1D1B20)
-    val surfaceContainer = if (isLight) Color(0xFFF3EDF7) else Color(0xFF211F26)
-    val surfaceHigh = if (isLight) Color(0xFFECE6F0) else Color(0xFF2B2930)
-    val surfaceHighest = if (isLight) Color(0xFFE6E0E9) else Color(0xFF36343B)
-    val onSurface = if (isLight) Color(0xFF1D1B20) else Color(0xFFE6E0E9)
-    val onSurfaceVariant = if (isLight) Color(0xFF49454F) else Color(0xFFCAC4D0)
-    val primary = if (isLight) Color(0xFF6750A4) else Color(0xFFD0BCFF)
-    val onPrimary = if (isLight) Color.White else Color(0xFF381E72)
-    val primaryContainer = if (isLight) Color(0xFFEADDFF) else Color(0xFF4F378B)
-    val onPrimaryContainer = if (isLight) Color(0xFF21005D) else Color(0xFFEADDFF)
-    val secondaryContainer = if (isLight) Color(0xFFE8DEF8) else Color(0xFF4A4458)
-    val onSecondaryContainer = if (isLight) Color(0xFF1D192B) else Color(0xFFE8DEF8)
-    val tertiaryContainer = if (isLight) Color(0xFFFFD8E4) else Color(0xFF633B48)
-    val onTertiaryContainer = if (isLight) Color(0xFF31111D) else Color(0xFFFFD8E4)
-    val outline = if (isLight) Color(0xFF79747E) else Color(0xFF938F99)
-    val outlineVariant = if (isLight) Color(0xFFCAC4D0) else Color(0xFF49454F)
+/** Mixes two colours without pulling in a second `lerp` import name. */
+private fun m3Mix(a: Color, b: Color, f: Float): Color = androidx.compose.ui.graphics.lerp(a, b, f)
+
+/**
+ * Material tones, built from the theme accent instead of a fixed seed purple: every container is
+ * the surface with the accent mixed in, so a red, blue or green app reads as that colour while the
+ * page stays a tonal surface rather than a flat painted background.
+ */
+private class M3LibTokens(val isLight: Boolean, private val accent: Color) {
+    private val base = if (isLight) Color(0xFFFEF9FA) else Color(0xFF141216)
+    val surface = m3Mix(base, accent, if (isLight) .04f else .07f)
+    val surfaceLow = if (isLight) m3Mix(surface, accent, .07f) else m3Mix(surface, Color.White, .05f)
+    val surfaceContainer = if (isLight) m3Mix(surface, accent, .10f) else m3Mix(surface, Color.White, .08f)
+    val surfaceHigh = if (isLight) m3Mix(surface, accent, .14f) else m3Mix(surface, Color.White, .11f)
+    val surfaceHighest = if (isLight) m3Mix(surface, accent, .19f) else m3Mix(surface, Color.White, .15f)
+    val onSurface = if (isLight) m3Mix(Color(0xFF16131A), accent, .10f) else m3Mix(Color(0xFFEDE7EA), accent, .14f)
+    val onSurfaceVariant = if (isLight) m3Mix(Color(0xFF4A4550), accent, .14f) else m3Mix(Color(0xFFC9C2C6), accent, .16f)
+    val primary = if (isLight) m3Mix(accent, Color.Black, .16f) else m3Mix(accent, Color.White, .24f)
+    val onPrimary = if (primary.luminance() > .55f) Color(0xFF17121A) else Color.White
+    val primaryContainer = if (isLight) m3Mix(surface, accent, .21f) else m3Mix(surface, accent, .32f)
+    val onPrimaryContainer = if (isLight) m3Mix(accent, Color.Black, .44f) else m3Mix(accent, Color.White, .74f)
+    val secondaryContainer = if (isLight) m3Mix(surface, accent, .13f) else m3Mix(surface, accent, .23f)
+    val onSecondaryContainer = if (isLight) m3Mix(accent, Color.Black, .38f) else m3Mix(accent, Color.White, .70f)
+    val tertiaryContainer = if (isLight) m3Mix(surface, m3Mix(accent, Color.White, .38f), .24f)
+    else m3Mix(surface, m3Mix(accent, Color.Black, .40f), .34f)
+    val onTertiaryContainer = onPrimaryContainer
+    val outline = if (isLight) m3Mix(Color(0xFF7C757B), accent, .12f) else m3Mix(Color(0xFF948D93), accent, .14f)
+    val outlineVariant = if (isLight) m3Mix(surface, accent, .17f) else m3Mix(surface, Color.White, .17f)
     val like = Color(0xFFB3261E)
-    val likeContainer = if (isLight) Color(0xFFF9DEDC) else Color(0xFF8C1D18)
+    val likeContainer = if (isLight) m3Mix(surface, Color(0xFFB3261E), .16f) else m3Mix(surface, Color(0xFFB3261E), .42f)
 }
 
 private val M3TabLabels = listOf("All", "Recent", "Liked", "Playlists")
@@ -115,7 +126,9 @@ private class M3RecentItem(
     val sub: String,
     val icon: Int,
     val shapeIndex: Int,
-    val container: Int
+    val container: Int,
+    val artwork: Any?,
+    val seed: Int
 )
 
 /** Expressive M3 corner treatments: squircle, clover, pill, asymmetric. */
@@ -130,6 +143,8 @@ private fun expressiveShape(index: Int) = when (index % 4) {
 fun XvoxMaterialLibrary(
     data: XvoxLibraryData,
     isLight: Boolean,
+    /** The theme accent: every tonal colour on this page is mixed from it. */
+    accent: Color,
     onPlay: (List<Song>, Song) -> Unit,
     onTogglePlay: () -> Unit,
     onSongOptions: (Song) -> Unit,
@@ -140,7 +155,7 @@ fun XvoxMaterialLibrary(
     onActiveListState: (LazyListState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val t = remember(isLight) { M3LibTokens(isLight) }
+    val t = remember(isLight, accent) { M3LibTokens(isLight, accent) }
     val list = rememberLazyListState()
     val latestActive by rememberUpdatedState(onActiveListState)
     SideEffect { latestActive(list) }
@@ -173,21 +188,27 @@ fun XvoxMaterialLibrary(
             out += M3RecentItem(
                 kind = "playlist", id = pl.id, title = pl.name,
                 sub = "${pl.songIds.size} tracks", icon = R.drawable.ic_xvox_playlist,
-                shapeIndex = i, container = i % 3
+                shapeIndex = i, container = i % 3,
+                artwork = songListByIdOrFirst(data.songs, pl.id).firstOrNull()?.artworkUri,
+                seed = pl.name.hashCode()
             )
         }
         recentArtists.forEachIndexed { i, entry ->
             out += M3RecentItem(
                 kind = "artist", id = entry.first, title = entry.first,
                 sub = "${entry.second.size} tracks", icon = R.drawable.ic_xvox_artist,
-                shapeIndex = i + 1, container = (i + 2) % 3
+                shapeIndex = i + 1, container = (i + 2) % 3,
+                artwork = entry.second.firstOrNull()?.artworkUri,
+                seed = entry.first.hashCode()
             )
         }
         data.recent.take(3).forEachIndexed { i, song ->
             out += M3RecentItem(
                 kind = "song", id = song.id.toString(), title = song.title,
                 sub = song.artist, icon = R.drawable.ic_xvox_music_note,
-                shapeIndex = i + 2, container = (i + 1) % 3
+                shapeIndex = i + 2, container = (i + 1) % 3,
+                artwork = song.artworkUri,
+                seed = song.id.hashCode()
             )
         }
         out
@@ -459,6 +480,7 @@ fun XvoxMaterialLibrary(
                                         count = data.songsOf(playlist).size,
                                         index = index,
                                         liked = playlist.id in data.likedPlaylistIds,
+                                        cover = data.songsOf(playlist).firstOrNull()?.artworkUri,
                                         tokens = t,
                                         onOpen = { detailSheet = "playlist" to playlist.id },
                                         onToggleLike = {
@@ -586,6 +608,7 @@ fun XvoxMaterialLibrary(
                     addable = if (kind == "playlist" && playlist != null) {
                         data.songs.filterNot { it.id in playlist.songIds }
                     } else emptyList(),
+                    cover = tracks.firstOrNull()?.artworkUri,
                     tokens = t,
                     onClose = { detailSheet = null },
                     onPlay = onPlay,
@@ -720,12 +743,38 @@ private fun M3RecentTile(item: M3RecentItem, tokens: M3LibTokens, onOpen: () -> 
                 .background(bg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(item.icon),
-                contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(30.dp)
+            XvoxSongArtwork(
+                artwork = item.artwork,
+                fallbackSeed = item.seed,
+                requestSize = 320,
+                modifier = Modifier.fillMaxSize()
             )
+            // The tile stays tonal: the accent washes over the cover instead of replacing it.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(bg.copy(alpha = .08f), bg.copy(alpha = .30f), bg.copy(alpha = .52f))
+                        )
+                    )
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(tokens.surface.copy(alpha = .84f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(item.icon),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -753,6 +802,8 @@ private fun M3PlaylistCard(
     count: Int,
     index: Int,
     liked: Boolean,
+    /** First track's cover, so the card shows real art over the tonal tint. */
+    cover: Any?,
     tokens: M3LibTokens,
     onOpen: () -> Unit,
     onToggleLike: () -> Unit
@@ -783,12 +834,22 @@ private fun M3PlaylistCard(
                 .background(tokens.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                m3Monogram(playlist.name),
-                color = tokens.onPrimaryContainer,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            if (cover != null) {
+                XvoxSongArtwork(
+                    artwork = cover,
+                    fallbackSeed = playlist.name.hashCode(),
+                    requestSize = 160,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(tokens.primaryContainer.copy(alpha = .20f)))
+            } else {
+                Text(
+                    m3Monogram(playlist.name),
+                    color = tokens.onPrimaryContainer,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -868,12 +929,22 @@ private fun M3SongRow(
                 }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(if (playing && isPlaying) R.drawable.ic_xvox_pause else if (playing) R.drawable.ic_xvox_play else R.drawable.ic_xvox_music_note),
-                contentDescription = null,
-                tint = if (playing) tokens.onPrimaryContainer else tokens.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+            XvoxSongArtwork(
+                song = song,
+                requestSize = 144,
+                modifier = Modifier.fillMaxSize()
             )
+            if (playing) {
+                Box(Modifier.fillMaxSize().background(tokens.surface.copy(alpha = .46f)))
+                Icon(
+                    painter = painterResource(
+                        if (isPlaying) R.drawable.ic_xvox_pause else R.drawable.ic_xvox_play
+                    ),
+                    contentDescription = null,
+                    tint = tokens.onSurface,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -950,6 +1021,8 @@ private fun M3DetailSheet(
     tracks: List<Song>,
     likedSongIds: Set<Long>,
     addable: List<Song>,
+    /** Cover shown beside the sheet title (first track of the open list). */
+    cover: Any?,
     tokens: M3LibTokens,
     onClose: () -> Unit,
     onPlay: (List<Song>, Song) -> Unit,
@@ -985,7 +1058,14 @@ private fun M3DetailSheet(
                     .background(tokens.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                if (kind == "liked") {
+                if (cover != null) {
+                    XvoxSongArtwork(
+                        artwork = cover,
+                        fallbackSeed = title.hashCode(),
+                        requestSize = 160,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (kind == "liked") {
                     Icon(
                         painter = painterResource(R.drawable.ic_xvox_heart),
                         contentDescription = null,
@@ -1058,14 +1138,20 @@ private fun M3DetailSheet(
                             .background(tokens.surfaceHigh),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            painter = painterResource(
-                                if (index == 0) R.drawable.ic_xvox_play else R.drawable.ic_xvox_music_note
-                            ),
-                            contentDescription = null,
-                            tint = tokens.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                        XvoxSongArtwork(
+                            song = song,
+                            requestSize = 144,
+                            modifier = Modifier.fillMaxSize()
                         )
+                        if (index == 0) {
+                            Box(Modifier.fillMaxSize().background(tokens.surface.copy(alpha = .34f)))
+                            Icon(
+                                painter = painterResource(R.drawable.ic_xvox_play),
+                                contentDescription = null,
+                                tint = tokens.onSurface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

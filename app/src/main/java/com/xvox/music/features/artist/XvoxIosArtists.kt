@@ -84,13 +84,34 @@ import kotlinx.coroutines.launch
  * the "Top songs" list with hairline dividers and an equaliser on the playing row.
  */
 
-private val IosArtBg = Color(0xFF0B0B0C)
-private val IosArtCard = Color(0xFF141418)
-private val IosArtSecondary = Color(0xB8FFFFFF)
-private val IosArtTertiary = Color(0x8AFFFFFF)
-private val IosArtHairline = Color(0x24FFFFFF)
-private val IosArtStroke = Color(0x24FFFFFF)
-private val IosArtChip = Color(0x17FFFFFF)
+/**
+ * Same sheet of iOS greys the Library page uses, switched by the theme. The artist detail page is
+ * painted by the artist's own colour, so it keeps the dark set ([IosArtDark]) in both themes.
+ */
+private class IosArtTokens(isLight: Boolean) {
+    val bg = if (isLight) Color(0xFFF6F6F8) else Color(0xFF0B0B0C)
+    val card = if (isLight) Color(0xFFFFFFFF) else Color(0xFF141418)
+    val text = if (isLight) Color(0xFF0B0B0C) else Color(0xFFFFFFFF)
+    val secondary = if (isLight) Color(0x99000000) else Color(0xB8FFFFFF)
+    val tertiary = if (isLight) Color(0x59000000) else Color(0x8AFFFFFF)
+    val hairline = if (isLight) Color(0x14000000) else Color(0x1FFFFFFF)
+    val stroke = if (isLight) Color(0x1F000000) else Color(0x24FFFFFF)
+    val chip = if (isLight) Color(0x11000000) else Color(0x17FFFFFF)
+    val rail = if (isLight) Color(0xB8FFFFFF) else Color(0x8C121216)
+    val railStroke = if (isLight) Color(0x1F000000) else Color(0x14FFFFFF)
+    val railOn = if (isLight) Color(0xFF0B0B0C) else Color(0xFFFFFFFF)
+    val bubble = if (isLight) Color(0xF2FFFFFF) else Color(0xE61C1C20)
+    val bubbleStroke = if (isLight) Color(0x33000000) else Color(0x38FFFFFF)
+    val bubbleOn = if (isLight) Color(0xFF0B0B0C) else Color(0xFFFFFFFF)
+    val popover = if (isLight) Color(0xF7FFFFFF) else Color(0xF018181D)
+    val popoverStroke = if (isLight) Color(0x1F000000) else Color(0x24FFFFFF)
+    val scrim = if (isLight) Color(0x33000000) else Color(0x85000000)
+    val toastBg = if (isLight) Color(0xF2FFFFFF) else Color(0xF0141418)
+    val toastStroke = if (isLight) Color(0x1F000000) else Color(0x26FFFFFF)
+}
+
+/** The detail page's own sheet: always dark, because the hero is the artist's artwork colour. */
+private val IosArtDark = IosArtTokens(false)
 
 private const val AzLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -98,6 +119,7 @@ private const val AzLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 fun XvoxIosArtists(
     artists: List<XvoxArtist>,
     data: XvoxLibraryData,
+    isLight: Boolean = false,
     onPlay: (List<Song>, Song) -> Unit,
     onTogglePlay: () -> Unit,
     onSongOptions: (Song) -> Unit,
@@ -110,6 +132,7 @@ fun XvoxIosArtists(
     val scope = rememberCoroutineScope()
     val latestActive by rememberUpdatedState(onActiveListState)
     SideEffect { latestActive(list) }
+    val t = remember(isLight) { IosArtTokens(isLight) }
 
     var selectedName by remember { mutableStateOf<String?>(null) }
     var profileOpen by remember { mutableStateOf(false) }
@@ -143,7 +166,7 @@ fun XvoxIosArtists(
         if (row >= 0) scope.launch { list.animateScrollToItem(row + 1) }
     }
 
-    Box(modifier.fillMaxSize().background(IosArtBg)) {
+    Box(modifier.fillMaxSize().background(t.bg)) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
@@ -161,8 +184,8 @@ fun XvoxIosArtists(
                         Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(IosArtChip)
-                            .border(1.dp, IosArtStroke, CircleShape)
+                            .background(t.chip)
+                            .border(1.dp, t.stroke, CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -172,14 +195,14 @@ fun XvoxIosArtists(
                         Icon(
                             painter = painterResource(R.drawable.ic_xvox_arrow_left),
                             contentDescription = "Back to top",
-                            tint = Color.White,
+                            tint = t.text,
                             modifier = Modifier.size(17.dp)
                         )
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "Artists",
-                        color = Color.White,
+                        color = t.text,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.8).sp,
@@ -189,8 +212,8 @@ fun XvoxIosArtists(
                         Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(IosArtChip)
-                            .border(1.dp, IosArtStroke, CircleShape)
+                            .background(t.chip)
+                            .border(1.dp, t.stroke, CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -200,7 +223,7 @@ fun XvoxIosArtists(
                         Icon(
                             painter = painterResource(R.drawable.ic_xvox_user),
                             contentDescription = "Profile",
-                            tint = Color.White,
+                            tint = t.text,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -219,6 +242,7 @@ fun XvoxIosArtists(
                             IosArtistTile(
                                 artist = artist,
                                 count = artist.songs.size,
+                                tokens = t,
                                 modifier = Modifier.weight(1f),
                                 onOpen = { selectedName = artist.name }
                             )
@@ -234,7 +258,7 @@ fun XvoxIosArtists(
                 item(key = "empty") {
                     Text(
                         "No artists yet.",
-                        color = IosArtTertiary,
+                        color = t.tertiary,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)
                     )
@@ -250,8 +274,8 @@ fun XvoxIosArtists(
                 .width(22.dp)
                 .height(430.dp)
                 .clip(CircleShape)
-                .background(Color(0x8C121216))
-                .border(1.dp, Color(0x14FFFFFF), CircleShape)
+                .background(t.rail)
+                .border(1.dp, t.railStroke, CircleShape)
                 .pointerInput(ordered) {
                     detectVerticalDragGestures(
                         onDragStart = { start ->
@@ -284,15 +308,15 @@ fun XvoxIosArtists(
                             .height(15.dp)
                             .width(16.dp)
                             .clip(CircleShape)
-                            .background(if (scrubbing && scrubLetter == letter.toString()) Color.White else Color.Transparent)
+                            .background(if (scrubbing && scrubLetter == letter.toString()) t.railOn else Color.Transparent)
                             .clickable(enabled = available) { jump(letter.toString()) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             letter.toString(),
-                            color = if (scrubbing && scrubLetter == letter.toString()) IosArtBg
-                            else if (available) Color.White.copy(alpha = .82f)
-                            else Color.White.copy(alpha = .22f),
+                            color = if (scrubbing && scrubLetter == letter.toString()) t.bg
+                            else if (available) t.railOn.copy(alpha = .82f)
+                            else t.railOn.copy(alpha = .22f),
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -312,11 +336,11 @@ fun XvoxIosArtists(
                     .padding(end = 34.dp)
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(Color(0xE61C1C20))
-                    .border(1.dp, Color(0x38FFFFFF), CircleShape),
+                    .background(t.bubble)
+                    .border(1.dp, t.bubbleStroke, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(scrubLetter, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(scrubLetter, color = t.bubbleOn, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -329,7 +353,7 @@ fun XvoxIosArtists(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.52f))
+                    .background(t.scrim)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -342,8 +366,8 @@ fun XvoxIosArtists(
                     Modifier
                         .width(280.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xF018181D))
-                        .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(18.dp))
+                        .background(t.popover)
+                        .border(1.dp, t.popoverStroke, RoundedCornerShape(18.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -362,19 +386,19 @@ fun XvoxIosArtists(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Artist Catalog", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("Artist Catalog", color = t.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(2.dp))
-                            Text("Offline Canvas Portraits", color = IosArtSecondary, fontSize = 12.sp)
+                            Text("Offline Canvas Portraits", color = t.secondary, fontSize = 12.sp)
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1AFFFFFF)))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${ordered.size} Artists", color = Color.White.copy(alpha = .78f), fontSize = 12.sp)
+                        Text("${ordered.size} Artists", color = t.text.copy(alpha = .78f), fontSize = 12.sp)
                         Text(
                             "${data.likedArtistNames.size} Liked",
-                            color = Color.White.copy(alpha = .78f),
+                            color = t.text.copy(alpha = .78f),
                             fontSize = 12.sp
                         )
                     }
@@ -385,7 +409,7 @@ fun XvoxIosArtists(
         toast?.let { text ->
             Text(
                 text,
-                color = Color.White,
+                color = t.text,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -394,8 +418,8 @@ fun XvoxIosArtists(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = LocalXvoxBottomInset.current + 20.dp)
                     .clip(CircleShape)
-                    .background(Color(0xF0141418))
-                    .border(1.dp, Color(0x26FFFFFF), CircleShape)
+                    .background(t.toastBg)
+                    .border(1.dp, t.toastStroke, CircleShape)
                     .padding(horizontal = 16.dp, vertical = 9.dp)
             )
         }
@@ -436,6 +460,7 @@ fun XvoxIosArtists(
 private fun IosArtistTile(
     artist: XvoxArtist,
     count: Int,
+    tokens: IosArtTokens,
     modifier: Modifier = Modifier,
     onOpen: () -> Unit
 ) {
@@ -443,8 +468,8 @@ private fun IosArtistTile(
         modifier
             .aspectRatio(3f / 3.75f)
             .clip(RoundedCornerShape(14.dp))
-            .background(IosArtCard)
-            .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp))
+            .background(tokens.card)
+            .border(1.dp, tokens.stroke, RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -983,7 +1008,7 @@ private fun IosArtistSongRow(
             }
         }
         if (!last) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(IosArtHairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(IosArtDark.hairline))
         }
     }
 }

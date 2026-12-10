@@ -136,7 +136,8 @@ internal fun MaterialProtoChrome(
     // The navigation bar belongs to the theme, not to the song.
     val navBg = if (palette.isLight) Color.White.copy(alpha = .94f) else palette.surface.copy(alpha = .96f)
     val hairline = palette.primaryText.copy(alpha = .08f)
-    val idleTint = palette.primaryText.copy(alpha = .62f)
+    // Idle tabs are plain ink in light mode; a dimmed ink reads as grey on white.
+    val idleTint = if (palette.isLight) Color(0xFF111114) else palette.primaryText.copy(alpha = .62f)
 
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
