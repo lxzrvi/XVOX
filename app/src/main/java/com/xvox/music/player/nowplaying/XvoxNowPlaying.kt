@@ -333,16 +333,23 @@ fun XvoxNowPlaying(
     // The iOS/Material three-dot plate (BitChord style) and the in-player queue are hosted here so
     // their blur and their dismissal live outside the blurred player layer.
     val altMenu = remember { XvoxNpMenuState() }
+    // The two iOS cards the three-dot panel opens: Song info and Audio output.
+    var infoSheetOpen by remember { mutableStateOf(false) }
+    var outputSheetOpen by remember { mutableStateOf(false) }
     var queueBoxOpen by remember { mutableStateOf(false) }
     // iOS and Material draw their own queue and menu inside the player.
     val altStyle = settingsState.nowPlayingLayout == "ios" || settingsState.nowPlayingLayout == "material"
+    val iosLayout = settingsState.nowPlayingLayout == "ios"
     val menuGlass = com.styropyr0.prismal.sources.rememberPrismalGlassLayer()
     LaunchedEffect(queueBoxOpen) { onQueueVisibility(queueBoxOpen) }
     // Real (RenderEffect) blur of the whole player while an option sheet is open: smooth, not
     // pixelated, and no capture-layer recursion. Only with liquid glass ON.
     val npGlassOn = com.xvox.music.core.ui.chrome.LocalXvoxChromeStyle.current.glassBlurEnabled
+    // iOS: the three-dot plate and both cards frost a really-blurred player. Material keeps its
+    // shader plate over the unblurred player, exactly as before.
+    val iosCardOpen = iosLayout && (altMenu.open || infoSheetOpen || outputSheetOpen)
     val npSheetBlur by animateDpAsState(
-        targetValue = if ((activeSettingsBox != null || (queueBoxOpen && !altStyle)) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
+        targetValue = if ((activeSettingsBox != null || (queueBoxOpen && !altStyle) || iosCardOpen) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
         animationSpec = androidx.compose.animation.core.tween(260),
         label = "npSheetBlur"
     )
@@ -748,7 +755,7 @@ fun XvoxNowPlaying(
 
     // One action set for the iOS page, the Material page and the three-dot plate: declared here,
     // above the player surface, so the plate (a sibling of the blurred layer) can use it too.
-    val altActions = remember(song, isLiked, isLyricsShowing, altStyle) {
+    val altActions = remember(song, isLiked, isLyricsShowing, altStyle, iosLayout) {
         XvoxAltNpActions(
             onClose = { dismiss() },
             onMore = { openSettingsBox("Style") },
@@ -759,7 +766,7 @@ fun XvoxNowPlaying(
             onShuffleLong = { openSettingsBox("ShuffleMethod") },
             onRepeatLong = { openSettingsBox("RepeatOptions") },
             onQueue = { openQueue() },
-            onOutput = { openSettingsBox("Bluetooth") },
+            onOutput = { if (iosLayout) outputSheetOpen = true else openSettingsBox("Bluetooth") },
             onPrevious = { altNavigate(-1) },
             onNext = { altNavigate(1) },
             onOpenMenu = { altMenu.show() },
@@ -1024,8 +1031,9 @@ fun XvoxNowPlaying(
             Modifier
                 .fillMaxSize()
                 .then(if (npSheetBlur > 0.dp) Modifier.blur(npSheetBlur) else Modifier)
-                // Recorded only while the three-dot panel is up, for its live glass blur.
-                .then(if (altMenu.open) Modifier.prismalGlassLayer(menuGlass) else Modifier)
+                // Recorded only while the Material plate is up: it is the one surface that still
+                // samples a layer instead of relying on the player's real blur.
+                .then(if (altMenu.open && !iosLayout) Modifier.prismalGlassLayer(menuGlass) else Modifier)
         ) {
         // This sibling is the sole capture source for Now Playing top chrome. It contains the
         // literal player backdrop and responds to cover/palette changes, but never captures the
@@ -1817,13 +1825,37 @@ fun XvoxNowPlaying(
                     isLiked = isLiked,
                     isShuffleEnabled = isShuffleEnabled,
                     repeatMode = repeatMode,
-                    onSleep = { onSleepTimer?.invoke(it) }
+                    onSleep = { onSleepTimer?.invoke(it) },
+                    onSongInfo = if (iosLayout) ({ infoSheetOpen = true }) else null
                 ),
                 accent = colors.primaryAccent,
                 backdrop = menuGlass,
                 material = settingsState.nowPlayingLayout == "material",
                 modifier = Modifier.zIndex(70f).fillMaxSize()
             )
+        }
+
+        if (iosLayout && infoSheetOpen) {
+            Box(Modifier.fillMaxSize().zIndex(72f)) {
+                XvoxIosSongInfoSheet(
+                    song = song,
+                    duration = duration,
+                    trackIndex = currentIndex,
+                    trackCount = queue.size,
+                    onClose = { infoSheetOpen = false }
+                )
+            }
+        }
+        if (iosLayout && outputSheetOpen) {
+            Box(Modifier.fillMaxSize().zIndex(72f)) {
+                XvoxIosAudioOutputSheet(
+                    route = settingsState.audioOutputRoute,
+                    appVolume = settingsState.appVolume,
+                    onRouteChange = { settingsViewModel.setAudioOutputRoute(it) },
+                    onAppVolume = { settingsViewModel.setAppVolume(it) },
+                    onClose = { outputSheetOpen = false }
+                )
+            }
         }
 
         // Queue: the host has no sheet of its own, so the player shows its occurrence list.

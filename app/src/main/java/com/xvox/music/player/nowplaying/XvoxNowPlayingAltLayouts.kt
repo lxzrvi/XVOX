@@ -149,7 +149,9 @@ internal fun npMenuRows(
     isLiked: Boolean,
     isShuffleEnabled: Boolean,
     repeatMode: RepeatMode,
-    onSleep: (Int?) -> Unit
+    onSleep: (Int?) -> Unit,
+    /** iOS presents Song info as its own card; Material keeps the inline detail lines. */
+    onSongInfo: (() -> Unit)? = null
 ): List<XvoxNpMenuRow> {
     val ext = song.displayName.substringAfterLast('.', "").uppercase().ifBlank { "AUDIO" }
     val kbps = if (duration > 0 && song.sizeBytes > 0) (song.sizeBytes * 8L / duration).toInt() else 0
@@ -184,7 +186,11 @@ internal fun npMenuRows(
         XvoxNpMenuRow(R.drawable.ic_xvox_ios_lyrics, "Lyrics", 2) { actions.onOpenLyrics() },
         XvoxNpMenuRow(R.drawable.ic_xvox_ios_list, "Queue", 2) { actions.onQueue() },
         XvoxNpMenuRow(R.drawable.ic_xvox_ios_airplay, "Audio output", 2) { actions.onOutput() },
-        XvoxNpMenuRow(R.drawable.ic_xvox_info, "Song info", 3, subtitle = song.artist, choices = details),
+        if (onSongInfo != null) {
+            XvoxNpMenuRow(R.drawable.ic_xvox_info, "Song info", 3, subtitle = song.artist) { onSongInfo() }
+        } else {
+            XvoxNpMenuRow(R.drawable.ic_xvox_info, "Song info", 3, subtitle = song.artist, choices = details)
+        },
         XvoxNpMenuRow(R.drawable.ic_xvox_timer, "Sleep timer", 3, choices = sleep),
         XvoxNpMenuRow(R.drawable.ic_xvox_settings, "Lyrics settings", 4) { actions.onLyricsSettings() },
         XvoxNpMenuRow(R.drawable.ic_xvox_more, "Layout & background", 4) { actions.onMore() }

@@ -224,13 +224,13 @@ private fun OutputRouteSegment(
     }
 }
 
-private data class XvoxAudioOutputs(
+internal data class XvoxAudioOutputs(
     val connectedHeadset: AudioDeviceInfo?,
     val actualBluetooth: AudioDeviceInfo?
 )
 
 @Composable
-private fun rememberAudioOutputs(context: Context): XvoxAudioOutputs {
+internal fun rememberAudioOutputs(context: Context): XvoxAudioOutputs {
     val manager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var devices by remember(manager) {
         mutableStateOf(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList())
@@ -284,7 +284,7 @@ private fun isBluetoothOutput(device: AudioDeviceInfo): Boolean = when (device.t
         (device.type == AudioDeviceInfo.TYPE_BLE_HEADSET || device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
 }
 
-private fun describeDevice(device: AudioDeviceInfo): String = when (device.type) {
+internal fun describeDevice(device: AudioDeviceInfo): String = when (device.type) {
     AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> {
         if (Build.VERSION.SDK_INT >= 28) device.productName?.toString()?.ifBlank { "Bluetooth headset" }
             ?: "Bluetooth headset"
