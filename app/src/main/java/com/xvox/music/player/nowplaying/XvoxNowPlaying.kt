@@ -333,8 +333,9 @@ fun XvoxNowPlaying(
     // The iOS/Material three-dot plate (BitChord style) and the in-player queue are hosted here so
     // their blur and their dismissal live outside the blurred player layer.
     val altMenu = remember { XvoxNpMenuState() }
-    // The two iOS cards the three-dot panel opens: Song info and Audio output.
-    var infoSheetOpen by remember { mutableStateOf(false) }
+    // The iOS cards the three-dot panel opens: Song info (shared with the rest of the app) and
+    // Audio output.
+    val infoRequest = XvoxIosInfoSheet.request
     var outputSheetOpen by remember { mutableStateOf(false) }
     var queueBoxOpen by remember { mutableStateOf(false) }
     // iOS and Material draw their own queue and menu inside the player.
@@ -347,7 +348,7 @@ fun XvoxNowPlaying(
     val npGlassOn = com.xvox.music.core.ui.chrome.LocalXvoxChromeStyle.current.glassBlurEnabled
     // iOS: the three-dot plate and both cards frost a really-blurred player. Material keeps its
     // shader plate over the unblurred player, exactly as before.
-    val iosCardOpen = iosLayout && (altMenu.open || infoSheetOpen || outputSheetOpen)
+    val iosCardOpen = iosLayout && (altMenu.open || infoRequest != null || outputSheetOpen)
     val npSheetBlur by animateDpAsState(
         targetValue = if ((activeSettingsBox != null || (queueBoxOpen && !altStyle) || iosCardOpen) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
         animationSpec = androidx.compose.animation.core.tween(260),
@@ -766,7 +767,7 @@ fun XvoxNowPlaying(
             onShuffleLong = { openSettingsBox("ShuffleMethod") },
             onRepeatLong = { openSettingsBox("RepeatOptions") },
             onQueue = { openQueue() },
-            onOutput = { if (iosLayout) outputSheetOpen = true else openSettingsBox("Bluetooth") },
+            onOutput = { outputSheetOpen = true },
             onPrevious = { altNavigate(-1) },
             onNext = { altNavigate(1) },
             onOpenMenu = { altMenu.show() },
@@ -1848,7 +1849,11 @@ fun XvoxNowPlaying(
                     isShuffleEnabled = isShuffleEnabled,
                     repeatMode = repeatMode,
                     onSleep = { onSleepTimer?.invoke(it) },
-                    onSongInfo = if (iosLayout) ({ infoSheetOpen = true }) else null
+                    onSongInfo = if (iosLayout) ({
+                        XvoxIosInfoSheet.show(
+                            XvoxIosInfoRequest(song, duration, currentIndex, queue.size)
+                        )
+                    }) else null
                 ),
                 accent = colors.primaryAccent,
                 backdrop = menuGlass,
@@ -1857,26 +1862,28 @@ fun XvoxNowPlaying(
             )
         }
 
-        if (iosLayout && infoSheetOpen) {
+        if (outputSheetOpen) {
             Box(Modifier.fillMaxSize().zIndex(72f)) {
-                XvoxIosSongInfoSheet(
-                    song = song,
-                    duration = duration,
-                    trackIndex = currentIndex,
-                    trackCount = queue.size,
-                    onClose = { infoSheetOpen = false }
-                )
-            }
-        }
-        if (iosLayout && outputSheetOpen) {
-            Box(Modifier.fillMaxSize().zIndex(72f)) {
-                XvoxIosAudioOutputSheet(
-                    route = settingsState.audioOutputRoute,
-                    appVolume = settingsState.appVolume,
-                    onRouteChange = { settingsViewModel.setAudioOutputRoute(it) },
-                    onAppVolume = { settingsViewModel.setAppVolume(it) },
-                    onClose = { outputSheetOpen = false }
-                )
+                if (iosLayout) {
+                    XvoxIosAudioOutputSheet(
+                        route = settingsState.audioOutputRoute,
+                        appVolume = settingsState.appVolume,
+                        onRouteChange = { settingsViewModel.setAudioOutputRoute(it) },
+                        onAppVolume = { settingsViewModel.setAppVolume(it) },
+                        onClose = { outputSheetOpen = false }
+                    )
+                } else {
+                    XvoxMaterialAudioOutputSheet(
+                        route = settingsState.audioOutputRoute,
+                        appVolume = settingsState.appVolume,
+                        accent = colors.primaryAccent,
+                        tone = paletteState.color,
+                        isLight = colors.isLight,
+                        onRouteChange = { settingsViewModel.setAudioOutputRoute(it) },
+                        onAppVolume = { settingsViewModel.setAppVolume(it) },
+                        onClose = { outputSheetOpen = false }
+                    )
+                }
             }
         }
 

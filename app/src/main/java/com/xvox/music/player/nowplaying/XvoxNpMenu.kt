@@ -12,11 +12,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,6 +56,9 @@ import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import com.xvox.music.core.ui.blur.xvoxGlassRim
+import com.xvox.music.core.ui.effects.rememberXvoxPlate
+import com.xvox.music.core.ui.effects.xvoxPlateShape
 import com.xvox.music.core.ui.icons.painterResource
 import kotlinx.coroutines.launch
 
@@ -124,6 +130,7 @@ fun XvoxNpMenu(
     val ink = if (material) theme.primaryText else Color.White
     val tint = if (material) theme.background.copy(alpha = .78f) else Color.Black.copy(alpha = .46f)
     val line = ink.copy(alpha = .14f)
+    val iosPlate = rememberXvoxPlate(.38f)
     val density = LocalDensity.current
 
     BoxWithConstraints(
@@ -133,7 +140,7 @@ fun XvoxNpMenu(
             .background(Color.Black.copy(alpha = .22f * progress.value.coerceIn(0f, 1f)))
     ) {
         val tallest = maxHeight * .78f
-        val plate = Modifier
+        val plateModifier = Modifier
             .align(Alignment.BottomEnd)
             .navigationBarsPadding()
             .padding(end = 16.dp, bottom = 10.dp)
@@ -150,14 +157,14 @@ fun XvoxNpMenu(
         if (material) {
             PrismalGlassSurface(
                 backdrop = backdrop,
-                modifier = plate.border(.5.dp, line, RoundedCornerShape(radius)),
+                modifier = plateModifier.border(.5.dp, line, RoundedCornerShape(radius)),
                 shape = { PrismalRoundedRectangle(radius) },
                 blurRadius = 22.dp,
                 surfaceColor = tint,
                 refractionHeightPx = with(density) { 14.dp.toPx() },
                 refractionAmountPx = with(density) { 24.dp.toPx() }
             ) {
-                NpMenuBody(rows, ink, accent, unfolded, tallest, ::close) { label -> unfolded = label }
+                NpMenuBody(rows, ink, accent, ink.copy(alpha = .10f), unfolded, tallest, ::close) { label -> unfolded = label }
             }
         } else {
             // iOS: the Player behind this plate is already blurred for real (the same render
@@ -166,12 +173,15 @@ fun XvoxNpMenu(
             // finger. A plain tint over that live blur keeps the cover and the page locked to
             // their real positions.
             Box(
-                plate
-                    .clip(RoundedCornerShape(radius))
-                    .background(tint)
-                    .border(.5.dp, line, RoundedCornerShape(radius))
+                plateModifier
+                    .clip(xvoxPlateShape)
+                    .background(iosPlate.plate)
+                    .xvoxGlassRim(
+                        xvoxPlateShape,
+                        hairlineColor = iosPlate.hairline
+                    )
             ) {
-                NpMenuBody(rows, ink, accent, unfolded, tallest, ::close) { label -> unfolded = label }
+                NpMenuBody(rows, iosPlate.ink, accent, iosPlate.pressed, unfolded, tallest, ::close) { label -> unfolded = label }
             }
         }
     }
@@ -184,6 +194,7 @@ private fun NpMenuBody(
     rows: List<XvoxNpMenuRow>,
     ink: Color,
     accent: Color,
+    pressed: Color,
     unfolded: String?,
     maxHeight: androidx.compose.ui.unit.Dp,
     onClose: () -> Unit,
@@ -196,27 +207,57 @@ private fun NpMenuBody(
             .verticalScroll(rememberScrollState())
             .padding(vertical = 8.dp)
     ) {
-        rows.filter { it.group == 0 }.forEach { row ->
-            Column(
-                Modifier.fillMaxWidth().clickable { onClose(); row.onClick() }.padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(painterResource(row.iconRes), null, tint = ink, modifier = Modifier.size(22.dp))
-                Text(row.label, color = ink, fontSize = 13.sp)
+        // Group 0: the wide icon tiles along the top of the plate.
+        Row(
+            Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            rows.filter { it.group == 0 }.forEach { row ->
+                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val isPressed by interaction.collectIsPressedAsState()
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isPressed) pressed else Color.Transparent)
+                        .clickable(interactionSource = interaction, indication = null) {
+                            onClose(); row.onClick()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        painterResource(row.iconRes), row.label, tint = ink,
+                        modifier = Modifier.size(25.dp)
+                    )
+                }
             }
         }
         var group = 0
         rows.filter { it.group != 0 }.forEach { row ->
             if (row.group != group) {
                 group = row.group
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(1.dp).background(ink.copy(alpha = .14f)))
+                // Hairline inset from the plate's edges, with air either side (17 dp tall).
+                Box(
+                    Modifier.fillMaxWidth().height(17.dp).padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = .10f)))
+                }
             }
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val isPressed by interaction.collectIsPressedAsState()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isPressed) pressed else Color.Transparent)
                     .combinedClickable(
+                        interactionSource = interaction,
+                        indication = null,
                         onLongClick = row.onLongClick?.let { long -> { onClose(); long() } },
                         onClick = {
                             if (row.choices.isNotEmpty()) {
@@ -227,37 +268,47 @@ private fun NpMenuBody(
                             }
                         }
                     )
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .heightIn(min = 44.dp)
+                    .padding(start = 12.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painterResource(row.iconRes), null,
-                    tint = if (row.active) accent else ink,
-                    modifier = Modifier.size(20.dp)
-                )
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        painterResource(row.iconRes), null,
+                        tint = if (row.active) accent else ink,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        row.label, color = if (row.active) accent else ink, fontSize = 15.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                        row.label, color = if (row.active) accent else ink,
+                        fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     row.subtitle?.let {
-                        Text(it, color = ink.copy(alpha = .65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            it, color = ink.copy(alpha = .62f), fontSize = 12.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
             if (unfolded == row.label) {
                 row.choices.forEach { (label, action) ->
                     Text(
-                        label, color = ink.copy(alpha = .82f), fontSize = 14.sp,
+                        label, color = ink.copy(alpha = .82f), fontSize = 15.sp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
-                            .background(ink.copy(alpha = .06f), CircleShape)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(pressed)
                             .clickable { onClose(); action() }
-                            .padding(start = 42.dp, top = 9.dp, bottom = 9.dp, end = 12.dp)
+                            .padding(start = 42.dp, top = 10.dp, bottom = 10.dp, end = 12.dp)
                     )
                 }
             }
         }
     }
+
 }

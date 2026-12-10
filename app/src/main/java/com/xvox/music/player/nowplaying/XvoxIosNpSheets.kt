@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -65,6 +66,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xvox.music.R
 import com.xvox.music.core.model.Song
+import com.xvox.music.core.ui.blur.xvoxGlassRim
+import com.xvox.music.core.ui.effects.XvoxPlateColors
+import com.xvox.music.core.ui.effects.rememberXvoxPlate
+import com.xvox.music.core.ui.effects.xvoxPlateShape
 import com.xvox.music.core.ui.haptics.LocalXvoxHaptics
 import com.xvox.music.core.ui.icons.painterResource
 import com.xvox.music.features.settings.sections.describeDevice
@@ -87,11 +92,17 @@ import kotlin.math.roundToInt
  * past the threshold closes it.
  */
 
-private val SheetTint = Color(0x8C14161C)
-private val SheetLine = Color(0x24FFFFFF)
-private val SheetHairline = Color(0x24FFFFFF)
-private val SheetSecondary = Color(0xBDEDEDF5)
-private val SheetFill = Color(0xF0FFFFFF)
+/** The plate every iOS song surface shares, provided by [IosSheetFrame]. */
+private val LocalIosSheetPlate = compositionLocalOf<XvoxPlateColors> {
+    XvoxPlateColors(dark = true, body = .38f)
+}
+
+private val SheetPlate: XvoxPlateColors @Composable get() = LocalIosSheetPlate.current
+private val SheetLine: Color @Composable get() = SheetPlate.hairline
+private val SheetHairline: Color @Composable get() = SheetPlate.separator
+private val SheetSecondary: Color @Composable get() = SheetPlate.secondary
+private val SheetInk: Color @Composable get() = SheetPlate.ink
+private val SheetFill: Color @Composable get() = SheetPlate.ink.copy(alpha = .94f)
 
 /** Shared card + scrim + drag-to-dismiss presentation for both sheets. */
 @Composable
@@ -100,6 +111,7 @@ private fun IosSheetFrame(
     onClose: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val plate = rememberXvoxPlate(.38f)
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
@@ -145,9 +157,9 @@ private fun IosSheetFrame(
                     alpha = shown
                     translationY = drag
                 }
-                .clip(RoundedCornerShape(34.dp))
-                .background(SheetTint)
-                .border(1.dp, SheetLine, RoundedCornerShape(34.dp))
+                .clip(xvoxPlateShape)
+                .background(plate.plate)
+                .xvoxGlassRim(xvoxPlateShape, hairlineColor = plate.hairline)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragEnd = {
@@ -165,7 +177,9 @@ private fun IosSheetFrame(
                     }
                 }
         ) {
-            content()
+            androidx.compose.runtime.CompositionLocalProvider(LocalIosSheetPlate provides plate) {
+                content()
+            }
         }
     }
 }
@@ -220,7 +234,7 @@ fun XvoxIosSongInfoSheet(
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
                 Text(
                     "Song Info",
-                    color = Color.White,
+                    color = SheetInk,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.4).sp,
@@ -230,7 +244,7 @@ fun XvoxIosSongInfoSheet(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     song.title,
-                    color = Color.White,
+                    color = SheetInk,
                     fontSize = 15.5.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -271,7 +285,7 @@ fun XvoxIosSongInfoSheet(
                             )
                             Text(
                                 row.value,
-                                color = Color.White,
+                                color = SheetInk,
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.End,
@@ -298,7 +312,7 @@ fun XvoxIosSongInfoSheet(
             Box(Modifier.fillMaxWidth().height(1.dp).background(SheetHairline))
             Text(
                 "Done",
-                color = Color.White,
+                color = SheetInk,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -377,7 +391,7 @@ fun XvoxIosAudioOutputSheet(
         ) {
             Text(
                 "Audio output",
-                color = Color.White,
+                color = SheetInk,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.4).sp,
@@ -409,7 +423,7 @@ fun XvoxIosAudioOutputSheet(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(26.dp))
-                    .background(Color.White.copy(alpha = .065f))
+                    .background(SheetInk.copy(alpha = .065f))
             ) {
                 IosDeviceRow(
                     icon = R.drawable.ic_xvox_phone,
@@ -447,7 +461,7 @@ fun XvoxIosAudioOutputSheet(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(26.dp))
-                    .background(if (btFlash) Color(0x150A84FF) else Color.White.copy(alpha = .065f))
+                    .background(if (btFlash) Color(0x150A84FF) else SheetInk.copy(alpha = .065f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -463,20 +477,20 @@ fun XvoxIosAudioOutputSheet(
                     Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(if (btFlash) Color(0x2E0A84FF) else Color.White.copy(alpha = .11f)),
+                        .background(if (btFlash) Color(0x2E0A84FF) else SheetInk.copy(alpha = .11f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_xvox_bluetooth),
                         contentDescription = null,
-                        tint = if (btFlash) Color(0xFF0A84FF) else Color.White,
+                        tint = if (btFlash) Color(0xFF0A84FF) else SheetInk,
                         modifier = Modifier.size(19.dp)
                     )
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(
                     "Open Bluetooth Settings",
-                    color = Color.White,
+                    color = SheetInk,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -517,7 +531,7 @@ private fun IosDeviceRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (selected) Color.White.copy(alpha = .10f) else Color.Transparent)
+            .background(if (selected) SheetInk.copy(alpha = .10f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -530,13 +544,13 @@ private fun IosDeviceRow(
             Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (selected) .20f else .11f)),
+                .background(SheetInk.copy(alpha = if (selected) .20f else .11f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painterResource(icon),
                 contentDescription = null,
-                tint = Color.White,
+                tint = SheetInk,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -544,7 +558,7 @@ private fun IosDeviceRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                color = Color.White,
+                color = SheetInk,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -575,7 +589,7 @@ private fun IosDeviceRow(
             Icon(
                 painterResource(R.drawable.ic_xvox_check),
                 contentDescription = null,
-                tint = Color.White,
+                tint = SheetInk,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -612,8 +626,8 @@ private fun IosPillSlider(
             .height(44.dp)
             .graphicsLayer { scaleY = stretch }
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = .12f))
-            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(18.dp))
+            .background(SheetInk.copy(alpha = .12f))
+            .border(1.dp, SheetInk.copy(alpha = .10f), RoundedCornerShape(18.dp))
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     onChange((offset.x / size.width.coerceAtLeast(1) * 100f).coerceIn(0f, 100f))
@@ -651,7 +665,7 @@ private fun IosPillSlider(
         Icon(
             painterResource(icon),
             contentDescription = null,
-            tint = Color.White,
+            tint = SheetInk,
             modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(16.dp)
         )
         Box(
@@ -664,14 +678,58 @@ private fun IosPillSlider(
                 }
                 .clip(CircleShape)
                 .background(Color(0xA314161C))
-                .border(1.dp, Color.White.copy(alpha = .2f), CircleShape)
+                .border(1.dp, SheetInk.copy(alpha = .2f), CircleShape)
                 .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 "${pct.roundToInt()}%",
-                color = Color.White,
+                color = SheetInk,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+/* ───────────────────────── Song info, from anywhere ───────────────────────── */
+
+/** One request to show the iOS Song info card, whoever asked for it. */
+class XvoxIosInfoRequest(
+    val song: Song,
+    val duration: Long = 0L,
+    val trackIndex: Int = 0,
+    val trackCount: Int = 0
+)
+
+/**
+ * The same Song info card, available to the whole app: Now Playing's three-dot panel, Home's
+ * long-press menu, the library — anything that shows a song can ask for it. The host sits at the
+ * root, above every screen, so one card serves them all.
+ */
+object XvoxIosInfoSheet {
+    var request by androidx.compose.runtime.mutableStateOf<XvoxIosInfoRequest?>(null)
+        private set
+
+    fun show(request: XvoxIosInfoRequest) {
+        this.request = request
+    }
+
+    fun hide() {
+        request = null
+    }
+}
+
+@Composable
+fun XvoxIosInfoSheetHost() {
+    val request = XvoxIosInfoSheet.request ?: return
+    androidx.compose.runtime.key(request) {
+        Box(Modifier.fillMaxSize()) {
+            XvoxIosSongInfoSheet(
+                song = request.song,
+                duration = request.duration,
+                trackIndex = request.trackIndex,
+                trackCount = request.trackCount,
+                onClose = { XvoxIosInfoSheet.hide() }
             )
         }
     }

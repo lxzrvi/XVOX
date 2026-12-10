@@ -256,6 +256,8 @@ fun showSongOptionsOverlay(
     onSectionSettings: (() -> Unit)? = null,
     /** Material style shows the tonal bottom sheet instead of the lifted card menu. */
     material: Boolean = false,
+    /** iOS style answers Song info with the same glass card Now Playing uses. */
+    ios: Boolean = false,
     onPlayOverride: (() -> Unit)? = null,
     extraActions: List<Pair<String, () -> Unit>> = emptyList()
 ) {
@@ -396,6 +398,12 @@ fun showSongOptionsOverlay(
             },
             onInfo = {
                 overlays.hideBox()
+                if (ios) {
+                    com.xvox.music.player.nowplaying.XvoxIosInfoSheet.show(
+                        com.xvox.music.player.nowplaying.XvoxIosInfoRequest(sourcedSong, sourcedSong.duration)
+                    )
+                    return@showSongOptionsOverlay
+                }
                         val infoState = androidx.compose.runtime.mutableStateOf(com.xvox.music.features.home.quickSongInfo(sourcedSong))
                 overlays.showBox(
                     title = "Song info",

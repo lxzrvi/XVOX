@@ -380,6 +380,8 @@ fun XvoxAppRoot(
                 // sample the actual underlying page instead of recursively sampling itself.
                 XvoxOverlayHost(controller = overlays, modifier = Modifier.fillMaxSize())
                 com.xvox.music.features.home.XvoxMaterialSongSheetHost()
+                // The iOS Song info card, reachable from any screen that shows a song.
+                com.xvox.music.player.nowplaying.XvoxIosInfoSheetHost()
             }
         }
             }
