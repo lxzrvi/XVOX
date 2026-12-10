@@ -301,7 +301,8 @@ fun XvoxMaterialArtists(
                         .height(15.dp)
                         .clip(CircleShape)
                         .clickable(enabled = available) {
-                            if (groupIndex >= 0) scope.launch { list.animateScrollToItem(groupIndex + 1) }
+                            // Header, then the popover slot, then one item per letter group.
+                            if (groupIndex >= 0) scope.launch { list.animateScrollToItem(groupIndex + 2) }
                         },
                     contentAlignment = Alignment.Center
                 ) {
