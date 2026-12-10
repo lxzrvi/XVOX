@@ -254,16 +254,18 @@ fun XvoxIosArtists(
                 .border(1.dp, Color(0x14FFFFFF), CircleShape)
                 .pointerInput(ordered) {
                     detectVerticalDragGestures(
-                        onDragStart = { offsetY ->
+                        onDragStart = { start ->
                             scrubbing = true
-                            val i = ((offsetY / size.height) * AzLetters.length).toInt().coerceIn(0, AzLetters.length - 1)
+                            val i = ((start.y / size.height.toFloat()) * AzLetters.length)
+                                .toInt().coerceIn(0, AzLetters.length - 1)
                             jump(AzLetters[i].toString())
                         },
                         onDragEnd = { scrubbing = false },
                         onDragCancel = { scrubbing = false },
                         onVerticalDrag = { change, _ ->
                             change.consume()
-                            val i = ((change.position.y / size.height) * AzLetters.length).toInt().coerceIn(0, AzLetters.length - 1)
+                            val i = ((change.position.y / size.height.toFloat()) * AzLetters.length)
+                                .toInt().coerceIn(0, AzLetters.length - 1)
                             jump(AzLetters[i].toString())
                         }
                     )

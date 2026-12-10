@@ -603,8 +603,9 @@ private fun IosThemeGlyph(isLight: Boolean, tint: Color, size: androidx.compose.
             val cut = Path().apply {
                 addOval(Rect(center = Offset(c.x + r * 0.52f, c.y - r * 0.42f), radius = r * 0.86f))
             }
-            disc.op(cut, PathOperation.Difference)
-            drawPath(disc, tint)
+            val crescent = Path()
+            crescent.op(disc, cut, PathOperation.Difference)
+            drawPath(crescent, tint)
         }
     }
 }

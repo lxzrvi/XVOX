@@ -299,8 +299,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     val homeLikedSongIds by remember(homeVm) {
         homeVm.state.map { it.likedSongIds }.distinctUntilChanged()
     }.collectAsState(initial = emptySet())
-    val homeLikedPlaylistIds by remember(homeVm) { homeVm.likedPlaylistIds.collectAsState() }
-    val homeLikedArtists by remember(homeVm) { homeVm.likedArtists.collectAsState() }
+    val homeLikedPlaylistIds by homeVm.likedPlaylistIds.collectAsState()
+    val homeLikedArtists by homeVm.likedArtists.collectAsState()
     // Artist entries for the Artists pages: the same grouping, renames and hidden artists that
     // Home uses, so both surfaces can never disagree about who exists.
     val homeArtists by remember(homeVm) {
