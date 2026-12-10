@@ -46,6 +46,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.xvox.music.data.preferences.UserPreferencesRepository
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,11 +86,16 @@ import com.xvox.music.player.playback.MainPlayerViewModel
  * the page has actually scrolled.
  */
 
-private val IosBg = Color(0xFF030303)
+private val IosBg: Color
+    @Composable get() = if (com.xvox.music.core.design.theme.XvoxTheme.colors.isLight) Color(0xFFF6F6F8) else Color(0xFF030303)
+private val IosInk: Color
+    @Composable get() = if (com.xvox.music.core.design.theme.XvoxTheme.colors.isLight) Color(0xFF111114) else Color.White
 private val IosCardBg = Color(0xFF181615)
-private val IosWell = Color(0xFF1C1C1E)
+private val IosWell: Color
+    @Composable get() = if (com.xvox.music.core.design.theme.XvoxTheme.colors.isLight) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
 private val IosSecondary = Color(0xFF8E8E93)
-private val IosHairline = Color(0x1FFFFFFF)
+private val IosHairline: Color
+    @Composable get() = if (com.xvox.music.core.design.theme.XvoxTheme.colors.isLight) Color(0x1F000000) else Color(0x1FFFFFFF)
 private val IosStroke = Color(0x29FFFFFF)
 private val IosGlyph = Color(0xFFD1D1D6)
 
@@ -219,7 +226,12 @@ fun XvoxIosHome(
                 bottom = LocalXvoxBottomInset.current + 24.dp
             )
         ) {
-            item { IosTopBar() }
+            item {
+                val context = LocalContext.current
+                val prefs = remember(context) { UserPreferencesRepository(context.applicationContext) }
+                val saved by prefs.preferences.collectAsState(initial = null)
+                IosTopBar(saved?.username.orEmpty().trim())
+            }
             item {
                 IosSection(
                     title = "Top Picks for You",
@@ -326,17 +338,31 @@ private fun iosPicks(songs: List<Song>, count: Int): List<Song> =
 /* ───────────────────────── header ───────────────────────── */
 
 @Composable
-private fun IosTopBar() {
+private fun IosTopBar(name: String) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 11.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         androidx.compose.foundation.Image(
             painter = androidx.compose.ui.res.painterResource(com.xvox.music.R.drawable.xvox),
             contentDescription = "XVOX",
-            modifier = Modifier.size(30.dp)
+            modifier = Modifier.size(44.dp)
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.weight(1f)) {
+            if (name.isBlank()) {
+                Text(
+                    "Hello", color = IosInk, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = (-.3).sp, maxLines = 1
+                )
+            } else {
+                Text("Hello,", color = IosSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(
+                    name, color = IosInk, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = (-.3).sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         // The Stage floats its profile button in this corner.
         Spacer(Modifier.size(44.dp))
     }
@@ -364,7 +390,7 @@ private fun IosSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    title, color = Color.White, fontSize = if (large) 23.sp else 18.5.sp,
+                    title, color = IosInk, fontSize = if (large) 23.sp else 18.5.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
@@ -478,7 +504,7 @@ private fun IosRecentCard(song: Song, onOpen: () -> Unit, onOptions: () -> Unit)
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            song.title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+            song.title, color = IosInk, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         Text(
@@ -530,7 +556,7 @@ private fun IosSongRow(
                 Column(Modifier.weight(1f).padding(end = 6.dp)) {
                     Text(
                         song.title,
-                        color = if (current) com.xvox.music.core.design.theme.XvoxTheme.colors.primaryAccent else Color.White,
+                        color = if (current) com.xvox.music.core.design.theme.XvoxTheme.colors.primaryAccent else IosInk,
                         fontSize = 14.5.sp, fontWeight = FontWeight.Medium, letterSpacing = (-.2).sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
@@ -593,9 +619,9 @@ private fun IosAllSongsPage(
                 Modifier.size(40.dp).clip(CircleShape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack),
                 contentAlignment = Alignment.Center
-            ) { Icon(IOS_BACK, "Back", tint = Color.White, modifier = Modifier.size(22.dp)) }
+            ) { Icon(IOS_BACK, "Back", tint = IosInk, modifier = Modifier.size(22.dp)) }
             Text(
-                "All Songs", color = Color.White, fontSize = 18.5.sp, fontWeight = FontWeight.Bold,
+                "All Songs", color = IosInk, fontSize = 18.5.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = (-.3).sp, modifier = Modifier.weight(1f).padding(start = 4.dp)
             )
             Text("${songs.size} tracks", color = IosSecondary, fontSize = 12.5.sp)

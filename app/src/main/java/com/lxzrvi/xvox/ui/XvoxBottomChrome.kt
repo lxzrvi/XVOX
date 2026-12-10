@@ -139,8 +139,10 @@ class BottomBarScroll(private val rangePx: Float = 420f) {
         private set
 
     val connection = object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (available.y != 0f) hidden = (hidden - available.y / rangePx).coerceIn(0f, 1f)
+        // Only what the page really scrolled counts, so a page whose content fits the screen
+        // never folds the bar.
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (consumed.y != 0f) hidden = (hidden - consumed.y / rangePx).coerceIn(0f, 1f)
             return Offset.Zero
         }
 
@@ -179,12 +181,13 @@ private fun GlassPanel(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     shape: androidx.compose.ui.graphics.Shape = CircleShape,
+    elevated: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
     PrismalGlassSurface(
         backdrop = xvoxClearGlassBackdrop(),
-        modifier = modifier.shadow(10.dp, shape, clip = false),
+        modifier = if (elevated) modifier.shadow(10.dp, shape, clip = false) else modifier,
         shape = { shape },
         onClick = onClick,
         blurRadius = xvoxNavBlurRadius(),
@@ -406,6 +409,14 @@ private fun IosStrip(
             }
         }
     }
+    val baseConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val themed = remember(baseConfig, dark) {
+        android.content.res.Configuration(baseConfig).apply {
+            uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                (if (dark) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides themed) {
     Box(modifier.then(swipe), contentAlignment = Alignment.Center) {
         PrismalGlassBottomTabs(
             selectedTabIndex = indexProvider,
@@ -435,6 +446,7 @@ private fun IosStrip(
                 }
             }
         }
+    }
     }
 }
 
@@ -651,7 +663,9 @@ private fun PillChrome(
             GlassPanel(
                 modifier = Modifier.at(shellX, total - shellH, shellW, shellH)
                     .graphicsLayer { alpha = (bar * 3f).coerceIn(0f, 1f) },
-                onClick = onExpand
+                onClick = onExpand,
+                // A shadow under translucent glass shows through as a box while it morphs.
+                elevated = false
             ) {
                 val current = items[selected.coerceIn(0, items.lastIndex)]
                 Box(
@@ -745,7 +759,6 @@ private fun GlassMini(
             Canvas(Modifier.fillMaxSize().clip(cardShape)) {
                 val p = mini.progress().coerceIn(0f, 1f)
                 val h = 2.5.dp.toPx()
-                drawRect(on.copy(alpha = .12f), Offset(0f, 0f), Size(size.width, h))
                 drawRect(on.copy(alpha = .7f), Offset(0f, 0f), Size(size.width * p, h))
             }
         }
@@ -790,7 +803,6 @@ private fun GlassMini(
                                 )
                             )
                         }
-                        drawPath(path, Color.White.copy(alpha = .28f), style = Stroke(stroke))
                         val measure = androidx.compose.ui.graphics.PathMeasure()
                         measure.setPath(path, false)
                         val part = androidx.compose.ui.graphics.Path()

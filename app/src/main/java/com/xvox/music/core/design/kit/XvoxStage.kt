@@ -793,12 +793,10 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                         .statusBarsPadding()
                         .padding(top = 11.dp, end = 16.dp)
                         // Fade with the rest of the chrome while search is open.
-                        .then(
-                            if (chromeAlpha < .999f) Modifier.graphicsLayer {
-                                compositingStrategy = CompositingStrategy.ModulateAlpha
-                                alpha = chromeAlpha
-                            } else Modifier
-                        )
+                        .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                            alpha = chromeAlpha
+                        }
                 )
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.xvox.music.core.design.theme.LocalXvoxDesign provides remember(playingStyleKey) {
