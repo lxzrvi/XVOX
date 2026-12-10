@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,11 +38,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +86,18 @@ val XvoxSheetLink = XvoxSheetDragLink()
  */
 object XvoxPlayerTint {
     var color by mutableStateOf(Color.Unspecified)
+}
+
+/**
+ * Draws the chrome over Now Playing only while the sheet is between closed and open, so the tab bar
+ * can slide away over it like the prototype; settled either way it sits under it as before.
+ */
+private fun Modifier.liftOverSheet(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {
+        val p = XvoxSheetLink.progress
+        placeable.place(0, 0, zIndex = if (p > .002f && p < .998f) 25f else 0f)
+    }
 }
 
 private val SheetRadius = 26.dp
@@ -120,35 +143,47 @@ internal fun MaterialProtoChrome(
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
     val density = LocalDensity.current
-    // Finger travel that counts as a full open, and the two distances the drags move things by.
-    val openTravel = with(density) { 320.dp.toPx() }
-    val navPx = with(density) { NavHeight.toPx() }
-    val liftPx = with(density) { 56.dp.toPx() }
-    val p = drag.value.coerceIn(0f, 1f)
-    // Mirror every frame of the drag into the shared link: Now Playing rides the same finger.
-    androidx.compose.runtime.LaunchedEffect(drag) {
-        androidx.compose.runtime.snapshotFlow { drag.value }
-            .collect { XvoxSheetLink.progress = it }
-    }
+    // One progress for everything: 0 = sheet closed, 1 = open. The finger writes it while it drags
+    // the bar; Now Playing writes it for taps, swipe-down and back, from its own position.
+    val p = XvoxSheetLink.progress.coerceIn(0f, 1f)
+    var top by remember { mutableFloatStateOf(0f) }
+    val screenPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val miniPx = with(density) { SheetMiniHeight.toPx() }
+    val radiusPx = with(density) { SheetRadius.toPx() }
+    val navPx = with(density) { NavHeight.toPx() } + WindowInsets.navigationBars.getBottom(density)
+    val fallbackTravel = with(density) { 320.dp.toPx() }
+    val sheetAlphaDep = (1f - (p - .5f) / .35f).coerceIn(0f, 1f)
 
-    Column(modifier.fillMaxWidth()) {
+    Column(
+        modifier
+            .liftOverSheet()
+            .fillMaxWidth()
+            .onGloballyPositioned { top = it.positionInRoot().y }
+            .drawBehind {
+                if (mini == null) return@drawBehind
+                // The sheet itself: its top is the mini bar's top and follows the finger exactly,
+                // its bottom reaches Now Playing's top edge, so no gap ever opens between them.
+                val sheetTop = -top * p
+                val npTop = screenPx * (1f - p) - top
+                val sheetBottom = maxOf(sheetTop + miniPx, npTop)
+                val r = radiusPx * (1f - p)
+                val colour = sheet.copy(alpha = sheetAlphaDep)
+                drawRoundRect(colour, Offset(0f, sheetTop), Size(size.width, (sheetBottom - sheetTop).coerceAtLeast(0f)), CornerRadius(r, r))
+                // Only the top corners are round.
+                drawRect(colour, Offset(0f, sheetTop + r), Size(size.width, (sheetBottom - sheetTop - r).coerceAtLeast(0f)))
+            }
+    ) {
         if (mini != null) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .height(SheetMiniHeight)
                     .graphicsLayer {
-                        // The bar rises and squares off as the sheet comes up, and its content
-                        // dissolves into the player behind it - exactly the prototype's ramp.
-                        translationY = -liftPx * p
-                        val grow = 1f + .04f * p
-                        scaleX = grow; scaleY = grow
+                        // The bar is the top of the sheet: it rises to the top edge with the
+                        // finger while its content dissolves, exactly the prototype's ramp.
+                        translationY = -top * p
                         alpha = (1f - p * 2.4f).coerceIn(0f, 1f)
                     }
-                    .background(
-                        sheet,
-                        RoundedCornerShape(topStart = SheetRadius * (1f - p), topEnd = SheetRadius * (1f - p))
-                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -164,15 +199,17 @@ internal fun MaterialProtoChrome(
                         fun reset() { axis = 0; travel = 0f }
                         fun settleSheet() {
                             scope.launch {
-                                val open = drag.value > .35f
+                                val open = XvoxSheetLink.progress > .35f
+                                drag.snapTo(XvoxSheetLink.progress)
                                 drag.animateTo(
                                     if (open) 1f else 0f,
                                     if (open) tween(180)
                                     else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
-                                )
+                                ) { _, value -> XvoxSheetLink.progress = value }
                                 XvoxSheetLink.progress = drag.value
                                 XvoxSheetLink.active = false
-                                if (open) drag.snapTo(0f) else mini.onDismiss()
+                                // Open: Now Playing now owns the position and keeps progress at 1.
+                                if (!open) mini.onDismiss()
                             }
                         }
                         detectDragGestures(
@@ -191,7 +228,10 @@ internal fun MaterialProtoChrome(
                             onDragCancel = {
                                 if (axis == 1) {
                                     scope.launch {
-                                        drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium))
+                                        drag.snapTo(XvoxSheetLink.progress)
+                                        drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)) { _, value ->
+                                            XvoxSheetLink.progress = value
+                                        }
                                         XvoxSheetLink.progress = 0f
                                         XvoxSheetLink.active = false
                                         mini.onDismiss()
@@ -206,13 +246,15 @@ internal fun MaterialProtoChrome(
                                 if (axis == 1) {
                                     // Mount Now Playing held at the bottom, so the very first pixel
                                     // of travel moves the real sheet and nothing is faked.
-                                    XvoxSheetLink.progress = drag.value
+                                    scope.launch { drag.snapTo(XvoxSheetLink.progress) }
                                     XvoxSheetLink.active = true
                                     mini.onClick()
                                 }
                             }
                             if (axis == 1) {
-                                scope.launch { drag.snapTo((drag.value - delta.y / openTravel).coerceIn(0f, 1f)) }
+                                // The bar's top follows the finger one to one.
+                                val travelPx = if (top > 100f) top else fallbackTravel
+                                XvoxSheetLink.progress = (XvoxSheetLink.progress - delta.y / travelPx).coerceIn(0f, 1f)
                             } else {
                                 travel += delta.x
                             }

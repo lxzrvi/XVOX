@@ -573,6 +573,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             )
                         }
 
+                    }
+
                         // The bar and the mini player retire while search is open. One chrome
                         // owns both: the styles, the sliding pill and the scroll hide rules.
                         if (chromeAlpha > .001f) {
@@ -610,7 +612,6 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                 mini = chromeMini
                             )
                         }
-                    }
 
                 // Profile button: its centre lines up with the XVOX wordmark on the left.
                 XvoxProfileMenu(

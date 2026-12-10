@@ -520,6 +520,17 @@ fun XvoxNowPlaying(
                 }
             }
     }
+    // Publish where the sheet is, so the Material mini bar and tab bar ride the same position
+    // whether a finger, a tap, a swipe-down or Back moves it.
+    LaunchedEffect(dragLink, belowBottomY) {
+        val link = dragLink ?: return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { screenY }.collect { y ->
+            if (!link.active && belowBottomY > 0f) link.progress = (1f - y / belowBottomY).coerceIn(0f, 1f)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(dragLink) {
+        onDispose { if (dragLink?.active != true) dragLink?.progress = 0f }
+    }
     fun dismiss() {
         if (dismissing) return
         dismissing = true
