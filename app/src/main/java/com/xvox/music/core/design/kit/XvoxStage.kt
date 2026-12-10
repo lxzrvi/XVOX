@@ -135,6 +135,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -267,6 +268,11 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
             dismissButton = { TextButton(onClick = { exitDialog = false }) { Text("Stay") } }
         )
     }
+    // Library and Artists are their own prototype pages: full screens that carry their own
+    // headers, detail pages and sheets. While one is up the shell retires its own header and
+    // floating profile button, because those pages own the top-right corner.
+    val prototypePageUp = detailMode == null &&
+        (pageIndex == LibraryIndex || pageIndex == ArtistsIndex)
     val onExpand = remember(navigationScroll) { { navigationScroll.expand() } }
     // Chrome retires while search is open; no Glasmio morph — the field lives on StageSearchPage.
     val chromeAlpha by animateFloatAsState(
@@ -285,6 +291,36 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     val homeSongs by remember(homeVm) { homeVm.state.map { it.songs }.distinctUntilChanged() }.collectAsState(initial = emptyList())
     val homeRecent by remember(homeVm) {
         homeVm.state.map { it.recentlyPlayed }.distinctUntilChanged()
+    }.collectAsState(initial = emptyList())
+    // The prototype Library / Artists pages read the same catalogue the rest of the app shows.
+    val homePlaylists by remember(homeVm) {
+        homeVm.state.map { it.playlists }.distinctUntilChanged()
+    }.collectAsState(initial = emptyList())
+    val homeLikedSongIds by remember(homeVm) {
+        homeVm.state.map { it.likedSongIds }.distinctUntilChanged()
+    }.collectAsState(initial = emptySet())
+    val homeLikedPlaylistIds by remember(homeVm) { homeVm.likedPlaylistIds.collectAsState() }
+    val homeLikedArtists by remember(homeVm) { homeVm.likedArtists.collectAsState() }
+    // Artist entries for the Artists pages: the same grouping, renames and hidden artists that
+    // Home uses, so both surfaces can never disagree about who exists.
+    val homeArtists by remember(homeVm) {
+        homeVm.state.map { st ->
+            val renamed = st.songs.map { song ->
+                val name = st.artistRenames[song.artist]
+                if (name != null) song.copy(artist = name) else song
+            }
+            renamed.filterNot { it.artist in st.hiddenArtists }
+                .groupBy { it.artist.ifBlank { "Unknown Artist" } }
+                .map { (name, list) ->
+                    com.xvox.music.features.artist.XvoxArtist(
+                        name = name,
+                        songs = list,
+                        coverSong = list.firstOrNull { it.artworkUri != null } ?: list.firstOrNull(),
+                        customImageUri = st.customArtistImages[name]
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+        }.distinctUntilChanged()
     }.collectAsState(initial = emptyList())
     val currentSong: Song? = remember(currentId) {
         currentId?.let { id ->
@@ -415,6 +451,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             // Home / Library stay composed for the whole session. Switching tabs
                             // used to rebuild the entire (heavy) HomeScreen, which stalled the
                             // frame that was animating the navigation pill and left it frozen.
+                            val prototypeIos = navStyleKey == "ios"
                             CompositionLocalProvider(
                                 LocalXvoxTopInset provides topInset,
                                 LocalXvoxBottomInset provides bottomInset
@@ -431,9 +468,18 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         onPlay = { song -> playerVm.play(song) },
                                         playerViewModel = playerVm,
                                         viewModel = homeVm,
-                                        onActiveListState = { activeList = it }
+                                        onActiveListState = {
+                                            // The prototype Library / Artists pages report their own
+                                            // list while they hold those tabs; Home must not steal the
+                                            // navigation bar back from them.
+                                            if (pageIndex != LibraryIndex && pageIndex != ArtistsIndex) {
+                                                activeList = it
+                                            }
+                                        }
                                     )
-                                    if (pageIndex == LibraryIndex || (pageIndex == ArtistsIndex && detailMode != null)) {
+                                    if ((pageIndex == LibraryIndex || (pageIndex == ArtistsIndex && detailMode != null)) &&
+                                        !prototypePageUp
+                                    ) {
                                         LibraryHeader(
                                             mode = libraryMode,
                                             detailOpen = detailMode != null,
@@ -524,6 +570,111 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             BackHandler(enabled = pageIndex != HomeIndex && detailMode == null && !searchActive) {
                                 selectedIndex = HomeIndex
                                 pageIndex = HomeIndex
+                            }
+
+                            // ── Library / Artists prototype pages ───────────────────────────
+                            // Composed after the shell's Back handler on purpose: a playlist page or an
+                            // artist page inside these screens takes Back before the tab returns Home.
+                            if (prototypePageUp) {
+                                val libraryData = com.xvox.music.features.library.XvoxLibraryData(
+                                    songs = homeSongs,
+                                    recent = homeRecent,
+                                    playlists = homePlaylists,
+                                    likedSongIds = homeLikedSongIds,
+                                    likedPlaylistIds = homeLikedPlaylistIds,
+                                    likedArtistNames = homeLikedArtists,
+                                    currentSongId = currentId,
+                                    isPlaying = isPlaying
+                                )
+                                val playMix: (List<Song>, Song) -> Unit = { mix, song ->
+                                    if (mix.isNotEmpty()) playerVm.setQueue(mix)
+                                    playerVm.play(song)
+                                }
+                                val addQueue: (List<Song>) -> Unit = { mix ->
+                                    if (mix.isNotEmpty()) playerVm.addToQueue(mix)
+                                }
+                                val iosOptions = if (prototypeIos) {
+                                    com.xvox.music.features.home.rememberIosSongOptions(playerVm, homeVm)
+                                } else null
+                                val materialOptions = if (!prototypeIos) {
+                                    com.xvox.music.features.home.rememberMaterialSongOptions(playerVm, homeVm)
+                                } else null
+                                val songOptions: (Song) -> Unit = { song ->
+                                    if (prototypeIos) {
+                                        iosOptions?.invoke(song)
+                                    } else {
+                                        materialOptions?.invoke(song, null, emptyList())
+                                    }
+                                }
+                                val stageScope = androidx.compose.runtime.rememberCoroutineScope()
+
+                                // The pages pad for the floating bar and mini player they sit under.
+                                CompositionLocalProvider(LocalXvoxBottomInset provides bottomInset) {
+                                Box(Modifier.fillMaxSize().background(colors.background)) {
+                                    if (pageIndex == LibraryIndex) {
+                                        if (prototypeIos) {
+                                            com.xvox.music.features.library.XvoxIosLibrary(
+                                                data = libraryData,
+                                                isLight = colors.isLight,
+                                                onToggleTheme = {
+                                                    stageScope.launch {
+                                                        prefs.setTheme(if (colors.isLight) "Dark" else "Light")
+                                                    }
+                                                },
+                                                onPlay = playMix,
+                                                onTogglePlay = { playerVm.togglePlay() },
+                                                onSongOptions = songOptions,
+                                                onToggleLike = { homeVm.toggleLiked(it) },
+                                                onToggleLikedPlaylist = { homeVm.toggleLikedPlaylist(it) },
+                                                onOpenArtists = { selectedIndex = ArtistsIndex },
+                                                onActiveListState = { activeList = it }
+                                            )
+                                        } else {
+                                            com.xvox.music.features.library.XvoxMaterialLibrary(
+                                                data = libraryData,
+                                                isLight = colors.isLight,
+                                                onPlay = playMix,
+                                                onTogglePlay = { playerVm.togglePlay() },
+                                                onSongOptions = songOptions,
+                                                onToggleLike = { homeVm.toggleLiked(it) },
+                                                onToggleLikedPlaylist = { homeVm.toggleLikedPlaylist(it) },
+                                                onCreatePlaylist = { name, ids ->
+                                                    homeVm.createPlaylist(name, ids) {}
+                                                },
+                                                onAddToPlaylist = { playlistId, song ->
+                                                    homeVm.addToPlaylist(playlistId, song) {}
+                                                },
+                                                onActiveListState = { activeList = it }
+                                            )
+                                        }
+                                    } else {
+                                        if (prototypeIos) {
+                                            com.xvox.music.features.artist.XvoxIosArtists(
+                                                artists = homeArtists,
+                                                data = libraryData,
+                                                onPlay = playMix,
+                                                onTogglePlay = { playerVm.togglePlay() },
+                                                onSongOptions = songOptions,
+                                                onToggleLikedArtist = { homeVm.toggleLikedArtist(it) },
+                                                onQueue = addQueue,
+                                                onActiveListState = { activeList = it }
+                                            )
+                                        } else {
+                                            com.xvox.music.features.artist.XvoxMaterialArtists(
+                                                artists = homeArtists,
+                                                data = libraryData,
+                                                isLight = colors.isLight,
+                                                onPlay = playMix,
+                                                onTogglePlay = { playerVm.togglePlay() },
+                                                onSongOptions = songOptions,
+                                                onToggleLikedArtist = { homeVm.toggleLikedArtist(it) },
+                                                onQueue = addQueue,
+                                                onActiveListState = { activeList = it }
+                                            )
+                                        }
+                                    }
+                                }
+                                }
                             }
                             // Settings is built when it is opened, never during launch. The old pre-warm
                             // frame composed the whole tree 1.2s after start and that frame is what took
@@ -625,8 +776,9 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                             )
                         }
 
-                // Profile button: its centre lines up with the XVOX wordmark on the left.
-                XvoxProfileMenu(
+                // Profile button: its centre lines up with the XVOX wordmark on the left. The
+                // prototype Library / Artists pages draw their own top-right controls instead.
+                if (!prototypePageUp) XvoxProfileMenu(
                     prefs = prefs,
                     backdrop = floatingBackdrop,
                     onOpenSettings = { selectedIndex = SettingsIndex },
