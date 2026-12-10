@@ -399,23 +399,27 @@ fun showSongOptionsOverlay(
             onInfo = {
                 overlays.hideBox()
                 if (ios) {
+                    // iOS answers with its own glass card, the same one Now Playing shows.
                     com.xvox.music.player.nowplaying.XvoxIosInfoSheet.show(
                         com.xvox.music.player.nowplaying.XvoxIosInfoRequest(sourcedSong, sourcedSong.duration)
                     )
-                    return@showSongOptionsOverlay
-                }
-                        val infoState = androidx.compose.runtime.mutableStateOf(com.xvox.music.features.home.quickSongInfo(sourcedSong))
-                overlays.showBox(
-                    title = "Song info",
-                    bottomAction = {
-                        XvoxTransactionalFooterActions(
-                            onCancel = overlays::hideBox,
-                            onOkay = overlays::hideBox
-                        )
+                    viewModel.loadInfo(sourcedSong) { info ->
+                        com.xvox.music.player.nowplaying.XvoxIosInfoSheet.updateInfo(info)
                     }
-                ) { SongInfoBox(info = infoState.value) }
-                viewModel.loadInfo(sourcedSong) { info -> infoState.value = info }
-                    },
+                } else {
+                    val infoState = androidx.compose.runtime.mutableStateOf(com.xvox.music.features.home.quickSongInfo(sourcedSong))
+                    overlays.showBox(
+                        title = "Song info",
+                        bottomAction = {
+                            XvoxTransactionalFooterActions(
+                                onCancel = overlays::hideBox,
+                                onOkay = overlays::hideBox
+                            )
+                        }
+                    ) { SongInfoBox(info = infoState.value) }
+                    viewModel.loadInfo(sourcedSong) { info -> infoState.value = info }
+                }
+            },
             onRingtone = {
                 overlays.hideBox()
                 if (XvoxSongActions.canWriteSettings(context)) {

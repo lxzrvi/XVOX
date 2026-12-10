@@ -188,13 +188,19 @@ private fun IosSheetFrame(
 
 private class InfoRow(val label: String, val value: String)
 
-private fun iosInfoRows(song: Song, duration: Long, trackIndex: Int, trackCount: Int): List<InfoRow> {
+private fun iosInfoRows(
+    song: Song,
+    duration: Long,
+    trackIndex: Int,
+    trackCount: Int,
+    meta: Map<String, String> = emptyMap()
+): List<InfoRow> {
     val ext = song.displayName.substringAfterLast('.', "").uppercase().ifBlank { "AUDIO" }
     val kbps = if (duration > 0 && song.sizeBytes > 0) (song.sizeBytes * 8L / duration).toInt() else 0
     val mb = if (song.sizeBytes > 0) "%.2f MB".format(song.sizeBytes / 1048576f) else "Unknown"
     val location = if (song.folderPath.isBlank()) song.displayName
     else "${song.folderPath.trimEnd('/')}/${song.displayName}"
-    return listOf(
+    val derived = listOf(
         InfoRow("Title", song.title),
         InfoRow("Artist", song.artist),
         InfoRow("Album", song.folderName.ifBlank { "Unknown" }),
@@ -208,6 +214,13 @@ private fun iosInfoRows(song: Song, duration: Long, trackIndex: Int, trackCount:
         InfoRow("Folder", song.folderName.ifBlank { "Unknown" }),
         InfoRow("Location", location)
     )
+    if (meta.isEmpty()) return derived
+    // The reader's values win where it has them; anything it knows that the card doesn't yet show
+    // is added just above Location, so the bottom of the list stays the file path.
+    val merged = derived.map { row -> InfoRow(row.label, meta[row.label]?.takeIf { it.isNotBlank() } ?: row.value) }
+    val extra = meta.filterKeys { key -> derived.none { it.label == key } }.map { InfoRow(it.key, it.value) }
+    val (head, tail) = merged.partition { it.label != "Location" }
+    return head + extra + tail
 }
 
 /**
@@ -220,10 +233,11 @@ fun XvoxIosSongInfoSheet(
     duration: Long,
     trackIndex: Int,
     trackCount: Int,
+    meta: Map<String, String> = emptyMap(),
     onClose: () -> Unit
 ) {
-    val rows = remember(song, duration, trackIndex, trackCount) {
-        iosInfoRows(song, duration, trackIndex, trackCount)
+    val rows = remember(song, duration, trackIndex, trackCount, meta) {
+        iosInfoRows(song, duration, trackIndex, trackCount, meta)
     }
     val scroll = rememberScrollState()
     val more by remember { derivedStateOf { scroll.value < scroll.maxValue - 8 } }
@@ -699,7 +713,10 @@ class XvoxIosInfoRequest(
     val duration: Long = 0L,
     val trackIndex: Int = 0,
     val trackCount: Int = 0
-)
+) {
+    /** Richer metadata once the reader has answered; keys are the card's row labels. */
+    var meta by androidx.compose.runtime.mutableStateOf<Map<String, String>>(emptyMap())
+}
 
 /**
  * The same Song info card, available to the whole app: Now Playing's three-dot panel, Home's
@@ -717,6 +734,27 @@ object XvoxIosInfoSheet {
     fun hide() {
         request = null
     }
+
+    /** Fill in the real tags after the card is already on screen, without restarting it. */
+    fun updateInfo(info: com.xvox.music.features.home.SongInfo) {
+        val current = request ?: return
+        val pairs = mutableListOf<Pair<String, String>>()
+        fun add(label: String, value: String) {
+            if (value.isNotBlank() && value != "Unknown") pairs += label to value
+        }
+        add("Album", info.album)
+        add("Album artist", info.albumArtist)
+        add("Genre", info.genre)
+        add("Year", info.year)
+        add("Sample rate", info.sampleRate)
+        add("Format", info.format)
+        add("File name", info.fileName)
+        add("Bitrate", info.bitrate)
+        add("File size", info.size)
+        add("Track", info.trackNumber)
+        add("Location", info.location)
+        current.meta = pairs.toMap()
+    }
 }
 
 @Composable
@@ -729,6 +767,7 @@ fun XvoxIosInfoSheetHost() {
                 duration = request.duration,
                 trackIndex = request.trackIndex,
                 trackCount = request.trackCount,
+                meta = request.meta,
                 onClose = { XvoxIosInfoSheet.hide() }
             )
         }
