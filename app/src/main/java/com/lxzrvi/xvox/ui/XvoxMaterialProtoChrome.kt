@@ -200,13 +200,16 @@ internal fun MaterialProtoChrome(
                         fun settleSheet() {
                             scope.launch {
                                 val open = XvoxSheetLink.progress > .35f
-                                drag.snapTo(XvoxSheetLink.progress)
-                                drag.animateTo(
-                                    if (open) 1f else 0f,
-                                    if (open) tween(180)
+                                // Animate the shared progress itself, so the sheet, the bar and the
+                                // tab bar all settle on the very same frame.
+                                androidx.compose.animation.core.animate(
+                                    typeConverter = androidx.compose.animation.core.Float.VectorConverter,
+                                    initialValue = XvoxSheetLink.progress,
+                                    targetValue = if (open) 1f else 0f,
+                                    animationSpec = if (open) tween(180)
                                     else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
-                                ) { v -> XvoxSheetLink.progress = v }
-                                XvoxSheetLink.progress = drag.value
+                                ) { v, _ -> XvoxSheetLink.progress = v }
+                                drag.snapTo(XvoxSheetLink.progress)
                                 XvoxSheetLink.active = false
                                 // Open: Now Playing now owns the position and keeps progress at 1.
                                 if (!open) mini.onDismiss()
@@ -228,11 +231,13 @@ internal fun MaterialProtoChrome(
                             onDragCancel = {
                                 if (axis == 1) {
                                     scope.launch {
-                                        drag.snapTo(XvoxSheetLink.progress)
-                                        drag.animateTo(0f, spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)) { v ->
-                                            XvoxSheetLink.progress = v
-                                        }
-                                        XvoxSheetLink.progress = 0f
+                                        androidx.compose.animation.core.animate(
+                                            typeConverter = androidx.compose.animation.core.Float.VectorConverter,
+                                            initialValue = XvoxSheetLink.progress,
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
+                                        ) { v, _ -> XvoxSheetLink.progress = v }
+                                        drag.snapTo(0f)
                                         XvoxSheetLink.active = false
                                         mini.onDismiss()
                                     }
