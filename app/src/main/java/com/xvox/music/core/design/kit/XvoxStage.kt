@@ -373,6 +373,18 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                         Box(
                             Modifier
                                 .fillMaxSize()
+                                // The page itself blurs as the sheet is pulled up, and clears
+                                // again as it goes back down - the blur follows the finger.
+                                .graphicsLayer {
+                                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                                        val p = com.lxzrvi.xvox.ui.XvoxSheetLink.progress
+                                        renderEffect = if (p > .002f && p < .998f) {
+                                            androidx.compose.ui.graphics.BlurEffect(
+                                                22f * p, 22f * p, androidx.compose.ui.graphics.TileMode.Clamp
+                                            )
+                                        } else null
+                                    }
+                                }
                                 .then(if (capturePage) Modifier.layerBackdrop(pageBackdrop) else Modifier)
                                 .then(if (capturePage) Modifier.hazeSource(pageHaze) else Modifier)
                                 .then(

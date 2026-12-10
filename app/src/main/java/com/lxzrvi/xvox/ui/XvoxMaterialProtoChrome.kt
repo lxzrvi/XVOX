@@ -42,8 +42,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -129,16 +131,10 @@ internal fun MaterialProtoChrome(
     val playInk = lerp(sheet, Color.Black, if (sheet.luminance() < .5f) .42f else .22f)
     // Tabs follow the accent, not the song.
     val activeTint = if (accent.luminance() > .58f) lerp(accent, Color.Black, .28f) else accent
-    // The bar is the player's colour: it follows the song and crossfades with the same curve as
-    // the sheet, never switching in a single frame.
-    val navTone by animateColorAsState(
-        lerp(sheet, if (palette.isLight) Color.White else Color.Black, if (palette.isLight) .22f else .10f),
-        tween(460),
-        label = "navTone"
-    )
-    val navBg = navTone.copy(alpha = .96f)
-    val hairline = ink.copy(alpha = .10f)
-    val idleTint = ink.copy(alpha = .62f)
+    // The navigation bar belongs to the theme, not to the song.
+    val navBg = if (palette.isLight) Color.White.copy(alpha = .94f) else palette.surface.copy(alpha = .96f)
+    val hairline = palette.primaryText.copy(alpha = .08f)
+    val idleTint = palette.primaryText.copy(alpha = .62f)
 
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
@@ -171,6 +167,21 @@ internal fun MaterialProtoChrome(
                 drawRoundRect(colour, Offset(0f, sheetTop), Size(size.width, (sheetBottom - sheetTop).coerceAtLeast(0f)), CornerRadius(r, r))
                 // Only the top corners are round.
                 drawRect(colour, Offset(0f, sheetTop + r), Size(size.width, (sheetBottom - sheetTop - r).coerceAtLeast(0f)))
+                // The song's own progress sits in the strip, so the bar reads as the player's
+                // top edge rather than as a separate widget with a widget's own colours.
+                val barH = 3f
+                val barY = sheetTop + miniPx - barH - 9f
+                val barW = size.width - 28f
+                if (barW > 0f) {
+                    drawRoundRect(
+                        ink.copy(alpha = .22f * sheetAlphaDep), Offset(14f, barY),
+                        Size(barW, barH), CornerRadius(barH / 2f)
+                    )
+                    drawRoundRect(
+                        ink.copy(alpha = .9f * sheetAlphaDep), Offset(14f, barY),
+                        Size(barW * mini.progress().coerceIn(0f, 1f), barH), CornerRadius(barH / 2f)
+                    )
+                }
             }
     ) {
         if (mini != null) {
@@ -180,9 +191,14 @@ internal fun MaterialProtoChrome(
                     .height(SheetMiniHeight)
                     .graphicsLayer {
                         // The bar is the top of the sheet: it rises to the top edge with the
-                        // finger while its content dissolves, exactly the prototype's ramp.
+                        // finger while the cover, the name and the buttons fade and blur out of
+                        // the way of the player's own top.
                         translationY = -top * p
                         alpha = (1f - p * 2.4f).coerceIn(0f, 1f)
+                        if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            val b = 22f * p
+                            renderEffect = if (b > .5f) BlurEffect(b, b, TileMode.Clamp) else null
+                        }
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -306,11 +322,7 @@ internal fun MaterialProtoChrome(
         ) {
             items.forEachIndexed { index, item ->
                 val active = index == selected
-                val tint by animateColorAsState(
-                    if (active) lerp(activeTint, ink, if (sheet.luminance() < .5f) .30f else 0f) else idleTint,
-                    tween(240),
-                    label = "navTint"
-                )
+                val tint by animateColorAsState(if (active) activeTint else idleTint, label = "navTint")
                 val pop by animateFloatAsState(
                     if (active) 1.18f else 1f,
                     spring(dampingRatio = .72f, stiffness = Spring.StiffnessMedium),

@@ -939,6 +939,14 @@ fun XvoxNowPlaying(
                 // Mini Player rather than a centered zoom. At rest this is exactly 1f.
                 transformOrigin = TransformOrigin(.5f, 1f)
                 val back = (1f - .1f * backProgress) * (.93f + .07f * layoutSwap.value)
+                // Material chrome: the player's own top arrives blurred and sharpens as the
+                // sheet comes up, mirroring the bar it replaces.
+                if (android.os.Build.VERSION.SDK_INT >= 31 && dragLink != null && !growActive) {
+                    val b = 24f * (screenY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    renderEffect = if (b > .5f) {
+                        androidx.compose.ui.graphics.BlurEffect(b, b, androidx.compose.ui.graphics.TileMode.Clamp)
+                    } else null
+                }
                 scaleX = handoffScale * back
                 // Upward stretch feel (origin is the bottom edge, so the top edge reaches upward).
                 scaleY = handoffScale * back * (1f + (upStretch.value / size.height.coerceAtLeast(1f)) * .22f)
@@ -959,7 +967,10 @@ fun XvoxNowPlaying(
             .drawWithContent {
                 val a = minOf(
                     if (growActive) ((1f - slideFraction - .12f) / .4f).coerceIn(0f, 1f) else 1f,
-                    (.2f + .8f * layoutSwap.value).coerceIn(0f, 1f)
+                    (.2f + .8f * layoutSwap.value).coerceIn(0f, 1f),
+                    // Behind the bar's fading cover and title, the player's own controls come
+                    // up rather than cutting in.
+                    if (dragLink != null && !growActive) (1f - slideFraction).coerceIn(0f, 1f) else 1f
                 )
                 if (a >= .999f) drawContent() else {
                     drawContext.canvas.saveLayer(
