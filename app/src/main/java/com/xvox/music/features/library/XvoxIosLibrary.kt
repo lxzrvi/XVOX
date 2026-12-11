@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.xvox.music.core.design.kit.XvoxAzRail
+import com.xvox.music.player.nowplaying.xvoxArtworkPaletteKey
 import com.xvox.music.core.design.kit.XvoxTopBand
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -265,7 +267,7 @@ fun XvoxIosLibrary(
                                             else -> listPage = "playlists"
                                         }
                                     }
-                                    .height(46.dp),
+                                    .height(58.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Row(
@@ -276,13 +278,13 @@ fun XvoxIosLibrary(
                                         painter = painterResource(meta.icon),
                                         contentDescription = null,
                                         tint = t.accent,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
-                                    Spacer(Modifier.width(14.dp))
+                                    Spacer(Modifier.width(16.dp))
                                     Text(
                                         meta.label,
                                         color = t.text,
-                                        fontSize = 16.sp,
+                                        fontSize = 17.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         letterSpacing = (-0.2).sp,
                                         modifier = Modifier.weight(1f),
@@ -319,10 +321,37 @@ fun XvoxIosLibrary(
                 }
             }
 
+            // Recently Liked — the liked songs themselves, as cards.
+            item(key = "recently_liked") {
+                Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                    IosLibSectionTitle("Recently Liked", t)
+                    val liked = remember(data) { data.likedSongs.takeLast(12).reversed() }
+                    if (liked.isEmpty()) {
+                        IosLibEmptyRow("Liked songs appear here.", t)
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(liked, key = { "liked_${it.id}" }) { song ->
+                                IosLikedSongCard(
+                                    song = song,
+                                    tokens = t,
+                                    onOpen = {
+                                        if (song.id == data.currentSongId) onTogglePlay() else onPlay(liked, song)
+                                    },
+                                    onOptions = { onSongOptions(song) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Recent Liked Playlists — 235 / 215 x 132 cover cards that open their own page.
             item(key = "recent_liked") {
                 Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                    IosLibSectionTitle("Recent Liked Playlists", t)
+                    IosLibSectionTitle("Recently Liked Playlists", t)
                     val cards = featured.take(6)
                     if (cards.isEmpty()) {
                         IosLibEmptyRow("Liked playlists appear here.", t)
@@ -355,55 +384,30 @@ fun XvoxIosLibrary(
                 }
             }
 
-            // More Liked Playlists — square covers in two columns.
-            item(key = "more_liked") {
+            // Playlists — one card per playlist, each wearing its four covers, two to a row.
+            item(key = "playlists") {
                 Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                    IosLibSectionTitle("More Liked Playlists", t)
-                    val grid = featured.drop(1).ifEmpty { featured }
-                    if (grid.isEmpty()) {
-                        IosLibEmptyRow("Nothing else liked yet.", t)
+                    IosLibSectionTitle("Playlists", t)
+                    val all = data.playlists
+                    if (all.isEmpty()) {
+                        IosLibEmptyRow("Your playlists appear here.", t)
                     } else {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                            grid.chunked(2).forEach { rowItems ->
+                            all.chunked(2).forEach { rowItems ->
                                 Row(
-                                    Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                                    Modifier.fillMaxWidth().padding(bottom = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     rowItems.forEach { playlist ->
-                                        IosGridPlaylistCard(
+                                        IosQuadPlaylistCard(
                                             playlist = playlist,
-                                            data = data,
+                                            songs = data.songsOf(playlist),
                                             tokens = t,
                                             modifier = Modifier.weight(1f),
                                             onOpen = { openPlaylistId = playlist.id }
                                         )
                                     }
                                     if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Liked Playlists List — flat 44dp rows.
-            item(key = "liked_list") {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)) {
-                    IosLibSectionTitle("Liked Playlists List", t)
-                    val rows = featured
-                    if (rows.isEmpty()) {
-                        IosLibEmptyRow("Like a playlist and it lands here.", t)
-                    } else {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                            rows.forEachIndexed { index, playlist ->
-                                IosLikedPlaylistRow(
-                                    playlist = playlist,
-                                    count = data.songsOf(playlist).size,
-                                    tokens = t,
-                                    onOpen = { openPlaylistId = playlist.id }
-                                )
-                                if (index != rows.lastIndex) {
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
                                 }
                             }
                         }
@@ -862,18 +866,9 @@ private fun IosPlaylistPage(
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize().background(tokens.bg)) {
-        // Colour wash from the playlist cover, fading into the page.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to c1.copy(alpha = 0.25f),
-                        .38f to c2.copy(alpha = 0.10f),
-                        1f to tokens.bg
-                    )
-                )
-        )
+        // Colour wash built from the dominant colour of the four covers, blended downward into
+        // the page so the band never reads as a separate rectangle.
+        IosQuadWash(songs = songs, tokens = tokens)
 
         LazyColumn(
             state = listState,
@@ -884,28 +879,7 @@ private fun IosPlaylistPage(
             )
         ) {
             item(key = "back") {
-                Row(
-                    Modifier
-                        .padding(start = 16.dp)
-                        .clip(CircleShape)
-                        .background(tokens.chip)
-                        .border(1.dp, tokens.stroke, CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onBack() }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_xvox_arrow_left),
-                        contentDescription = "Back",
-                        tint = tokens.text,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Liked", color = tokens.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
+                IosLibBackChip("Liked", tokens, onBack)
             }
 
             item(key = "head") {
@@ -1019,11 +993,11 @@ private fun IosPlaylistPage(
                         Icon(
                             painter = painterResource(R.drawable.ic_xvox_shuffle),
                             contentDescription = null,
-                            tint = tokens.text,
+                            tint = tokens.accent,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(7.dp))
-                        Text("Shuffle", color = tokens.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Shuffle", color = tokens.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1076,7 +1050,7 @@ private fun IosPlaylistPage(
     }
 }
 
-/** Numbered rows: index tile, title/artist, duration and a heart. */
+/** Song cards: cover, title over artist, a heart and the duration. No index numbers. */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedSongs(
     songs: List<Song>,
     data: XvoxLibraryData,
@@ -1088,415 +1062,137 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedSongs(
     queue: List<Song>
 ) {
     items(songs, key = { "psong_${it.id}" }) { song ->
-        val current = song.id == data.currentSongId
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .height(56.dp)
-                .clickable(
-                    interactionSource = MutableInteractionSource(),
-                    indication = null
-                ) {
-                    if (current) onTogglePlay() else onPlay(queue, song)
-                },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (current) tokens.accent else tokens.chip),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "${songs.indexOf(song) + 1}",
-                    color = if (current) Color.White else tokens.secondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    song.title,
-                    color = if (current) tokens.accent else tokens.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    song.artist,
-                    color = tokens.secondary,
-                    fontSize = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                xvoxDurationText(song.duration),
-                color = tokens.tertiary,
-                fontSize = 12.sp
-            )
-            Spacer(Modifier.width(10.dp))
-            Icon(
-                painter = painterResource(
-                    if (song.id in data.likedSongIds) R.drawable.ic_xvox_heart
-                    else R.drawable.ic_xvox_heart_outline
-                ),
-                contentDescription = "Like song",
-                tint = if (song.id in data.likedSongIds) tokens.accent else tokens.tertiary,
-                modifier = Modifier
-                    .size(18.dp)
-                    .clickable(
-                        interactionSource = MutableInteractionSource(),
-                        indication = null
-                    ) { onToggleLike(song) }
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                painter = painterResource(R.drawable.ic_xvox_more),
-                contentDescription = "Options",
-                tint = tokens.tertiary,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clickable(
-                        interactionSource = MutableInteractionSource(),
-                        indication = null
-                    ) { onSongOptions(song) }
-            )
-        }
+        IosSongCard(
+            song = song,
+            current = song.id == data.currentSongId,
+            playing = data.isPlaying,
+            liked = song.id in data.likedSongIds,
+            tokens = tokens,
+            onClick = { if (song.id == data.currentSongId) onTogglePlay() else onPlay(queue, song) },
+            onToggleLike = { onToggleLike(song) },
+            onOptions = { onSongOptions(song) }
+        )
     }
 }
 
-/* ───────────────────────── preview sheet ───────────────────────── */
-
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun IosPlaylistSheet(
-    playlist: XvoxPlaylist,
-    songs: List<Song>,
+private fun IosSongCard(
+    song: Song,
+    current: Boolean,
+    playing: Boolean,
+    liked: Boolean,
     tokens: IosLibTokens,
-    onClose: () -> Unit,
-    onOpenPage: () -> Unit,
-    onPlay: (List<Song>, Song) -> Unit
+    onClick: () -> Unit,
+    onToggleLike: () -> Unit,
+    onOptions: () -> Unit
 ) {
-    val (c1, c2) = remember(playlist.id) { xvoxCoverGradient(playlist.name + "sheet") }
-    val highlight = remember(songs, playlist.id) {
-        if (songs.isEmpty()) null else songs[(playlist.name.hashCode() and 0x7FFFFFFF) % songs.size]
-    }
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-            .background(tokens.card)
-            .border(1.dp, tokens.stroke, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-            .padding(bottom = LocalXvoxBottomInset.current + 16.dp)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(tokens.chip.copy(alpha = if (current) 1f else .55f))
+            .border(1.dp, tokens.stroke, RoundedCornerShape(14.dp))
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = onOptions,
+                onClick = onClick
+            )
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .width(36.dp)
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(tokens.tertiary)
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.linearGradient(listOf(c1, c2)))
+            Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)).background(tokens.chip)
+        ) {
+            XvoxSongArtwork(artwork = song.artworkUri, requestSize = 220, modifier = Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(
+                song.title,
+                color = if (current) tokens.accent else tokens.text,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "PLAYLIST · ${songs.size} SONGS",
-                    color = tokens.tertiary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    playlist.name,
-                    color = tokens.text,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(tokens.chip)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onClose() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_xvox_close),
-                    contentDescription = "Close",
-                    tint = tokens.text,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
+            // Tight hierarchy: artist sits right under the title, now-playing under that.
+            Text(
+                buildString {
+                    append(song.artist.ifBlank { "Unknown artist" })
+                    if (current && playing) append("  ·  Now playing")
+                },
+                color = if (current && playing) tokens.accent else tokens.secondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-
-        if (highlight != null) {
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(tokens.accent.copy(alpha = 0.16f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onPlay(songs, highlight) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_xvox_sparkle),
-                    contentDescription = null,
-                    tint = tokens.accent,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    "Random Song Highlight · ${highlight.title}",
-                    color = tokens.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Column(Modifier.fillMaxWidth()) {
-            songs.take(6).forEachIndexed { index, song ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onPlay(songs, song) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        song.title,
-                        color = tokens.text,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        xvoxDurationText(song.duration),
-                        color = tokens.tertiary,
-                        fontSize = 12.sp
-                    )
-                }
-                if (index != songs.take(6).lastIndex) {
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.hairline))
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Row(
+        Text(
+            "%d:%02d".format((song.duration / 1000) / 60, (song.duration / 1000) % 60),
+            color = tokens.tertiary,
+            fontSize = 11.5.sp
+        )
+        Box(
             Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(tokens.chip)
-                .border(1.dp, tokens.stroke, RoundedCornerShape(14.dp))
+                .size(34.dp)
+                .clip(CircleShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onOpenPage() },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+                    indication = null,
+                    onClick = onToggleLike
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Text("Open playlist", color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Icon(
+                painter = painterResource(if (liked) R.drawable.ic_xvox_heart else R.drawable.ic_xvox_heart_outline),
+                contentDescription = if (liked) "Unlike" else "Like",
+                tint = if (liked) tokens.accent else tokens.tertiary,
+                modifier = Modifier.size(17.dp)
+            )
         }
     }
 }
 
-/* ───────────────────────── banner ───────────────────────── */
-
+/** The playlist wash: four dominant cover colours, blended all the way down into the page. */
 @Composable
-private fun IosStatusBanner(text: String, tokens: IosLibTokens, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        color = tokens.text,
-        fontSize = 12.5.sp,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            .clip(CircleShape)
-            .background(tokens.card)
-            .border(1.dp, tokens.stroke, CircleShape)
-            .padding(horizontal = 16.dp, vertical = 9.dp)
+private fun IosQuadWash(songs: List<Song>, tokens: IosLibTokens) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val loader = remember(context) { com.xvox.music.player.nowplaying.XvoxArtworkPaletteLoader(context) }
+    val tints = remember(songs) { androidx.compose.runtime.mutableStateListOf<Color>() }
+    LaunchedEffect(songs.take(4).map { it.id }) {
+        tints.clear()
+        songs.take(4).forEach { song ->
+            tints.add(
+                runCatching {
+                    loader.load(song.artworkUri, song.xvoxArtworkPaletteKey())
+                }.getOrDefault(tokens.accent)
+            )
+        }
+    }
+    val stops = if (tints.isEmpty()) listOf(tokens.accent, tokens.accent) else tints.toList()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    // Uneven stops on purpose: the four colours land at different heights, so the
+                    // band never reads as one flat block sitting on top of the page.
+                    colorStops = arrayOf(
+                        0f to stops[0].copy(alpha = .34f),
+                        .16f to stops.getOrNull(1)?.copy(alpha = .26f) ?: stops[0].copy(alpha = .26f),
+                        .27f to stops.getOrNull(2)?.copy(alpha = .16f) ?: stops[0].copy(alpha = .16f),
+                        .34f to stops.getOrNull(3)?.copy(alpha = .10f) ?: stops[0].copy(alpha = .10f),
+                        .62f to tokens.bg.copy(alpha = .92f),
+                        1f to tokens.bg
+                    )
+                )
+            )
     )
 }
 
-/* ───────────────────────── Recent / Liked / Playlists pages ───────────────────────── */
-
-@Composable
-private fun IosLibBackChip(label: String, tokens: IosLibTokens, onBack: () -> Unit) {
-    Row(
-        Modifier
-            .padding(start = 16.dp)
-            .clip(CircleShape)
-            .background(tokens.chip)
-            .border(1.dp, tokens.stroke, CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onBack() }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_xvox_arrow_left),
-            contentDescription = "Back",
-            tint = tokens.text,
-            modifier = Modifier.size(14.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = tokens.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-/** A plain song list page (Recent Played, Liked) with Play / Shuffle. */
-@Composable
-private fun IosSongsPage(
-    title: String,
-    songs: List<Song>,
-    data: XvoxLibraryData,
-    tokens: IosLibTokens,
-    onBack: () -> Unit,
-    onPlay: (List<Song>, Song) -> Unit,
-    onTogglePlay: () -> Unit,
-    onToggleLike: (Song) -> Unit,
-    onSongOptions: (Song) -> Unit
-) {
-    Box(Modifier.fillMaxSize().background(tokens.bg).clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null
-    ) { }) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp,
-                bottom = LocalXvoxBottomInset.current + 28.dp
-            )
-        ) {
-            item(key = "back") { IosLibBackChip("Library", tokens, onBack) }
-            item(key = "head") {
-                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 14.dp)) {
-                    Text(
-                        title,
-                        color = tokens.text,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.9).sp
-                    )
-                    Text(
-                        "${songs.size} songs",
-                        color = tokens.tertiary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-            }
-            item(key = "actions") {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(tokens.accent)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { songs.firstOrNull()?.let { onPlay(songs, it) } },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_xvox_play),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text("Play", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(tokens.chip)
-                            .border(1.dp, tokens.stroke, RoundedCornerShape(16.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                val shuffled = songs.shuffled()
-                                shuffled.firstOrNull()?.let { onPlay(shuffled, it) }
-                            },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_xvox_shuffle),
-                            contentDescription = null,
-                            tint = tokens.text,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text("Shuffle", color = tokens.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            item(key = "gap") { Spacer(Modifier.height(18.dp)) }
-            if (songs.isEmpty()) item(key = "empty") { IosLibEmptyRow("Nothing here yet.", tokens) }
-            itemsIndexedSongs(
-                songs = songs,
-                data = data,
-                tokens = tokens,
-                onPlay = onPlay,
-                onTogglePlay = onTogglePlay,
-                onToggleLike = onToggleLike,
-                onSongOptions = onSongOptions,
-                queue = songs
-            )
-        }
-    }
-}
-
-/** Every playlist in one list; a tap opens that playlist's own page. */
 @Composable
 private fun IosPlaylistsPage(
     playlists: List<XvoxPlaylist>,

@@ -107,7 +107,7 @@ fun StageSearchPage(
     }
     val isSearchActive = isFocused || query.text.isNotEmpty()
     val searchAnimationSpec = spring<Float>(dampingRatio = 0.84f, stiffness = 420f)
-    val cancelWidth = 56.dp
+    val cancelWidth = 72.dp
     val cancelGap = 10.dp
     val cancelSpace by animateDpAsState(
         targetValue = if (isSearchActive) cancelWidth + cancelGap else 0.dp,
@@ -231,6 +231,8 @@ fun StageSearchPage(
                                 fontSize = 17.sp,
                                 letterSpacing = (-0.3).sp,
                                 maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Visible,
                                 modifier = Modifier
                                     .padding(start = cancelGap)
                                     .graphicsLayer {

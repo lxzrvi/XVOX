@@ -154,8 +154,9 @@ fun XvoxIosArtists(
         }
     }
 
+    val accent = com.xvox.music.core.design.theme.XvoxTheme.colors.primaryAccent
     val ordered = remember(artists) { artists.sortedBy { it.name.lowercase() } }
-    val rows = remember(ordered) { ordered.chunked(3) }
+    val rows = remember(ordered) { ordered.chunked(ArtistColumns) }
     val selected = selectedName?.let { name -> ordered.firstOrNull { it.name == name } }
 
     BackHandler(enabled = selected != null) { selectedName = null }
@@ -164,7 +165,7 @@ fun XvoxIosArtists(
     fun rowForLetter(letter: String): Int {
         val index = ordered.indexOfFirst { it.name.firstOrNull()?.uppercaseChar()?.toString() == letter }
         if (index < 0) return -1
-        return index / 3
+        return index / ArtistColumns
     }
 
     fun jump(letter: String) {
@@ -187,26 +188,7 @@ fun XvoxIosArtists(
                     Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(t.chip)
-                            .border(1.dp, t.stroke, CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { scope.launch { list.animateScrollToItem(0) } },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_xvox_arrow_left),
-                            contentDescription = "Back to top",
-                            tint = t.text,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
+                    // No back arrow on a tab: the title leads, and a shuffle pill plays any artist.
                     Text(
                         "Artists",
                         color = t.text,
@@ -215,8 +197,35 @@ fun XvoxIosArtists(
                         letterSpacing = (-0.8).sp,
                         modifier = Modifier.weight(1f)
                     )
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(t.chip)
+                            .border(1.dp, t.stroke, CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                val pool = ordered.flatMap { it.songs }.shuffled()
+                                pool.firstOrNull()?.let { first ->
+                                    onPlay(pool, first)
+                                    toast = "Shuffling all artists"
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_xvox_shuffle),
+                            contentDescription = "Shuffle all artists",
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle", color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     // The Stage floats the shared profile button in this corner.
-                    Spacer(Modifier.size(44.dp))
+                    Spacer(Modifier.size(8.dp))
                 }
             }
 
@@ -225,8 +234,8 @@ fun XvoxIosArtists(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         chunk.forEach { artist ->
                             IosArtistTile(
@@ -237,8 +246,8 @@ fun XvoxIosArtists(
                                 onOpen = { selectedName = artist.name }
                             )
                         }
-                        if (chunk.size < 3) {
-                            repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
+                        if (chunk.size < ArtistColumns) {
+                            repeat(ArtistColumns - chunk.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -398,6 +407,8 @@ fun XvoxIosArtists(
         }
     }
 }
+
+private const val ArtistColumns = 4
 
 /* ───────────────────────── tiles ───────────────────────── */
 
