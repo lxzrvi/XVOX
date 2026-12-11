@@ -130,15 +130,19 @@ fun XvoxNpMenu(
     val ink = if (material) theme.primaryText else Color.White
     val tint = if (material) theme.background.copy(alpha = .78f) else Color.Black.copy(alpha = .46f)
     val line = ink.copy(alpha = .14f)
-    val iosPlate = rememberXvoxPlate(.38f)
+    val iosPlate = rememberXvoxPlate()
     val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier
             .fillMaxSize()
             .pointerInput(Unit) { detectTapGestures { close() } }
-            .background(Color.Black.copy(alpha = .22f * progress.value.coerceIn(0f, 1f)))
+            .then(
+                if (material) Modifier.background(Color.Black.copy(alpha = .22f * progress.value.coerceIn(0f, 1f)))
+                else Modifier
+            )
     ) {
+        if (!material) XvoxCardScrim(progress = { progress.value })
         val tallest = maxHeight * .78f
         val plateModifier = Modifier
             .align(Alignment.BottomEnd)

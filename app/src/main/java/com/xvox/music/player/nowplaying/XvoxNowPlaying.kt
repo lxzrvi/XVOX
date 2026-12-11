@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -337,10 +338,20 @@ fun XvoxNowPlaying(
     // Audio output.
     val infoRequest = XvoxIosInfoSheet.request
     var outputSheetOpen by remember { mutableStateOf(false) }
+    var sleepPickerOpen by remember { mutableStateOf(false) }
+    val latestSongOptions by androidx.compose.runtime.rememberUpdatedState(onSongOptions)
     var queueBoxOpen by remember { mutableStateOf(false) }
     // iOS and Material draw their own queue and menu inside the player.
     val altStyle = settingsState.nowPlayingLayout == "ios" || settingsState.nowPlayingLayout == "material"
     val iosLayout = settingsState.nowPlayingLayout == "ios"
+    // iOS cards blur the player through Haze, like the held song menu blurs its page. Without
+    // page capture (graphics guard) they fall back to the old real blur of the whole player.
+    val npHaze = remember { dev.chrisbanes.haze.HazeState() }
+    val cardHaze = iosLayout && !com.xvox.music.core.XvoxGraphicsGuard.safe.value
+    androidx.compose.runtime.DisposableEffect(cardHaze, npHaze) {
+        if (cardHaze) XvoxCardBackdrop.haze = npHaze
+        onDispose { if (XvoxCardBackdrop.haze === npHaze) XvoxCardBackdrop.haze = null }
+    }
     val menuGlass = com.styropyr0.prismal.sources.rememberPrismalGlassLayer()
     LaunchedEffect(queueBoxOpen) { onQueueVisibility(queueBoxOpen) }
     // Real (RenderEffect) blur of the whole player while an option sheet is open: smooth, not
@@ -350,7 +361,7 @@ fun XvoxNowPlaying(
     // shader plate over the unblurred player, exactly as before.
     val iosCardOpen = iosLayout && (altMenu.open || infoRequest != null || outputSheetOpen)
     val npSheetBlur by animateDpAsState(
-        targetValue = if ((activeSettingsBox != null || (queueBoxOpen && !altStyle) || iosCardOpen) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
+        targetValue = if ((activeSettingsBox != null || (queueBoxOpen && !altStyle) || (iosCardOpen && !cardHaze)) && npGlassOn && android.os.Build.VERSION.SDK_INT >= 31) 14.dp else 0.dp,
         animationSpec = androidx.compose.animation.core.tween(260),
         label = "npSheetBlur"
     )
@@ -594,7 +605,8 @@ fun XvoxNowPlaying(
             val v = dragSpeed[0]
             dragSpeed[0] = 0f
             if (v < -700f) returnToRest(v)
-            else if (v > 900f || screenY > screenHeight * 0.2f) dismiss(v)
+            // A flick closes only after it has really travelled; a light touch springs back.
+            else if (screenY > screenHeight * 0.26f || (v > 1200f && screenY > screenHeight * 0.07f)) dismiss(v)
             else returnToRest(v)
         }
     }
@@ -756,7 +768,7 @@ fun XvoxNowPlaying(
 
     // One action set for the iOS page, the Material page and the three-dot plate: declared here,
     // above the player surface, so the plate (a sibling of the blurred layer) can use it too.
-    val altActions = remember(song, isLiked, isLyricsShowing, altStyle, iosLayout) {
+    val altActions = remember(song, isLiked, isLyricsShowing, altStyle, iosLayout, currentIndex) {
         XvoxAltNpActions(
             onClose = { dismiss() },
             onMore = { openSettingsBox("Style") },
@@ -770,7 +782,12 @@ fun XvoxNowPlaying(
             onOutput = { outputSheetOpen = true },
             onPrevious = { altNavigate(-1) },
             onNext = { altNavigate(1) },
-            onOpenMenu = { altMenu.show() },
+            // Material: the three dots are the song's own options sheet; iOS keeps its plate.
+            onOpenMenu = {
+                val options = latestSongOptions
+                if (altStyle && !iosLayout && options != null) options(song, currentIndex) else altMenu.show()
+            },
+            onSleepTimer = { sleepPickerOpen = true },
             onTogglePlay = onTogglePlay,
             onSeek = onSeek,
             onOpenLyrics = { queueBoxOpen = false; setMode(1) },
@@ -971,8 +988,14 @@ fun XvoxNowPlaying(
                             screenY = (screenY + dy).coerceAtLeast(0f)
                             val now = System.nanoTime()
                             val dt = (now - dragClock[0]) / 1_000_000_000f
-                            dragSpeed[0] = if (dragClock[0] != 0L && dt in .001f..0.1f) dragSpeed[0] * .55f + (dy / dt) * .45f else 0f
-                            dragClock[0] = now
+                            // Speed only from events a few ms apart: a tiny dt used to turn a
+                            // 2px wobble into a huge fake fling that closed the player.
+                            if (dragClock[0] == 0L) {
+                                dragClock[0] = now
+                            } else if (dt >= .008f) {
+                                dragSpeed[0] = if (dt <= .1f) dragSpeed[0] * .6f + (dy / dt) * .4f else 0f
+                                dragClock[0] = now
+                            }
                         },
                         onEnd = { dragClock[0] = 0L; finishDragDismissal() },
                         onCancel = { returnToRest() },
@@ -1062,6 +1085,7 @@ fun XvoxNowPlaying(
                 // Recorded only while the Material plate is up: it is the one surface that still
                 // samples a layer instead of relying on the player's real blur.
                 .then(if (altMenu.open && !iosLayout) Modifier.prismalGlassLayer(menuGlass) else Modifier)
+                .then(if (cardHaze) Modifier.hazeSource(npHaze) else Modifier)
         ) {
         // This sibling is the sole capture source for Now Playing top chrome. It contains the
         // literal player backdrop and responds to cover/palette changes, but never captures the
@@ -1948,6 +1972,34 @@ fun XvoxNowPlaying(
                                 fontSize = 12.sp
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        if (sleepPickerOpen) {
+            XvoxBox(
+                onDismiss = { sleepPickerOpen = false },
+                title = "Sleep timer",
+                modifier = Modifier.zIndex(75f)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    listOf<Int?>(15, 30, 45, 60, null).forEach { minutes ->
+                        Text(
+                            if (minutes == null) "Turn off" else "$minutes minutes",
+                            color = colors.primaryText,
+                            fontSize = 16.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    onSleepTimer?.invoke(minutes)
+                                    sleepPickerOpen = false
+                                }
+                                .padding(horizontal = 22.dp, vertical = 14.dp)
+                        )
                     }
                 }
             }

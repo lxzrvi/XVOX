@@ -127,7 +127,9 @@ class XvoxAltNpActions(
     val onCloseLyrics: () -> Unit,
     val onLyricsSettings: () -> Unit,
     /** Opens the BitChord-style three-dot plate hosted by Now Playing itself. */
-    val onOpenMenu: () -> Unit
+    val onOpenMenu: () -> Unit,
+    /** Material's sleep-timer button, between lyrics and the three dots. */
+    val onSleepTimer: () -> Unit = {}
 )
 
 /** (modifier, horizontalInset, contentPadding, pageSpacing, corner, depth) -> the shared cover pager. */
@@ -1262,6 +1264,10 @@ private fun MaterialControls(
                     ButtonPlace.FIRST, onClick = actions.onOpenLyrics
                 )
                 ExpressiveButton(
+                    R.drawable.ic_xvox_timer, palette.light, palette.chip, 46.dp, Modifier.width(50.dp),
+                    ButtonPlace.MIDDLE, onClick = actions.onSleepTimer
+                )
+                ExpressiveButton(
                     R.drawable.ic_xvox_more, palette.light, palette.chip, 46.dp, Modifier.width(50.dp),
                     ButtonPlace.LAST, onClick = actions.onOpenMenu
                 )
@@ -1500,7 +1506,9 @@ private fun MaterialPlayer(
                         // Output and queue as one split pair.
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             ExpressiveButton(R.drawable.ic_xvox_ios_airplay, palette.light, palette.chip, 44.dp, Modifier.width(48.dp), ButtonPlace.FIRST, onClick = actions.onOutput)
-                            ExpressiveButton(R.drawable.ic_xvox_queue, palette.light, palette.chip, 44.dp, Modifier.width(48.dp), ButtonPlace.LAST, onClick = actions.onQueue)
+                            ExpressiveButton(R.drawable.ic_xvox_queue, palette.light, palette.chip, 44.dp, Modifier.width(48.dp), ButtonPlace.MIDDLE, onClick = actions.onQueue)
+                            // Layout and background, right of the queue.
+                            ExpressiveButton(R.drawable.ic_xvox_settings, palette.light, palette.chip, 44.dp, Modifier.width(48.dp), ButtonPlace.LAST, onClick = actions.onMore)
                         }
                     }
                     Spacer(Modifier.height(30.dp + size0))

@@ -215,18 +215,29 @@ internal fun MaterialProtoChrome(
                         var axis = 0 // 0 = undecided, 1 = vertical (sheet), 2 = horizontal (song)
                         var travel = 0f
                         val step = 56.dp.toPx()
-                        fun reset() { axis = 0; travel = 0f }
+                        var vy = 0f
+                        var lastT = 0L
+                        fun reset() { axis = 0; travel = 0f; vy = 0f; lastT = 0L }
                         fun settleSheet() {
+                            val flick = vy
                             scope.launch {
-                                val open = XvoxSheetLink.progress > .35f
+                                val p0 = XvoxSheetLink.progress
+                                // One swipe is enough: a short pull opens, a flick up always opens,
+                                // a flick down always closes.
+                                val open = when {
+                                    flick < -450f -> p0 > .02f
+                                    flick > 450f -> false
+                                    else -> p0 > .22f
+                                }
+                                val travelPx = if (top > 100f) top else fallbackTravel
                                 // Animate the shared progress itself, so the sheet, the bar and the
-                                // tab bar all settle on the very same frame.
+                                // tab bar all settle on the very same frame, carrying the finger's speed.
                                 androidx.compose.animation.core.animate(
-                                    initialValue = XvoxSheetLink.progress,
+                                    initialValue = p0,
                                     targetValue = if (open) 1f else 0f,
-                                    animationSpec = if (open) tween(180)
-                                    else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
-                                ) { v, _ -> XvoxSheetLink.progress = v }
+                                    initialVelocity = -flick / travelPx,
+                                    animationSpec = spring(dampingRatio = 1f, stiffness = if (open) 420f else Spring.StiffnessMedium)
+                                ) { v, _ -> XvoxSheetLink.progress = v.coerceIn(0f, 1f) }
                                 drag.snapTo(XvoxSheetLink.progress)
                                 XvoxSheetLink.active = false
                                 // Open: Now Playing now owns the position and keeps progress at 1.
@@ -263,6 +274,14 @@ internal fun MaterialProtoChrome(
                             }
                         ) { change, delta ->
                             change.consume()
+                            run {
+                                val nowT = change.uptimeMillis
+                                if (lastT == 0L) lastT = nowT
+                                else {
+                                    val dtS = (nowT - lastT) / 1000f
+                                    if (dtS >= .008f) { vy = vy * .6f + (delta.y / dtS) * .4f; lastT = nowT }
+                                }
+                            }
                             if (axis == 0) {
                                 axis = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) 2 else 1
                                 if (axis == 1) {
@@ -402,14 +421,24 @@ private fun deepAccent(accent: Color, light: Boolean): Color =
 internal fun Modifier.miniSheetPull(mini: XvoxMini, top: () -> Float): Modifier = composed {
     val scope = rememberCoroutineScope()
     val fallback = with(LocalDensity.current) { 320.dp.toPx() }
+    val vel = remember { FloatArray(1) }
+    val lastT = remember { LongArray(1) }
     fun settle(forceClose: Boolean) {
+        val flick = vel[0]
         scope.launch {
-            val open = !forceClose && XvoxSheetLink.progress > .35f
+            val p0 = XvoxSheetLink.progress
+            val open = !forceClose && when {
+                flick < -450f -> p0 > .02f
+                flick > 450f -> false
+                else -> p0 > .22f
+            }
+            val travelPx = top().let { if (it > 100f) it else fallback }
             androidx.compose.animation.core.animate(
-                initialValue = XvoxSheetLink.progress,
+                initialValue = p0,
                 targetValue = if (open) 1f else 0f,
-                animationSpec = if (open) tween(180) else spring(dampingRatio = .85f, stiffness = Spring.StiffnessMedium)
-            ) { v, _ -> XvoxSheetLink.progress = v }
+                initialVelocity = -flick / travelPx,
+                animationSpec = spring(dampingRatio = 1f, stiffness = if (open) 420f else Spring.StiffnessMedium)
+            ) { v, _ -> XvoxSheetLink.progress = v.coerceIn(0f, 1f) }
             XvoxSheetLink.active = false
             if (!open) mini.onDismiss()
         }
@@ -417,6 +446,8 @@ internal fun Modifier.miniSheetPull(mini: XvoxMini, top: () -> Float): Modifier 
     pointerInput(mini) {
         detectVerticalDragGestures(
             onDragStart = {
+                vel[0] = 0f
+                lastT[0] = 0L
                 XvoxSheetLink.active = true
                 mini.onClick()
             },
@@ -424,6 +455,12 @@ internal fun Modifier.miniSheetPull(mini: XvoxMini, top: () -> Float): Modifier 
             onDragCancel = { settle(true) }
         ) { change, dy ->
             change.consume()
+            val nowT = change.uptimeMillis
+            if (lastT[0] == 0L) lastT[0] = nowT
+            else {
+                val dtS = (nowT - lastT[0]) / 1000f
+                if (dtS >= .008f) { vel[0] = vel[0] * .6f + (dy / dtS) * .4f; lastT[0] = nowT }
+            }
             val travel = top().let { if (it > 100f) it else fallback }
             XvoxSheetLink.progress = (XvoxSheetLink.progress - dy / travel).coerceIn(0f, 1f)
         }

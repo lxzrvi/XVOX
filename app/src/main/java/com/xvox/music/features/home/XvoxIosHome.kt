@@ -141,6 +141,7 @@ fun rememberIosSongOptions(
             isLiked = song.id in library.likedSongIds,
             viewModel = viewModel,
             playerViewModel = playerViewModel,
+            ios = true,
             playlists = library.playlists,
             songs = library.songs,
             deleteLauncher = deleteLauncher,

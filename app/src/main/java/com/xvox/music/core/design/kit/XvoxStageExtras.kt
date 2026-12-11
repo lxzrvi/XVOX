@@ -368,25 +368,6 @@ private fun StageNowPlayingContent(
         exit = ExitTransition.None,
         modifier = modifier
             .fillMaxSize()
-            // A pull down from the top of the screen closes Now Playing. It only watches (never
-            // consumes), so scrolling and the player's own gestures keep working.
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val topZone = down.position.y < size.height * .4f
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        val dy = change.position.y - down.position.y
-                        val dx = change.position.x - down.position.x
-                        if (!queueShown.get() && topZone && dy > size.height * .16f && dy > kotlin.math.abs(dx) * 1.6f) {
-                            playerVm.closeNowPlaying()
-                            break
-                        }
-                    }
-                }
-            }
     ) {
         ProvideXvoxNowPlayingChrome {
             XvoxNowPlaying(

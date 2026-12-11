@@ -65,6 +65,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xvox.music.R
+import androidx.compose.ui.draw.drawBehind
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import dev.chrisbanes.haze.materials.HazeMaterials
 import com.xvox.music.core.model.Song
 import com.xvox.music.core.ui.blur.xvoxGlassRim
 import com.xvox.music.core.ui.effects.XvoxPlateColors
@@ -104,6 +111,40 @@ private val SheetSecondary: Color @Composable get() = SheetPlate.secondary
 private val SheetInk: Color @Composable get() = SheetPlate.ink
 private val SheetFill: Color @Composable get() = SheetPlate.ink.copy(alpha = .94f)
 
+/**
+ * What the iOS cards blur. Now Playing sets this to its own layer while it is on screen; with no
+ * player up, the cards blur the live page like the held song menu does.
+ */
+object XvoxCardBackdrop {
+    var haze: HazeState? = null
+}
+
+/**
+ * The held song menu's page treatment, unchanged: Haze ultra-thin over the live layer, dimmed by
+ * the theme's own scrim colour.
+ */
+@OptIn(ExperimentalHazeApi::class, ExperimentalHazeMaterialsApi::class)
+@Composable
+internal fun XvoxCardScrim(progress: () -> Float, modifier: Modifier = Modifier) {
+    val colors = com.xvox.music.core.design.theme.XvoxTheme.colors
+    val dark = !colors.isLight
+    val haze = XvoxCardBackdrop.haze ?: com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze
+    val scrimColor = if (colors.isLight) colors.primaryText else colors.background
+    Box(
+        modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
+            .then(
+                if (haze != null) {
+                    Modifier.hazeEffect(state = haze, style = HazeMaterials.ultraThin(colors.background)) {
+                        inputScale = HazeInputScale.Fixed(0.33f)
+                    }
+                } else Modifier
+            )
+            .drawBehind { drawRect(scrimColor, alpha = if (dark) .30f else .10f) }
+    )
+}
+
 /** Shared card + scrim + drag-to-dismiss presentation for both sheets. */
 @Composable
 private fun IosSheetFrame(
@@ -111,7 +152,7 @@ private fun IosSheetFrame(
     onClose: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    val plate = rememberXvoxPlate(.38f)
+    val plate = rememberXvoxPlate()
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
@@ -135,12 +176,9 @@ private fun IosSheetFrame(
     val shown = (progress.value * (1f - drop * .55f)).coerceIn(0f, 1f)
 
     Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = (progress.value * (1f - drop * .7f)).coerceIn(0f, 1f) }
-                .background(Color(0x2409090B))
-                .pointerInput(Unit) { detectTapGestures { close() } }
+        XvoxCardScrim(
+            progress = { progress.value * (1f - drop * .7f) },
+            modifier = Modifier.pointerInput(Unit) { detectTapGestures { close() } }
         )
         Column(
             Modifier
