@@ -1018,10 +1018,9 @@ fun XvoxNowPlaying(
                             scope.launch { upStretch.snapTo(damped) }
                         } else null,
                         onUpEnd = {
-                            // A real pull, not the tail of a flick: the stretch has to be held.
-                            val open = upStretch.value > 110f
+                            // The queue has its own button; swiping up here only stretched the card
+                            // and could open a sheet the gesture never asked for.
                             scope.launch {
-                                if (open) openQueue()
                                 upStretch.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .6f, stiffness = 380f))
                             }
                         }
@@ -1367,7 +1366,7 @@ fun XvoxNowPlaying(
                             isLiked = isLiked,
                             isInPlaylist = isInPlaylist,
                             onTimer = { onTimer?.invoke() },
-                            onQueue = { onQueue?.invoke() },
+                            onQueue = { openQueue() },
                             onInfo = { onInfo?.invoke() },
                             onToggleLiked = { onToggleLiked?.invoke() },
                             onStarPlaylist = { onStarPlaylist?.invoke() },
@@ -1721,7 +1720,7 @@ fun XvoxNowPlaying(
                             isLiked = isLiked,
                             isInPlaylist = isInPlaylist,
                             onTimer = { onTimer?.invoke() },
-                            onQueue = { onQueue?.invoke() },
+                            onQueue = { openQueue() },
                             onInfo = { onInfo?.invoke() },
                             onToggleLiked = { onToggleLiked?.invoke() },
                             onStarPlaylist = { onStarPlaylist?.invoke() },

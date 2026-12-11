@@ -75,8 +75,24 @@ import kotlinx.coroutines.launch
  * instead of starting a second animation once the bar lets go.
  */
 class XvoxSheetDragLink {
+    private var rawActive by mutableStateOf(false)
+    private var lastWrite = 0L
+
     /** The finger is currently holding the sheet. */
-    var active by mutableStateOf(false)
+    var active: Boolean
+        get() = rawActive
+        set(value) {
+            rawActive = value
+            if (value) lastWrite = System.nanoTime()
+        }
+
+    /**
+     * True only while a gesture is actually driving the link: the drag flag is up *and* something
+     * wrote to it in the last couple of seconds. A release callback that never ran (a cancelled
+     * coroutine, a pointer that left) can leave [active] up for good; asking this instead of the
+     * flag means a dead gesture can no longer freeze the chrome.
+     */
+    fun holding(): Boolean = rawActive && System.nanoTime() - lastWrite < 2_500_000_000L
 
     private var raw by mutableStateOf(0f)
 
@@ -90,7 +106,10 @@ class XvoxSheetDragLink {
     var progress: Float
         get() = raw
         set(value) {
-            if (value.isFinite()) raw = value.coerceIn(0f, 1f)
+            if (value.isFinite()) {
+                raw = value.coerceIn(0f, 1f)
+                lastWrite = System.nanoTime()
+            }
         }
 }
 

@@ -361,12 +361,41 @@ private fun StageNowPlayingContent(
         ?: home.songs.firstOrNull { it.id == player.currentSongId }
         ?: return
     BackHandler(enabled = player.nowPlayingVisible) { playerVm.closeNowPlaying() }
-    // The bottom chrome reads its position from this one link. Keep the resting value honest:
-    // open when the player is up, closed when it is not. Only ever applied when no finger holds it,
-    // so a drag in flight is never interrupted.
-    LaunchedEffect(player.nowPlayingVisible) {
+    // Chrome keeper. The Mini Player and the tab bar are drawn from one shared sheet link, so a
+    // link that gets stranded takes both of them away and only a restart brings them back. Two
+    // things strand it: a drag that outlived its gesture, and a full player that was prepared but
+    // never became visible (mounted just below the viewport, so the page is visible but the chrome
+    // believes the player is up). Both are repaired here, from the player's own state.
+    val npVisibleNow by androidx.compose.runtime.rememberUpdatedState(player.nowPlayingVisible)
+    val npPreparedNow by androidx.compose.runtime.rememberUpdatedState(player.nowPlayingPrepared)
+    LaunchedEffect(Unit) {
         val link = com.lxzrvi.xvox.ui.XvoxSheetLink
-        if (!link.active) link.progress = if (player.nowPlayingVisible) 1f else 0f
+        var stranded = 0
+        var ghost = 0
+        while (true) {
+            kotlinx.coroutines.delay(400)
+            if (link.holding()) {
+                stranded = 0
+                ghost = 0
+                continue
+            }
+            val visible = npVisibleNow
+            val prepared = npPreparedNow
+            val wrong = if (visible) link.progress < .02f else link.progress > .02f
+            stranded = if (wrong) stranded + 1 else 0
+            if (stranded >= 2) {
+                stranded = 0
+                link.active = false
+                link.progress = if (visible) 1f else 0f
+            }
+            // Prepared without being visible is not a resting state: no finger is down, so the
+            // handoff it was prepared for never happened. Release it.
+            ghost = if (prepared && !visible) ghost + 1 else 0
+            if (ghost >= 3) {
+                ghost = 0
+                playerVm.closeNowPlaying()
+            }
+        }
     }
     val queueShown = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val songOptions = com.xvox.music.features.home.rememberMaterialSongOptions(playerVm, homeVm)
