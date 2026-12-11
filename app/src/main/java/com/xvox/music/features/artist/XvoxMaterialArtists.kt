@@ -280,9 +280,6 @@ fun XvoxMaterialArtists(
             tint = t.pageBg,
             shown = { bandAlpha },
             modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp),
-            label = "Artists",
-            labelColor = t.onSurface,
-            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
         )
 
         val currentLetter by remember(letterIndex) {

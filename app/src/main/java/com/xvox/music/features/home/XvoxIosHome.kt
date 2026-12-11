@@ -216,7 +216,9 @@ fun XvoxIosHome(
     val scrim = animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "iosScrim").value
     val haze = remember { HazeState() }
 
-    val picks = remember(songs) { iosPicks(songs, 6) }
+    // A new shuffle every time the page is opened: the picks are not the same six every launch.
+    val pickSeed = remember { kotlin.random.Random.nextInt() }
+    val picks = remember(songs, pickSeed) { iosPicks(songs, 6, pickSeed) }
     val recentList = remember(recent, picks) { if (recent.isNotEmpty()) recent.take(8) else picks }
     val queue = remember(songs) { songs }
 
@@ -267,7 +269,7 @@ fun XvoxIosHome(
                 }
             }
             item {
-                IosSection(title = "Recent Played", seeAll = "See All", onSeeAll = { showAll = true }) {
+                IosSection(title = "Recent Played", seeAll = null) {
                     if (recentList.isEmpty()) {
                         IosEmpty("Nothing played yet.")
                     } else {
@@ -311,10 +313,7 @@ fun XvoxIosHome(
             haze = haze,
             tint = IosBg,
             shown = { scrim },
-            modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp).zIndex(1f),
-            label = "Home",
-            labelColor = IosInk,
-            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
+            modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp).zIndex(1f)
         )
 
         AnimatedVisibility(
@@ -328,15 +327,16 @@ fun XvoxIosHome(
                 playing = isPlaying,
                 onTap = { song -> if (song.id == currentSongId) onTogglePlay() else onPlay(queue, song) },
                 onMore = onSongOptions,
+                onPlayAll = { song, shuffle -> onPlay(if (shuffle) queue.shuffled() else queue, song) },
                 onBack = { showAll = false }
             )
         }
     }
 }
 
-/** Stable pseudo-random picks, so the row does not reshuffle on every recomposition. */
-private fun iosPicks(songs: List<Song>, count: Int): List<Song> =
-    songs.sortedBy { (it.id * 2654435761L) % 1_000_003L }.take(count)
+/** Stable pseudo-random picks for one opening of the page (the seed is drawn per open). */
+private fun iosPicks(songs: List<Song>, count: Int, seed: Int): List<Song> =
+    songs.sortedBy { ((it.id * 2654435761L) + seed) % 1_000_003L }.take(count)
 
 /* ───────────────────────── header ───────────────────────── */
 
@@ -352,9 +352,9 @@ private fun IosTopBar(name: String) {
             // The mark follows the ink colour, so it is pure black on the light page and white on
             // the dark one instead of staying white on white.
             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(IosInk),
-            modifier = Modifier.size(44.dp)
+            modifier = Modifier.size(58.dp)
         )
-        Spacer(Modifier.size(10.dp))
+        Spacer(Modifier.size(8.dp))
         Column(Modifier.weight(1f)) {
             if (name.isBlank()) {
                 Text(
@@ -482,12 +482,12 @@ private fun IosTopPickCard(song: Song, onOpen: () -> Unit, onOptions: () -> Unit
                 "From ${song.artist}", color = Color.White.copy(alpha = .72f), fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 song.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 iosMeta(song), color = Color.White.copy(alpha = .68f), fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -508,7 +508,7 @@ private fun IosRecentCard(song: Song, onOpen: () -> Unit, onOptions: () -> Unit)
         ) {
             XvoxSongArtwork(artwork = song.artworkUri, requestSize = 400, modifier = Modifier.fillMaxSize())
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             song.title, color = IosInk, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -558,7 +558,7 @@ private fun IosSongRow(
             XvoxSongArtwork(artwork = song.artworkUri, requestSize = 200, modifier = Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 6.dp)) {
                     Text(
                         song.title,
@@ -566,7 +566,7 @@ private fun IosSongRow(
                         fontSize = 14.5.sp, fontWeight = FontWeight.Medium, letterSpacing = (-.2).sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         song.artist, color = IosSecondary, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -601,6 +601,126 @@ private fun Modifier.combinedClickableLong(onLong: () -> Unit, onClick: () -> Un
 
 /* ───────────────────────── all songs page ───────────────────────── */
 
+private enum class IosSort(val label: String) {
+    ABC("ABC"), ZYX("Z – A"), ARTIST("Artist"), NEWEST("Newest"), OLDEST("Oldest")
+}
+
+private fun List<Song>.iosSorted(sort: IosSort): List<Song> = when (sort) {
+    IosSort.ABC -> sortedBy { it.title.lowercase() }
+    IosSort.ZYX -> sortedByDescending { it.title.lowercase() }
+    IosSort.ARTIST -> sortedBy { it.artist.lowercase() }
+    IosSort.NEWEST -> sortedByDescending { it.id }
+    IosSort.OLDEST -> sortedBy { it.id }
+}
+
+/** Play, Shuffle and the sort menu that sit above the All Songs list. */
+@Composable
+private fun IosAllSongsBar(
+    sort: IosSort,
+    onSort: (IosSort) -> Unit,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit
+) {
+    val accent = com.xvox.music.core.design.theme.XvoxTheme.colors.primaryAccent
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ioPill("Play", R.drawable.ic_xvox_play, accent, filled = true, onClick = onPlay)
+            Spacer(Modifier.size(8.dp))
+            ioPill("Shuffle", R.drawable.ic_xvox_shuffle, accent, filled = false, onClick = onShuffle)
+            Spacer(Modifier.weight(1f))
+            ioPill(sort.label, null, accent, filled = false, trailingChevron = true) { menu = !menu }
+        }
+        if (menu) {
+            Column(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 14.dp, top = 44.dp)
+                    .width(150.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (IosLightness()) Color.White else Color(0xFF1C1C1E))
+                    .border(1.dp, IosHairline, RoundedCornerShape(14.dp))
+                    .padding(vertical = 4.dp)
+            ) {
+                IosSort.entries.forEach { option ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (option == sort) accent.copy(alpha = .14f) else Color.Transparent)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSort(option); menu = false }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            when (option) {
+                                IosSort.ABC -> "Title A – Z"
+                                IosSort.ZYX -> "Title Z – A"
+                                IosSort.ARTIST -> "Artist"
+                                IosSort.NEWEST -> "Newest first"
+                                IosSort.OLDEST -> "Oldest first"
+                            },
+                            color = if (option == sort) accent else IosInk,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (option == sort) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IosLightness(): Boolean =
+    com.xvox.music.core.design.theme.XvoxTheme.colors.isLight
+
+@Composable
+private fun ioPill(
+    label: String,
+    icon: Int?,
+    accent: Color,
+    filled: Boolean,
+    trailingChevron: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (filled) accent else accent.copy(alpha = .12f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = if (filled) Color.White else accent,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.size(6.dp))
+        }
+        Text(
+            label,
+            color = if (filled) Color.White else accent,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+        if (trailingChevron) {
+            Spacer(Modifier.size(4.dp))
+            Text("▾", color = if (filled) Color.White else accent, fontSize = 11.sp)
+        }
+    }
+}
+
 @Composable
 private fun IosAllSongsPage(
     songs: List<Song>,
@@ -608,16 +728,19 @@ private fun IosAllSongsPage(
     playing: Boolean,
     onTap: (Song) -> Unit,
     onMore: (Song) -> Unit,
+    onPlayAll: (Song, Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val bottomInset = LocalXvoxBottomInset.current
+    var sort by rememberSaveable { mutableStateOf(IosSort.ABC) }
+    val sorted = remember(songs, sort) { songs.iosSorted(sort) }
     Column(Modifier.fillMaxSize().background(IosBg)) {
         Row(
             Modifier.fillMaxWidth()
                 .padding(
                     start = 6.dp, end = 16.dp,
                     top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                    bottom = 10.dp
+                    bottom = 4.dp
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -626,12 +749,24 @@ private fun IosAllSongsPage(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack),
                 contentAlignment = Alignment.Center
             ) { Icon(IOS_BACK, "Back", tint = IosInk, modifier = Modifier.size(22.dp)) }
-            Text(
-                "All Songs", color = IosInk, fontSize = 18.5.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = (-.3).sp, modifier = Modifier.weight(1f).padding(start = 4.dp)
-            )
-            Text("${songs.size} tracks", color = IosSecondary, fontSize = 12.5.sp)
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(
+                    "All Songs", color = IosInk, fontSize = 18.5.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = (-.3).sp, maxLines = 1
+                )
+                // The count sits directly under the label, not across the row.
+                Text(
+                    "${songs.size} tracks", color = IosSecondary, fontSize = 11.5.sp,
+                    modifier = Modifier.padding(top = 1.dp)
+                )
+            }
         }
+        IosAllSongsBar(
+            sort = sort,
+            onSort = { sort = it },
+            onPlay = { sorted.firstOrNull()?.let { onPlayAll(it, false) } },
+            onShuffle = { sorted.firstOrNull()?.let { onPlayAll(it, true) } }
+        )
         if (songs.isEmpty()) {
             IosEmpty("No songs on this device yet.")
         }
@@ -639,12 +774,12 @@ private fun IosAllSongsPage(
             Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = bottomInset + 24.dp)
         ) {
-            items(songs, key = { it.id }) { song ->
+            items(sorted, key = { it.id }) { song ->
                 IosSongRow(
                     song = song,
                     current = song.id == currentSongId,
                     playing = playing,
-                    last = song.id == songs.last().id,
+                    last = song.id == sorted.last().id,
                     onClick = { onTap(song) },
                     onMore = { onMore(song) }
                 )

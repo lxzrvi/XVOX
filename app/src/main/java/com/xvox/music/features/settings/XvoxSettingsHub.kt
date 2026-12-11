@@ -3,7 +3,9 @@ package com.xvox.music.features.settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -471,6 +473,7 @@ private fun HubTopBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HubRail(
     sections: List<HubSection>,
@@ -479,65 +482,81 @@ private fun HubRail(
     tokens: HubTokens,
     onPick: (String) -> Unit
 ) {
-    val width = if (compact) 52.dp else 118.dp
-    val animated = androidx.compose.animation.core.animateDpAsState(
-        width,
-        androidx.compose.animation.core.tween(
-            320,
-            easing = androidx.compose.animation.core.CubicBezierEasing(.22f, 1f, .36f, 1f)
-        ),
-        label = "railWidth"
-    )
-    LazyColumn(
-        modifier = Modifier
-            .width(animated.value)
-            .fillMaxHeight()
-            .drawBehind {
-                drawLine(
-                    color = tokens.border,
-                    start = androidx.compose.ui.geometry.Offset(size.width, 0f),
-                    end = androidx.compose.ui.geometry.Offset(size.width, size.height),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-            .padding(horizontal = if (compact) 4.dp else 8.dp, vertical = 10.dp)
-            .padding(bottom = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        items(sections.size) { index ->
-            val section = sections[index]
-            val active = section.id == current
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (active) tokens.surface2 else Color.Transparent)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onPick(section.id) }
-                    .padding(horizontal = if (compact) 0.dp else 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start
-            ) {
-                Icon(
-                    painterResource(section.icon),
-                    contentDescription = section.label,
-                    tint = if (active) tokens.accent else tokens.muted,
-                    modifier = Modifier.size(17.dp)
-                )
-                if (!compact) {
-                    Spacer(Modifier.width(9.dp))
-                    Text(
-                        section.label,
-                        color = if (active) tokens.text else tokens.muted,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+    // One width, no grow/shrink: the rail is a strip of icons and nothing else. A long press
+    // floats the section's name beside its icon instead of keeping a column of text.
+    var tip by remember { mutableStateOf<String?>(null) }
+    var tipY by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(tip) {
+        if (tip != null) {
+            kotlinx.coroutines.delay(1400)
+            tip = null
+        }
+    }
+    Box {
+        LazyColumn(
+            modifier = Modifier
+                .width(54.dp)
+                .fillMaxHeight()
+                .drawBehind {
+                    drawLine(
+                        color = tokens.border,
+                        start = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                        end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                        strokeWidth = 1.dp.toPx()
                     )
                 }
+                .padding(vertical = 10.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            items(sections.size) { index ->
+                val section = sections[index]
+                val active = section.id == current
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .padding(horizontal = 4.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (active) tokens.surface2 else Color.Transparent)
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onLongClick = {
+                                tip = section.label
+                                tipY = 10f + index * 42f
+                            },
+                            onClick = { onPick(section.id) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painterResource(section.icon),
+                        contentDescription = section.label,
+                        tint = if (active) tokens.accent else tokens.muted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        val label = tip
+        if (label != null) {
+            Box(
+                Modifier
+                    .widthIn(max = 190.dp)
+                    .graphicsLayer { translationY = tipY }
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(tokens.text)
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                    .align(Alignment.TopStart)
+            ) {
+                Text(
+                    label,
+                    color = tokens.bg,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
             }
         }
     }

@@ -1043,7 +1043,7 @@ private fun BoxScope.StageMiniPlayer(
                         indication = null,
                         onClick = { opening = true }
                     )
-                    .padding(start = 7.dp, end = 6.dp),
+                    .padding(start = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Cover and text change together. Next slides the new song in from the right,
@@ -1125,7 +1125,7 @@ private fun BoxScope.StageMiniPlayer(
 private fun MiniControl(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(38.dp)
             .xvoxSongPress(onClick = onClick, pressedScale = .82f),
         contentAlignment = Alignment.Center
     ) { content() }

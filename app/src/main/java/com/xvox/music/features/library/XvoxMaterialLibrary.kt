@@ -237,9 +237,6 @@ fun XvoxMaterialLibrary(
             tint = t.surface,
             shown = { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 60) 1f else 0f },
             modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp).zIndex(1f),
-            label = "Library",
-            labelColor = t.onSurface,
-            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
         )
         LazyColumn(
             state = list,

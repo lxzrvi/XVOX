@@ -562,6 +562,16 @@ private fun IosLibraryHeader(
             .padding(horizontal = 16.dp)
     ) {
         Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The title sits on the left, on the same line as the floating profile button, and
+            // stays put instead of fading in with the scroll.
+            Text(
+                "Library",
+                color = tokens.text,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1
+            )
             Spacer(Modifier.weight(1f))
 
             Text(
@@ -581,15 +591,6 @@ private fun IosLibraryHeader(
             Spacer(Modifier.width(52.dp))
         }
 
-        Text(
-            "Library",
-            color = tokens.text,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .graphicsLayer { alpha = compactAlpha }
-        )
     }
     }
 }

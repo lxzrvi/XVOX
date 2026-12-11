@@ -265,9 +265,6 @@ fun XvoxIosArtists(
             tint = t.bg,
             shown = { bandAlpha },
             modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp),
-            label = "Artists",
-            labelColor = t.text,
-            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
         )
 
         // A-Z index: live glass, a circle once the page scrolls, grows on touch.
