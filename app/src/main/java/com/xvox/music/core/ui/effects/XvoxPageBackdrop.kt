@@ -12,4 +12,7 @@ import dev.chrisbanes.haze.HazeState
  */
 object XvoxPageBackdrop {
     var haze: HazeState? by mutableStateOf(null)
+
+    /** iOS pages other than Home: the held menu only dims the page, its cards blur live. */
+    var cardOnly: Boolean by mutableStateOf(false)
 }

@@ -1,5 +1,6 @@
 package com.xvox.music.features.home
 
+import com.xvox.music.player.nowplaying.xvoxCardLive
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,6 +81,7 @@ fun XvoxHeldActionsBox(
         Column(
             modifier = Modifier
                 .clip(cardShape)
+                .xvoxCardLive()
                 .background(plate)
                 .xvoxGlassRim(cardShape, hairlineColor = separator)
                 .then(if (onCoverClick != null) Modifier.xvoxPressScale(onClick = onCoverClick) else Modifier)
@@ -109,6 +111,7 @@ fun XvoxHeldActionsBox(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(menuShape)
+                .xvoxCardLive()
                 .background(plate)
                 .xvoxGlassRim(menuShape, hairlineColor = separator)
                 .heightIn(max = 330.dp)

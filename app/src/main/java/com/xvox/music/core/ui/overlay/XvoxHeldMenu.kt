@@ -58,6 +58,7 @@ import com.xvox.music.core.ui.effects.XvoxLongPressOrigin
 import kotlin.math.roundToInt
 import com.xvox.music.core.design.theme.XvoxTheme
 import com.xvox.music.core.ui.blur.XvoxBlurLevel
+import com.xvox.music.player.nowplaying.xvoxCardLive
 import com.xvox.music.core.ui.blur.xvoxLiveBlur
 
 /**
@@ -83,9 +84,10 @@ fun XvoxHeldMenuHost(
     val held = remember { XvoxLongPressOrigin.consume() }
     // A held card always blurs the live page behind it, like BitChord's held menu.
     val pageBackdrop = com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze
+    val cardOnly = pageBackdrop != null && com.xvox.music.core.ui.effects.XvoxPageBackdrop.cardOnly
     // With the page recorded, a held card blurs it through Glasmio's backdrop pipeline; the
     // app-level blur is only the fallback when there is no recorded page.
-    if (liveScrim || (held != null && pageBackdrop == null)) {
+    if ((liveScrim && !cardOnly) || (held != null && pageBackdrop == null)) {
         LaunchedEffect(closing) { ctl.sheetBlurActive = !closing }
         DisposableEffect(Unit) { onDispose { ctl.sheetBlurActive = false } }
     }
@@ -132,13 +134,15 @@ fun XvoxHeldMenuHost(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-                .xvoxLiveBlur(
-                    shape = RoundedCornerShape(0.dp),
-                    level = XvoxBlurLevel.SheetBackdrop,
-                    baseColor = scrimColor,
-                    // Host-level sibling of the captured app layer, so it may sample the page.
-                    sky = null,
-                    borderWidth = 0.dp
+                .then(
+                    if (cardOnly) Modifier else Modifier.xvoxLiveBlur(
+                        shape = RoundedCornerShape(0.dp),
+                        level = XvoxBlurLevel.SheetBackdrop,
+                        baseColor = scrimColor,
+                        // Host-level sibling of the captured app layer, so it may sample the page.
+                        sky = null,
+                        borderWidth = 0.dp
+                    )
                 )
                 .drawBehind { drawRect(scrimColor, alpha = .30f) }
                 .clickable(remember { MutableInteractionSource() }, indication = null) { close() }
@@ -207,7 +211,9 @@ private fun XvoxLiftedMenu(
                     .fillMaxSize()
                     .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
                     .then(
-                        if (pageBackdrop != null) {
+                        if (pageBackdrop != null && com.xvox.music.core.ui.effects.XvoxPageBackdrop.cardOnly) {
+                            Modifier
+                        } else if (pageBackdrop != null) {
                             // BitChord's held-menu blur, unchanged: Haze ultra-thin over the live page.
                             Modifier.hazeEffect(
                                 state = pageBackdrop,
@@ -237,6 +243,7 @@ private fun XvoxLiftedMenu(
                         .fillMaxSize()
                         .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
                         .clip(cardShape)
+                        .xvoxCardLive()
                         .background(plate)
                         .xvoxGlassRim(cardShape, hairlineColor = hairline)
                 )

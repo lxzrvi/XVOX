@@ -250,6 +250,10 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
         com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze = if (capturePage) pageHaze else null
         onDispose { com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze = null }
     }
+    androidx.compose.runtime.DisposableEffect(iosHome, pageIndex) {
+        com.xvox.music.core.ui.effects.XvoxPageBackdrop.cardOnly = iosHome && pageIndex != HomeIndex
+        onDispose { com.xvox.music.core.ui.effects.XvoxPageBackdrop.cardOnly = false }
+    }
     var exitDialog by remember { mutableStateOf(false) }
     // Back on Home asks before closing the app. Composed before the pages, so any page or detail
     // that handles Back itself (they are composed later) wins over it.

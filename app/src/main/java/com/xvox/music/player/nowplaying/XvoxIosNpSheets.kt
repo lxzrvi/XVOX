@@ -128,7 +128,10 @@ object XvoxCardBackdrop {
 internal fun XvoxCardScrim(progress: () -> Float, modifier: Modifier = Modifier) {
     val colors = com.xvox.music.core.design.theme.XvoxTheme.colors
     val dark = !colors.isLight
-    val haze = XvoxCardBackdrop.haze ?: com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze
+    // Inside Now Playing, and on iOS pages other than Home, the page behind is only faded; the
+    // card itself is what blurs (see xvoxCardLive).
+    val cardBlurs = XvoxCardBackdrop.haze != null || com.xvox.music.core.ui.effects.XvoxPageBackdrop.cardOnly
+    val haze = if (cardBlurs) null else com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze
     val scrimColor = if (colors.isLight) colors.primaryText else colors.background
     Box(
         modifier
@@ -145,6 +148,19 @@ internal fun XvoxCardScrim(progress: () -> Float, modifier: Modifier = Modifier)
     )
 }
 
+/** Live blur for a card plate: the player behind it in Now Playing, the page in card-only mode. */
+@OptIn(ExperimentalHazeApi::class, ExperimentalHazeMaterialsApi::class)
+@Composable
+fun Modifier.xvoxCardLive(): Modifier {
+    val source = XvoxCardBackdrop.haze
+        ?: if (com.xvox.music.core.ui.effects.XvoxPageBackdrop.cardOnly) com.xvox.music.core.ui.effects.XvoxPageBackdrop.haze else null
+    if (source == null) return this
+    val bg = com.xvox.music.core.design.theme.XvoxTheme.colors.background
+    return this.hazeEffect(state = source, style = HazeMaterials.ultraThin(bg)) {
+        inputScale = HazeInputScale.Fixed(0.33f)
+    }
+}
+
 /** Shared card + scrim + drag-to-dismiss presentation for both sheets. */
 @Composable
 private fun IosSheetFrame(
@@ -158,11 +174,11 @@ private fun IosSheetFrame(
     var closing by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
 
-    fun close() {
+    fun close(fromDrag: Boolean = false) {
         if (closing) return
         closing = true
         scope.launch {
-            progress.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+            progress.animateTo(0f, tween(if (fromDrag) 170 else 220, easing = FastOutSlowInEasing))
             onClose()
         }
     }
@@ -170,7 +186,7 @@ private fun IosSheetFrame(
     LaunchedEffect(Unit) {
         progress.animateTo(1f, spring(dampingRatio = .78f, stiffness = 420f))
     }
-    BackHandler(onBack = ::close)
+    BackHandler(onBack = { close() })
 
     val drop = (drag / 260f).coerceIn(0f, 1f)
     val shown = (progress.value * (1f - drop * .55f)).coerceIn(0f, 1f)
@@ -196,14 +212,15 @@ private fun IosSheetFrame(
                     translationY = drag
                 }
                 .clip(xvoxPlateShape)
+                .xvoxCardLive()
                 .background(plate.plate)
                 .xvoxGlassRim(xvoxPlateShape, hairlineColor = plate.hairline)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragEnd = {
-                            val pulled = drag
-                            drag = 0f
-                            if (pulled > 90f) close()
+                            // Closing from a pull keeps the card where the finger left it and fades it
+                            // out from there; only a short pull springs back.
+                            if (drag > 90f) close(fromDrag = true) else drag = 0f
                         },
                         onDragCancel = { drag = 0f }
                     ) { change, dy ->

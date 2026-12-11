@@ -1,6 +1,7 @@
 // EXACT CODE REPLACE KARO (poori file) - koi extra kaam nahi. Path: app/src/main/java/com/xvox/music/features/home/SongOptionsBox.kt
 package com.xvox.music.features.home
 
+import com.xvox.music.player.nowplaying.xvoxCardLive
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -113,6 +114,7 @@ fun SongOptionsBox(
             Column(
                 modifier = Modifier
                     .clip(coverShape)
+                    .xvoxCardLive()
                     .background(plate)
                     .xvoxGlassRim(coverShape, hairlineColor = hairline)
                     .xvoxPressScale(onClick = onPlay)
@@ -149,6 +151,7 @@ fun SongOptionsBox(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(menuShape)
+                .xvoxCardLive()
                 .background(plate)
                 .xvoxGlassRim(menuShape, hairlineColor = hairline)
                 .heightIn(max = if (lifted) 520.dp else 330.dp)

@@ -179,6 +179,7 @@ fun XvoxNpMenu(
             Box(
                 plateModifier
                     .clip(xvoxPlateShape)
+                    .xvoxCardLive()
                     .background(iosPlate.plate)
                     .xvoxGlassRim(
                         xvoxPlateShape,
