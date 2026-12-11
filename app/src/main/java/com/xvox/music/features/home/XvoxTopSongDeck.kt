@@ -249,7 +249,7 @@ private fun geomOf(index: Int, st: DeckCarousel, m: DeckMetrics, style: DeckStyl
             op = 1f
             focus = f
         } else {
-            val dir = if (wrapS(index - st.fi, st.n) >= 0f) 1f else -1f
+            val dir = if (wrapS((index - st.fi).toFloat(), st.n) >= 0f) 1f else -1f
             val sx2 = max(m.vw * .8f, m.cw * 2.6f)
             cx += dir * sx2 * f
             s *= 1f - .08f * f
@@ -392,7 +392,7 @@ fun XvoxTopSongDeck(
             // Nearest card last, so it paints on top.
             val centre by remember { derivedStateOf { st.pos.roundToInt() } }
             val order = remember(centre, songs.size) {
-                (0 until songs.size).sortedByDescending { abs(wrapS(it - centre, songs.size)) }
+                (0 until songs.size).sortedByDescending { abs(wrapS((it - centre).toFloat(), songs.size)) }
             }
             order.forEach { index ->
                 val song = songs[index]
@@ -515,7 +515,7 @@ private fun DeckCard(
     // Only the cards near the centre (or the one taking over the hero) decode a cover, so a deck
     // of ten songs never costs ten full-size decodes.
     val near by remember {
-        derivedStateOf { abs(wrapS(index - st.pos.roundToInt(), st.n)) <= 2 }
+        derivedStateOf { abs(wrapS((index - st.pos.roundToInt()).toFloat(), st.n)) <= 2 }
     }
 
     Box(
