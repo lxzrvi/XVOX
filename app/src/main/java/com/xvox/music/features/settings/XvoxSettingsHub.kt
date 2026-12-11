@@ -1099,7 +1099,7 @@ internal fun hubSections(
     val transparency by prefs.cardTransparency.collectAsState(initial = 0f)
     val fontFamily by prefs.fontFamily.collectAsState(initial = "inter")
     val glass by prefs.glassMaterial.collectAsState(initial = "clear")
-    val hideStatus by prefs.hideStatusBar.collectAsState(initial = false).value
+    val hideStatus by prefs.hideStatusBar.collectAsState(initial = false)
     val appearance = run {
         val b = HubBuilder()
         b.blocks += HubBlock.StyleCards(design) { picked ->
@@ -1289,12 +1289,12 @@ internal fun hubSections(
     }
 
     // ── Playback ──────────────────────────────────────────────────────────────
-    val crossfade by prefs.crossfade.collectAsState(initial = false).value
+    val crossfade by prefs.crossfade.collectAsState(initial = false)
     val crossfadeDuration by prefs.crossfadeDuration.collectAsState(initial = 3)
-    val gapless by prefs.gapless.collectAsState(initial = true).value
+    val gapless by prefs.gapless.collectAsState(initial = true)
     val speed by prefs.playbackSpeed.collectAsState(initial = 1f)
-    val pauseOnDisconnect by prefs.pauseOnHeadphoneDisconnect.collectAsState(initial = true).value
-    val playOnConnect by prefs.playOnHeadsetConnect.collectAsState(initial = false).value
+    val pauseOnDisconnect by prefs.pauseOnHeadphoneDisconnect.collectAsState(initial = true)
+    val playOnConnect by prefs.playOnHeadsetConnect.collectAsState(initial = false)
     val playback = run {
         val b = HubBuilder()
         b.group(
@@ -1339,14 +1339,14 @@ internal fun hubSections(
     }
 
     // ── Audio & equalizer ─────────────────────────────────────────────────────
-    val eqEnabled by prefs.equalizerEnabled.collectAsState(initial = false).value
-    val eqPreset by prefs.eqPreset.collectAsState(initial = "Flat").value
+    val eqEnabled by prefs.equalizerEnabled.collectAsState(initial = false)
+    val eqPreset by prefs.eqPreset.collectAsState(initial = "Flat")
     val headroom by prefs.eqHeadroomDb.collectAsState(initial = 0f)
     val appVolume by prefs.appVolume.collectAsState(initial = 1f)
     val balance by prefs.balance.collectAsState(initial = 0f)
-    val stereo by prefs.stereoWidening.collectAsState(initial = false).value
+    val stereo by prefs.stereoWidening.collectAsState(initial = false)
     val surround by prefs.surroundDepth.collectAsState(initial = .65f)
-    val outputRoute by prefs.audioOutputRoute.collectAsState(initial = "phone").value
+    val outputRoute by prefs.audioOutputRoute.collectAsState(initial = "phone")
     val audio = run {
         val b = HubBuilder()
         b.group(
@@ -1417,10 +1417,10 @@ internal fun hubSections(
     }
 
     // ── Library ───────────────────────────────────────────────────────────────
-    val sortOrder by prefs.sortOrder.collectAsState(initial = "A-Z").value
+    val sortOrder by prefs.sortOrder.collectAsState(initial = "A-Z")
     val ignoreSec by prefs.ignoreBelowSec.collectAsState(initial = 0)
     val ignoreKb by prefs.ignoreBelowKb.collectAsState(initial = 0)
-    val hideRecent by prefs.hideRecentlyPlayed.collectAsState(initial = false).value
+    val hideRecent by prefs.hideRecentlyPlayed.collectAsState(initial = false)
     val library = run {
         val b = HubBuilder()
         b.group(
@@ -1512,8 +1512,8 @@ internal fun hubSections(
     }
 
     // ── Devices & gestures ────────────────────────────────────────────────────
-    val btConnect by prefs.btConnectAction.collectAsState(initial = "none").value
-    val btDisconnect by prefs.btDisconnectAction.collectAsState(initial = "pause").value
+    val btConnect by prefs.btConnectAction.collectAsState(initial = "none")
+    val btDisconnect by prefs.btDisconnectAction.collectAsState(initial = "pause")
     val devices = run {
         val b = HubBuilder()
         b.group(
@@ -1616,7 +1616,7 @@ internal fun hubSections(
     }
 
     // ── Performance ───────────────────────────────────────────────────────────
-    val backgroundPlayback by prefs.persistentBackgroundPlayback.collectAsState(initial = true).value
+    val backgroundPlayback by prefs.persistentBackgroundPlayback.collectAsState(initial = true)
     val performance = run {
         val b = HubBuilder()
         b.group(
