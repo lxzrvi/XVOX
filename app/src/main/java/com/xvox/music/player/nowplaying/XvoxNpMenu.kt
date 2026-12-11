@@ -1,7 +1,15 @@
 package com.xvox.music.player.nowplaying
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.using
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -73,6 +81,8 @@ class XvoxNpMenuRow(
     val active: Boolean = false,
     val subtitle: String? = null,
     val choices: List<Pair<String, () -> Unit>> = emptyList(),
+    /** Set on the Sleep timer row: tapping it opens the timer pages inside the card. */
+    val onSleep: ((Int?) -> Unit)? = null,
     val onLongClick: (() -> Unit)? = null,
     val onClick: () -> Unit = {}
 )
@@ -192,7 +202,16 @@ fun XvoxNpMenu(
     }
 }
 
-/** The plate's rows. Shared by the shader plate (Material) and the tinted plate (iOS). */
+private enum class NpPage { ROOT, SLEEP, CUSTOM }
+
+private fun sleepLabel(minutes: Int): String =
+    if (minutes < 60) "${minutes}m" else "${minutes / 60}h" + (minutes % 60).let { if (it > 0) " ${it}m" else "" }
+
+/**
+ * The plate's content. The main list and the Sleep timer pages live in one card: the card changes
+ * height to fit the page, the old page slides out to the left and the new one comes in from the
+ * right (and back the other way).
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NpMenuBody(
@@ -203,6 +222,187 @@ private fun NpMenuBody(
     unfolded: String?,
     maxHeight: androidx.compose.ui.unit.Dp,
     onClose: () -> Unit,
+    onUnfold: (String?) -> Unit
+) {
+    var page by remember { mutableStateOf(NpPage.ROOT) }
+    var customMinutes by remember { mutableStateOf(90) }
+    val sleepRow = rows.firstOrNull { it.onSleep != null }
+    val onSleep = sleepRow?.onSleep
+    BackHandler(enabled = page != NpPage.ROOT) {
+        page = if (page == NpPage.CUSTOM) NpPage.SLEEP else NpPage.ROOT
+    }
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            val ease = tween<androidx.compose.ui.unit.IntOffset>(280, easing = FastOutSlowInEasing)
+            (slideInHorizontally(ease) { w -> if (forward) w else -w / 3 } + fadeIn(tween(220))) togetherWith
+                (slideOutHorizontally(ease) { w -> if (forward) -w / 3 else w } + fadeOut(tween(140))) using
+                SizeTransform(clip = true) { _, _ -> spring(dampingRatio = .9f, stiffness = 420f) }
+        },
+        label = "npMenuPage"
+    ) { shown ->
+        when (shown) {
+            NpPage.ROOT -> NpMenuRoot(
+                rows, ink, accent, pressed, unfolded, maxHeight, onClose,
+                onOpenSleep = { page = NpPage.SLEEP }, onUnfold = onUnfold
+            )
+            NpPage.SLEEP -> NpSleepPage(
+                ink = ink, pressed = pressed,
+                running = sleepRow?.subtitle != null,
+                onBack = { page = NpPage.ROOT },
+                onCustom = { page = NpPage.CUSTOM },
+                onPick = { minutes -> onClose(); onSleep?.invoke(minutes) }
+            )
+            NpPage.CUSTOM -> NpCustomSleepPage(
+                ink = ink, pressed = pressed,
+                minutes = customMinutes,
+                onMinutes = { customMinutes = it },
+                onBack = { page = NpPage.SLEEP },
+                onStart = { onClose(); onSleep?.invoke(customMinutes) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun NpPageHeader(ink: Color, title: String, subtitle: String, onBack: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                    onClick = onBack
+                )
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+                Icon(painterResource(com.xvox.music.R.drawable.ic_xvox_arrow_left), "Back", tint = ink, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = ink, fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp)
+                Text(subtitle, color = ink.copy(alpha = .62f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = .10f)))
+    }
+}
+
+@Composable
+private fun NpPageRow(ink: Color, pressed: Color, icon: Int?, label: String, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isPressed) pressed else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(start = 12.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(painterResource(icon), null, tint = ink, modifier = Modifier.size(21.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = ink, fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun NpSleepPage(
+    ink: Color,
+    pressed: Color,
+    running: Boolean,
+    onBack: () -> Unit,
+    onCustom: () -> Unit,
+    onPick: (Int?) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        NpPageHeader(ink, "Sleep timer", if (running) "A timer is running" else "Pause playback after a while", onBack)
+        Spacer(Modifier.height(6.dp))
+        listOf(15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour").forEach { (m, label) ->
+            NpPageRow(ink, pressed, null, label) { onPick(m) }
+        }
+        NpPageRow(ink, pressed, null, "Custom", onCustom)
+        Box(Modifier.fillMaxWidth().height(17.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = .10f)))
+        }
+        NpPageRow(ink, pressed, com.xvox.music.R.drawable.ic_xvox_close, "Turn off timer") { onPick(null) }
+    }
+}
+
+@Composable
+private fun NpCustomSleepPage(
+    ink: Color,
+    pressed: Color,
+    minutes: Int,
+    onMinutes: (Int) -> Unit,
+    onBack: () -> Unit,
+    onStart: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        NpPageHeader(ink, "Custom", "Pause playback after a while", onBack)
+        Text(
+            sleepLabel(minutes), color = ink, fontSize = 30.sp, letterSpacing = (-0.5).sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp)
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "−", color = ink, fontSize = 26.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onMinutes((minutes - 5).coerceAtLeast(1)) }
+                    .padding(horizontal = 10.dp)
+            )
+            androidx.compose.material3.Slider(
+                value = minutes.toFloat(),
+                onValueChange = { onMinutes(it.toInt().coerceIn(1, 480)) },
+                valueRange = 1f..480f,
+                colors = androidx.compose.material3.SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = ink.copy(alpha = .25f)
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "+", color = ink, fontSize = 26.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onMinutes((minutes + 5).coerceAtMost(480)) }
+                    .padding(horizontal = 10.dp)
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(17.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = .10f)))
+        }
+        NpPageRow(ink, pressed, com.xvox.music.R.drawable.ic_xvox_timer, "Start timer", onStart)
+    }
+}
+
+/** The plate's rows. Shared by the shader plate (Material) and the tinted plate (iOS). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NpMenuRoot(
+    rows: List<XvoxNpMenuRow>,
+    ink: Color,
+    accent: Color,
+    pressed: Color,
+    unfolded: String?,
+    maxHeight: androidx.compose.ui.unit.Dp,
+    onClose: () -> Unit,
+    onOpenSleep: () -> Unit,
     onUnfold: (String?) -> Unit
 ) {
     Column(
@@ -265,7 +465,9 @@ private fun NpMenuBody(
                         indication = null,
                         onLongClick = row.onLongClick?.let { long -> { onClose(); long() } },
                         onClick = {
-                            if (row.choices.isNotEmpty()) {
+                            if (row.onSleep != null) {
+                                onOpenSleep()
+                            } else if (row.choices.isNotEmpty()) {
                                 onUnfold(if (unfolded == row.label) null else row.label)
                             } else {
                                 onClose()

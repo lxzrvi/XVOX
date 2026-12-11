@@ -1889,6 +1889,7 @@ fun XvoxNowPlaying(
                     isShuffleEnabled = isShuffleEnabled,
                     repeatMode = repeatMode,
                     onSleep = { onSleepTimer?.invoke(it) },
+                    sleepRunning = sleepTimerProgress != null,
                     onSongInfo = if (iosLayout) ({
                         XvoxIosInfoSheet.show(
                             XvoxIosInfoRequest(song, duration, currentIndex, queue.size)

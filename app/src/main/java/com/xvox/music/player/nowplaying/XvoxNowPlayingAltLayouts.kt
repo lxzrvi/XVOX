@@ -152,6 +152,7 @@ internal fun npMenuRows(
     isShuffleEnabled: Boolean,
     repeatMode: RepeatMode,
     onSleep: (Int?) -> Unit,
+    sleepRunning: Boolean = false,
     /** iOS presents Song info as its own card; Material keeps the inline detail lines. */
     onSongInfo: (() -> Unit)? = null
 ): List<XvoxNpMenuRow> {
@@ -162,9 +163,6 @@ internal fun npMenuRows(
         if (song.sizeBytes > 0) "Size: %.1f MB".format(song.sizeBytes / 1048576f) else null,
         song.folderName.takeIf { it.isNotBlank() }?.let { "Folder: $it" }
     ).map { text -> text to {} }
-    val sleep = listOf<Int?>(15, 30, 45, 60, null).map { minutes ->
-        (if (minutes == null) "Turn off" else "$minutes minutes") to { onSleep(minutes) }
-    }
     return listOf(
         XvoxNpMenuRow(R.drawable.ic_xvox_share, "Share", 0) { actions.onShare() },
         XvoxNpMenuRow(
@@ -193,7 +191,11 @@ internal fun npMenuRows(
         } else {
             XvoxNpMenuRow(R.drawable.ic_xvox_info, "Song info", 3, subtitle = song.artist, choices = details)
         },
-        XvoxNpMenuRow(R.drawable.ic_xvox_timer, "Sleep timer", 3, choices = sleep),
+        XvoxNpMenuRow(
+            R.drawable.ic_xvox_timer, "Sleep timer", 3,
+            subtitle = if (sleepRunning) "On" else null,
+            onSleep = onSleep
+        ),
         XvoxNpMenuRow(R.drawable.ic_xvox_settings, "Lyrics settings", 4) { actions.onLyricsSettings() },
         XvoxNpMenuRow(R.drawable.ic_xvox_more, "Layout & background", 4) { actions.onMore() }
     )
