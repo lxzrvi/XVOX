@@ -196,6 +196,8 @@ fun LazyListScope.homeDiscoverItems(
     isPlaying: Boolean,
     onPlay: (Song, List<Song>, String) -> Unit,
     onLongClick: (Song) -> Unit,
+    /** Play/pause the song that is already current, used by the deck's play pill. */
+    onPlayPause: () -> Unit = {},
     onMoodOpen: (XvoxMood) -> Unit = {},
     quickPicksVisible: Boolean = true,
     moodsVisible: Boolean = true,
@@ -212,8 +214,9 @@ fun LazyListScope.homeDiscoverItems(
                 currentSongId = currentSongId,
                 isPlaying = isPlaying,
                 onPlay = { song -> onPlay(song, topSongs, "Top songs") },
+                onPlayPause = onPlayPause,
                 onLongClick = { song -> onLongClick(song) },
-                modifier = Modifier.padding(horizontal = 12.dp)
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }

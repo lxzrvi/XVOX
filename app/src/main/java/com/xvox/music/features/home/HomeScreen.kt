@@ -1072,6 +1072,7 @@ fun HomeScreen(
                                         isPlaying = isPlaying,
                                         onPlay = { song, list, source -> handleSongClick(song, list, source) },
                                         onLongClick = { song -> if (isSelectionMode) handleSongLongClick(song, "All Songs") else openSingleSongOptions(song) },
+                                        onPlayPause = { playerViewModel.togglePlay() },
                                         onMoodOpen = { openMood = it },
                                         topSongs = topSongs
                                     )
