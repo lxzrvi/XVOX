@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -140,14 +141,16 @@ private class DeckMetrics(vw: Float, vh: Float, val style: DeckStyle) {
 /* ───────────────────────────── state ───────────────────────────── */
 
 private class DeckCarousel(val n: Int) {
-    var pos = 0f
+    // Snapshot state: the draw and layer blocks read these, so a change redraws the deck.
+    // (Plain vars were the reason the deck never moved on a real device.)
+    var pos by mutableFloatStateOf(0f)
     var pvel = 0f
     var target = 0f
     /** Focus spring: 0 = carousel, 1 = hero. */
-    var fv = 0f
+    var fv by mutableFloatStateOf(0f)
     var fvel = 0f
-    var ft = 0
-    var fi = -1
+    var ft by mutableIntStateOf(0)
+    var fi by mutableIntStateOf(-1)
     var dragging = false
     var moved = false
 }
@@ -339,34 +342,42 @@ fun XvoxTopSongDeck(
                     val sy = down.position.y
                     var moved = false
                     var longFired = false
-                    var lastT = down.uptimeMillis
+                    var clock = down.uptimeMillis
+                    var lastMoveT = down.uptimeMillis
                     st.dragging = true
                     st.moved = false
                     st.pvel = 0f
                     st.target = st.pos
                     while (true) {
-                        val event = awaitPointerEvent()
+                        val event = if (!moved && !longFired) {
+                            withTimeoutOrNull((500L - (clock - down.uptimeMillis)).coerceAtLeast(1L)) { awaitPointerEvent() }
+                        } else awaitPointerEvent()
+                        if (event == null) {
+                            // Held still for half a second: the song menu.
+                            longFired = true
+                            songAt(sx, sy, st, m, style, songs)?.let(onLongClick)
+                            continue
+                        }
                         val ch = event.changes.firstOrNull { it.id == down.id } ?: break
                         val now = ch.uptimeMillis
-                        if (!moved && hypot(ch.position.x - sx, ch.position.y - sy) >= slop) {
+                        clock = now
+                        if (!moved && !longFired && hypot(ch.position.x - sx, ch.position.y - sy) >= slop) {
+                            // A mostly vertical drag belongs to the page: let the list scroll.
+                            if (abs(ch.position.y - sy) > abs(ch.position.x - sx)) break
                             moved = true
                             st.moved = true
                             unfocus(st)
                         }
-                        if (!moved && !longFired && now - lastT > 500L) {
-                            longFired = true
-                            songAt(down.position.x, down.position.y, st, m, style, songs)?.let(onLongClick)
-                        }
-                        if (moved) {
-                            val dt = max(4L, now - lastT)
+                        if (moved && ch.position.x != lx) {
+                            val dt = max(4L, now - lastMoveT)
                             val dp = -(ch.position.x - lx) / max(120f, m.step)
                             st.pos += dp
                             st.target = st.pos
                             st.pvel = st.pvel * .3f + (dp / dt * 1000f) * .7f
+                            lastMoveT = now
                             ch.consume()
                         }
                         lx = ch.position.x
-                        lastT = now
                         if (!ch.pressed) {
                             st.dragging = false
                             if (!moved && !longFired) {
@@ -377,7 +388,7 @@ fun XvoxTopSongDeck(
                                     currentSongId, onPlay, onPlayPause
                                 )
                             } else if (moved) {
-                                if (now - lastT > 90L) st.pvel = 0f
+                                if (now - lastMoveT > 90L) st.pvel = 0f
                                 st.pvel = st.pvel.coerceIn(-12f, 12f)
                                 st.target = (st.pos + st.pvel * .2f).roundToInt().toFloat()
                             }
