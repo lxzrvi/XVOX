@@ -525,7 +525,9 @@ private fun HubRail(
                             indication = null,
                             onLongClick = {
                                 tip = section.label
-                                tipY = 10f + index * 42f
+                                // Centred on the icon it belongs to, so the name reads as coming
+                                // out of that icon.
+                                tipY = 10f + index * 42f + 11f
                             },
                             onClick = { onPick(section.id) }
                         ),
@@ -545,7 +547,11 @@ private fun HubRail(
             Box(
                 Modifier
                     .widthIn(max = 190.dp)
-                    .graphicsLayer { translationY = tipY }
+                    // Floats out beside the icon instead of covering it.
+                    .graphicsLayer {
+                        translationX = 58.dp.toPx()
+                        translationY = tipY
+                    }
                     .clip(RoundedCornerShape(8.dp))
                     .background(tokens.text)
                     .padding(horizontal = 9.dp, vertical = 5.dp)
