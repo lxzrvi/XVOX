@@ -44,6 +44,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.xvox.music.core.design.kit.XvoxAzRail
+import com.xvox.music.core.design.kit.XvoxTopBand
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,6 +138,7 @@ fun XvoxIosArtists(
     val latestActive by rememberUpdatedState(onActiveListState)
     SideEffect { latestActive(list) }
     val t = remember(isLight) { IosArtTokens(isLight) }
+    val haze = remember { HazeState() }
 
     var selectedName by remember { mutableStateOf<String?>(null) }
     var profileOpen by remember { mutableStateOf(false) }
@@ -169,9 +175,9 @@ fun XvoxIosArtists(
     Box(modifier.fillMaxSize().background(t.bg)) {
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().hazeSource(haze),
             contentPadding = PaddingValues(
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp,
                 bottom = LocalXvoxBottomInset.current + 28.dp
             )
         ) {
@@ -208,25 +214,8 @@ fun XvoxIosArtists(
                         letterSpacing = (-0.8).sp,
                         modifier = Modifier.weight(1f)
                     )
-                    Box(
-                        Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(t.chip)
-                            .border(1.dp, t.stroke, CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { profileOpen = !profileOpen },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_xvox_user),
-                            contentDescription = "Profile",
-                            tint = t.text,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    // The Stage floats the shared profile button in this corner.
+                    Spacer(Modifier.size(44.dp))
                 }
             }
 
@@ -235,7 +224,7 @@ fun XvoxIosArtists(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 30.dp, bottom = 10.dp),
+                            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         chunk.forEach { artist ->
@@ -266,83 +255,41 @@ fun XvoxIosArtists(
             }
         }
 
-        // Right-side A–Z rail with its scrub bubble.
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 2.dp)
-                .width(22.dp)
-                .height(430.dp)
-                .clip(CircleShape)
-                .background(t.rail)
-                .border(1.dp, t.railStroke, CircleShape)
-                .pointerInput(ordered) {
-                    detectVerticalDragGestures(
-                        onDragStart = { start ->
-                            scrubbing = true
-                            val i = ((start.y / size.height.toFloat()) * AzLetters.length)
-                                .toInt().coerceIn(0, AzLetters.length - 1)
-                            jump(AzLetters[i].toString())
-                        },
-                        onDragEnd = { scrubbing = false },
-                        onDragCancel = { scrubbing = false },
-                        onVerticalDrag = { change, _ ->
-                            change.consume()
-                            val i = ((change.position.y / size.height.toFloat()) * AzLetters.length)
-                                .toInt().coerceIn(0, AzLetters.length - 1)
-                            jump(AzLetters[i].toString())
-                        }
-                    )
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                Modifier.fillMaxSize().padding(vertical = 6.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                AzLetters.forEach { letter ->
-                    val available = ordered.any { it.name.firstOrNull()?.uppercaseChar() == letter }
-                    Box(
-                        Modifier
-                            .height(15.dp)
-                            .width(16.dp)
-                            .clip(CircleShape)
-                            .background(if (scrubbing && scrubLetter == letter.toString()) t.railOn else Color.Transparent)
-                            .clickable(enabled = available) { jump(letter.toString()) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            letter.toString(),
-                            color = if (scrubbing && scrubLetter == letter.toString()) t.bg
-                            else if (available) t.railOn.copy(alpha = .82f)
-                            else t.railOn.copy(alpha = .22f),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+        val bandShown by remember {
+            androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 40 }
         }
+        val bandAlpha by animateFloatAsState(if (bandShown) 1f else 0f, tween(200), label = "artBand")
+        XvoxTopBand(
+            haze = haze,
+            tint = t.bg,
+            shown = { bandAlpha },
+            modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp),
+            label = "Artists",
+            labelColor = t.text,
+            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
+        )
 
-        AnimatedVisibility(
-            visible = scrubbing,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(120)),
-            modifier = Modifier.align(Alignment.CenterEnd)
-        ) {
-            Box(
-                Modifier
-                    .padding(end = 34.dp)
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(t.bubble)
-                    .border(1.dp, t.bubbleStroke, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(scrubLetter, color = t.bubbleOn, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        // A-Z index: live glass, a circle once the page scrolls, grows on touch.
+        val currentLetter by remember(rows) {
+            androidx.compose.runtime.derivedStateOf {
+                rows.getOrNull((list.firstVisibleItemIndex - 1).coerceAtLeast(0))
+                    ?.firstOrNull()?.name?.firstOrNull()?.uppercaseChar() ?: 'A'
             }
         }
+        XvoxAzRail(
+            letters = AzLetters,
+            isAvailable = { letter -> ordered.any { it.name.firstOrNull()?.uppercaseChar() == letter } },
+            current = currentLetter,
+            scrolling = list.isScrollInProgress,
+            onJump = { letter -> jump(letter.toString()) },
+            haze = haze,
+            fill = t.rail,
+            stroke = t.railStroke,
+            ink = t.railOn,
+            invert = t.bg,
+            bubble = t.bubble,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
+        )
 
         // Frosted profile popover.
         AnimatedVisibility(

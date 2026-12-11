@@ -416,7 +416,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         val p = com.lxzrvi.xvox.ui.XvoxSheetLink.progress
                                         renderEffect = if (p > .002f && p < .998f) {
                                             androidx.compose.ui.graphics.BlurEffect(
-                                                22f * p, 22f * p, androidx.compose.ui.graphics.TileMode.Clamp
+                                                9f * p, 9f * p, androidx.compose.ui.graphics.TileMode.Clamp
                                             )
                                         } else null
                                     }
@@ -698,6 +698,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         .background(colors.background)
                                         .pointerInput(Unit) { }
                                 ) {
+                                    val settingsHaze = remember { dev.chrisbanes.haze.HazeState() }
+                                    Box(Modifier.fillMaxSize().hazeSource(settingsHaze)) {
                                     XvoxStageSettingsPage(
                                         prefs = prefs,
                                         values = settings,
@@ -708,6 +710,13 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         },
                                         listState = settingsList,
                                         chromeBackdrop = backdrop
+                                    )
+                                    }
+                                    XvoxTopBand(
+                                        haze = settingsHaze,
+                                        tint = colors.background,
+                                        shown = { if (settingsList.firstVisibleItemIndex > 0 || settingsList.firstVisibleItemScrollOffset > 4) 1f else 0f },
+                                        modifier = Modifier.height(statusTop + 10.dp).zIndex(1f)
                                     )
                                 }
                             }
@@ -780,12 +789,12 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
 
                 // Profile button: its centre lines up with the XVOX wordmark on the left. The
                 // prototype Library / Artists pages draw their own top-right controls instead.
-                if (!prototypePageUp) XvoxProfileMenu(
+                XvoxProfileMenu(
                     prefs = prefs,
                     backdrop = floatingBackdrop,
                     onOpenSettings = { selectedIndex = SettingsIndex },
                     onSearch = { searchActive = true },
-                    flatAnchor = if (materialHome && pageIndex == HomeIndex && detailMode == null) {
+                    flatAnchor = if (materialHome && (pageIndex == HomeIndex || prototypePageUp) && detailMode == null) {
                         { open -> com.xvox.music.features.home.XvoxMaterialProfileAnchor(open) }
                     } else null,
                     modifier = Modifier

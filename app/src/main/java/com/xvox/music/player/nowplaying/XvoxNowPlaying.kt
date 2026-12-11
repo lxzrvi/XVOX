@@ -1002,14 +1002,19 @@ fun XvoxNowPlaying(
                 // Material chrome: the player's own top arrives blurred and sharpens as the
                 // sheet comes up, mirroring the bar it replaces.
                 if (android.os.Build.VERSION.SDK_INT >= 31 && dragLink != null && !growActive) {
-                    val b = 24f * (screenY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val rise = (screenY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    // Much lighter than before, and only near the bottom of the pull.
+                    val b = 6f * rise * rise
                     renderEffect = if (b > .5f) {
                         androidx.compose.ui.graphics.BlurEffect(b, b, androidx.compose.ui.graphics.TileMode.Clamp)
                     } else null
                 }
-                scaleX = handoffScale * back
+                // While the sheet is still low, its side edges stay in view (a rounded card
+                // that widens to full screen as it docks).
+                val edgeInset = if (dragLink != null && !growActive) 1f - .07f * (screenY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f) else 1f
+                scaleX = handoffScale * back * edgeInset
                 // Upward stretch feel (origin is the bottom edge, so the top edge reaches upward).
-                scaleY = handoffScale * back * (1f + (upStretch.value / size.height.coerceAtLeast(1f)) * .22f)
+                scaleY = handoffScale * back * edgeInset * (1f + (upStretch.value / size.height.coerceAtLeast(1f)) * .22f)
             }
             .clip(
                 if (growActive) XvoxGrowShape(miniRectForGrow!!, 1f - slideFraction, with(LocalDensity.current) { chrome.miniCornerRadius.coerceIn(6f, 32f).dp.toPx() })

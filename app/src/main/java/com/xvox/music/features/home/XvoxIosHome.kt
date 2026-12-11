@@ -46,6 +46,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.xvox.music.core.design.kit.XvoxAzRail
+import com.xvox.music.core.design.kit.XvoxTopBand
 import androidx.compose.runtime.collectAsState
 import com.xvox.music.data.preferences.UserPreferencesRepository
 import androidx.compose.runtime.mutableStateOf
@@ -208,6 +213,7 @@ fun XvoxIosHome(
         derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 10 }
     }
     val scrim = animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "iosScrim").value
+    val haze = remember { HazeState() }
 
     val picks = remember(songs) { iosPicks(songs, 6) }
     val recentList = remember(recent, picks) { if (recent.isNotEmpty()) recent.take(8) else picks }
@@ -219,7 +225,7 @@ fun XvoxIosHome(
 
     Box(modifier.fillMaxSize().background(IosBg)) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().hazeSource(haze),
             state = list,
             contentPadding = PaddingValues(
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
@@ -299,19 +305,15 @@ fun XvoxIosHome(
             }
         }
 
-        // Only once the page is scrolled: a soft plate so text never runs into the status bar.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 54.dp)
-                .graphicsLayer { alpha = scrim }
-                .background(
-                    Brush.verticalGradient(
-                        0f to IosBg.copy(alpha = .88f),
-                        .55f to IosBg.copy(alpha = .48f),
-                        1f to Color.Transparent
-                    )
-                )
+        // Live-blurred top that fades out downwards; the label arrives with the scroll.
+        XvoxTopBand(
+            haze = haze,
+            tint = IosBg,
+            shown = { scrim },
+            modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp).zIndex(1f),
+            label = "Home",
+            labelColor = IosInk,
+            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
         )
 
         AnimatedVisibility(

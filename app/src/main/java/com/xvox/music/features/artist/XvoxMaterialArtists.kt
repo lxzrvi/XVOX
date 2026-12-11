@@ -40,6 +40,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.xvox.music.core.design.kit.XvoxAzRail
+import com.xvox.music.core.design.kit.XvoxTopBand
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -126,6 +131,7 @@ fun XvoxMaterialArtists(
     modifier: Modifier = Modifier
 ) {
     val t = remember(isLight) { M3ArtTokens(isLight) }
+    val haze = remember { HazeState() }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val latestActive by rememberUpdatedState(onActiveListState)
@@ -148,9 +154,9 @@ fun XvoxMaterialArtists(
     Box(modifier.fillMaxSize().background(t.pageBg)) {
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().hazeSource(haze),
             contentPadding = PaddingValues(
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 20.dp,
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp,
                 bottom = LocalXvoxBottomInset.current + 28.dp
             )
         ) {
@@ -165,24 +171,8 @@ fun XvoxMaterialArtists(
                             letterSpacing = (-1.2).sp,
                             modifier = Modifier.weight(1f)
                         )
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(if (profileOpen) t.primaryContainer else t.surfaceHigh)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { profileOpen = !profileOpen },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_xvox_user),
-                                contentDescription = "Profile",
-                                tint = if (profileOpen) t.onPrimaryContainer else t.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        // The Stage floats the shared profile button in this corner.
+                        Spacer(Modifier.size(44.dp))
                     }
 
                 }
@@ -280,41 +270,43 @@ fun XvoxMaterialArtists(
             }
         }
 
-        // Right-side A–Z strip: dim letters jump nowhere.
-        Column(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 4.dp)
-                .width(24.dp)
-                .clip(CircleShape)
-                .background(t.surfaceHigh.copy(alpha = .88f))
-                .padding(vertical = 6.dp, horizontal = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            M3AzLetters.forEach { letter ->
-                val available = groups.containsKey(letter.toString())
-                val groupIndex = letterIndex.indexOf(letter.toString())
-                Box(
-                    Modifier
-                        .width(20.dp)
-                        .height(15.dp)
-                        .clip(CircleShape)
-                        .clickable(enabled = available) {
-                            // Header, then the popover slot, then one item per letter group.
-                            if (groupIndex >= 0) scope.launch { list.animateScrollToItem(groupIndex + 2) }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        letter.toString(),
-                        color = if (available) t.onSurface else t.onSurfaceVariant.copy(alpha = .28f),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        val bandShown by remember {
+            androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 40 }
+        }
+        val bandAlpha by animateFloatAsState(if (bandShown) 1f else 0f, tween(200), label = "artBand")
+        XvoxTopBand(
+            haze = haze,
+            tint = t.pageBg,
+            shown = { bandAlpha },
+            modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp),
+            label = "Artists",
+            labelColor = t.onSurface,
+            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
+        )
+
+        val currentLetter by remember(letterIndex) {
+            androidx.compose.runtime.derivedStateOf {
+                letterIndex.getOrNull((list.firstVisibleItemIndex - 2).coerceAtLeast(0))?.firstOrNull() ?: 'A'
             }
         }
+        XvoxAzRail(
+            letters = M3AzLetters,
+            isAvailable = { letter -> groups.containsKey(letter.toString()) },
+            current = currentLetter,
+            scrolling = list.isScrollInProgress,
+            onJump = { letter ->
+                val groupIndex = letterIndex.indexOf(letter.toString())
+                // Header, then the popover slot, then one item per letter group.
+                if (groupIndex >= 0) scope.launch { list.animateScrollToItem(groupIndex + 2) }
+            },
+            haze = haze,
+            fill = t.surfaceHigh.copy(alpha = .72f),
+            stroke = t.outlineVariant,
+            ink = t.onSurface,
+            invert = t.pageBg,
+            bubble = t.surfaceHighest,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
+        )
 
         AnimatedVisibility(
             visible = selected != null,

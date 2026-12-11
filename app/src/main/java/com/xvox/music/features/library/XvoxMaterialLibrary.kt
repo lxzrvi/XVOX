@@ -47,6 +47,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.xvox.music.core.design.kit.XvoxAzRail
+import com.xvox.music.core.design.kit.XvoxTopBand
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -156,6 +161,7 @@ fun XvoxMaterialLibrary(
     modifier: Modifier = Modifier
 ) {
     val t = remember(isLight, accent) { M3LibTokens(isLight, accent) }
+    val haze = remember { HazeState() }
     val list = rememberLazyListState()
     val latestActive by rememberUpdatedState(onActiveListState)
     SideEffect { latestActive(list) }
@@ -226,9 +232,18 @@ fun XvoxMaterialLibrary(
     BackHandler(enabled = detailSheet != null) { detailSheet = null }
 
     Box(modifier.fillMaxSize().background(t.surface)) {
+        XvoxTopBand(
+            haze = haze,
+            tint = t.surface,
+            shown = { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 60) 1f else 0f },
+            modifier = Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp).zIndex(1f),
+            label = "Library",
+            labelColor = t.onSurface,
+            labelTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 11.dp
+        )
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().hazeSource(haze),
             contentPadding = PaddingValues(
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp,
                 bottom = LocalXvoxBottomInset.current + 28.dp
@@ -236,7 +251,7 @@ fun XvoxMaterialLibrary(
         ) {
             item(key = "header") {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 68.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(

@@ -143,6 +143,14 @@ fun XvoxAppRoot(
                 }
             }
             artworkWarmDone = true
+            // Past the first screen, still behind the loader: the rest of the grid, the sizes the
+            // Library / Artists pages ask for, and the full-size covers Now Playing opens with.
+            artworkPreloader.warm(snapshot.songs, 36, 36, XvoxGridArtworkSize)
+            artworkPreloader.warm(snapshot.songs, 0, 12, 512)
+            val lastId = snapshot.recentlyPlayed.firstOrNull()?.id
+            val lastIndex = snapshot.songs.indexOfFirst { it.id == lastId }.coerceAtLeast(0)
+            artworkPreloader.warm(snapshot.songs, (lastIndex - 1).coerceAtLeast(0), 3, 0)
+            artworkPreloader.warm(snapshot.songs, 72, 36, XvoxGridArtworkSize)
         }
     }
     val themeStr by prefs.theme.collectAsState(initial = "System")
