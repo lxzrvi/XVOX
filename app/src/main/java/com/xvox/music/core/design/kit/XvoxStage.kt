@@ -182,6 +182,12 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
     }
     var libraryMode by rememberSaveable { mutableStateOf(XvoxHomeLibraryMode.RECENT) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
+    // The page under Search blurs live and clears again when it closes.
+    val searchBlur by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (searchActive) 1f else 0f,
+        animationSpec = tween(240),
+        label = "searchPageBlur"
+    )
     var query by remember { mutableStateOf(TextFieldValue()) }
     // Artist / playlist / album detail pages open inside Home's list; this exits them.
     var detailMode by remember { mutableStateOf<XvoxHomeLibraryMode?>(null) }
@@ -420,9 +426,12 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                 .graphicsLayer {
                                     if (android.os.Build.VERSION.SDK_INT >= 31) {
                                         val p = com.lxzrvi.xvox.ui.XvoxSheetLink.progress
-                                        renderEffect = if (p > .002f && p < .998f) {
+                                        // Two reasons to blur: the sheet being pulled up, and Search
+                                        // being open over this page. They add, never fight.
+                                        val b = (if (p > .002f && p < .998f) 9f * p else 0f) + 13f * searchBlur
+                                        renderEffect = if (b > .25f) {
                                             androidx.compose.ui.graphics.BlurEffect(
-                                                9f * p, 9f * p, androidx.compose.ui.graphics.TileMode.Clamp
+                                                b, b, androidx.compose.ui.graphics.TileMode.Clamp
                                             )
                                         } else null
                                     }

@@ -143,7 +143,13 @@ fun StageSearchPage(
     @Suppress("UNUSED_EXPRESSION")
     cancelSpace
 
-    Box(modifier.fillMaxSize().background(colors.background)) {
+    // Translucent, so the page underneath shows through its blur: the search page sits on the
+    // app rather than replacing it.
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(colors.background.copy(alpha = .66f))
+    ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding)
