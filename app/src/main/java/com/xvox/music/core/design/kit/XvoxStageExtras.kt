@@ -413,19 +413,44 @@ fun StageSearchPage(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(history.toList(), key = { "hist_${it}" }) { term ->
-                                Text(
-                                    term,
-                                    color = colors.primaryText,
-                                    fontSize = 13.5.sp,
-                                    modifier = Modifier
-                                        .clip(XvoxContinuousShape(14.dp))
+                                // A small card, not a chip: the words plus the mark that found them.
+                                Row(
+                                    Modifier
+                                        .width(126.dp)
+                                        .height(62.dp)
+                                        .clip(XvoxContinuousShape(15.dp))
                                         .background(colors.card)
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
-                                        ) { onQueryChange(TextFieldValue(term, selection = androidx.compose.ui.text.TextRange(term.length))) }
-                                        .padding(horizontal = 13.dp, vertical = 8.dp)
-                                )
+                                        ) {
+                                            onQueryChange(
+                                                TextFieldValue(
+                                                    term,
+                                                    selection = androidx.compose.ui.text.TextRange(term.length)
+                                                )
+                                            )
+                                        }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_xvox_search),
+                                        contentDescription = null,
+                                        tint = colors.secondaryText,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        term,
+                                        color = colors.primaryText,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        letterSpacing = (-0.2).sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
