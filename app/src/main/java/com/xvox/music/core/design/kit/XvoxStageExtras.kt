@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -360,6 +361,13 @@ private fun StageNowPlayingContent(
         ?: home.songs.firstOrNull { it.id == player.currentSongId }
         ?: return
     BackHandler(enabled = player.nowPlayingVisible) { playerVm.closeNowPlaying() }
+    // The bottom chrome reads its position from this one link. Keep the resting value honest:
+    // open when the player is up, closed when it is not. Only ever applied when no finger holds it,
+    // so a drag in flight is never interrupted.
+    LaunchedEffect(player.nowPlayingVisible) {
+        val link = com.lxzrvi.xvox.ui.XvoxSheetLink
+        if (!link.active) link.progress = if (player.nowPlayingVisible) 1f else 0f
+    }
     val queueShown = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val songOptions = com.xvox.music.features.home.rememberMaterialSongOptions(playerVm, homeVm)
     AnimatedVisibility(

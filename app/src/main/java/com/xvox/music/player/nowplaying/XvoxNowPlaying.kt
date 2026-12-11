@@ -566,7 +566,15 @@ fun XvoxNowPlaying(
         }
     }
     androidx.compose.runtime.DisposableEffect(dragLink) {
-        onDispose { if (dragLink?.active != true) dragLink?.progress = 0f }
+        onDispose {
+            // The player has left the screen. Whatever a cancelled gesture left behind (a finger
+            // release that never ran, an `active` that stayed true), the sheet is at rest now and
+            // the chrome below it has to come back — the mini player and the tab bar are drawn from
+            // exactly this value, and a stale one hides both with no way to recover.
+            dragLink?.active = false
+            dragLink?.progress = 0f
+            scope.launch { upStretch.snapTo(0f) }
+        }
     }
     fun dismiss(velocity: Float? = null) {
         if (dismissing) return
@@ -998,7 +1006,10 @@ fun XvoxNowPlaying(
                             }
                         },
                         onEnd = { dragClock[0] = 0L; finishDragDismissal() },
-                        onCancel = { returnToRest() },
+                        onCancel = {
+                            scope.launch { upStretch.snapTo(0f) }
+                            returnToRest()
+                        },
                         onUpDrag = if (!isLyricsShowing && !isLandscape) { dy ->
                             val cur = upStretch.value
                             val next = (cur - dy).coerceAtLeast(0f)
@@ -1007,7 +1018,8 @@ fun XvoxNowPlaying(
                             scope.launch { upStretch.snapTo(damped) }
                         } else null,
                         onUpEnd = {
-                            val open = upStretch.value > 70f
+                            // A real pull, not the tail of a flick: the stretch has to be held.
+                            val open = upStretch.value > 110f
                             scope.launch {
                                 if (open) openQueue()
                                 upStretch.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .6f, stiffness = 380f))

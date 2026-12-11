@@ -77,8 +77,21 @@ import kotlinx.coroutines.launch
 class XvoxSheetDragLink {
     /** The finger is currently holding the sheet. */
     var active by mutableStateOf(false)
-    /** 0 = resting closed (sheet at the bottom), 1 = fully open. */
-    var progress by mutableStateOf(0f)
+
+    private var raw by mutableStateOf(0f)
+
+    /**
+     * 0 = resting closed (sheet at the bottom), 1 = fully open.
+     *
+     * Everything laid out from this value (the mini card, the tab bar, Now Playing itself) scales,
+     * fades or translates by it, so a single non-finite write used to blank all of them at once and
+     * stay that way. The setter is the one place that guarantees it is a real number in range.
+     */
+    var progress: Float
+        get() = raw
+        set(value) {
+            if (value.isFinite()) raw = value.coerceIn(0f, 1f)
+        }
 }
 
 /** The single link the Material chrome and Now Playing share. */
