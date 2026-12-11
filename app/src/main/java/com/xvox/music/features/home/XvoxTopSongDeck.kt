@@ -149,7 +149,7 @@ private fun poseOf(index: Int, m: DeckMetrics, state: DeckState): DeckPose {
             y = -a * 12f,
             rotation = 0f,
             scale = 1f - a * .05f,
-            corner = androidx.compose.ui.graphics.lerp(m.wn / 2f, m.wc / 2f, fade),
+            corner = (m.wn / 2f) + ((m.wc / 2f) - (m.wn / 2f)) * fade,
             alpha = fade
         )
     }
