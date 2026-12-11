@@ -709,15 +709,12 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                             pageIndex = HomeIndex
                                         },
                                         listState = settingsList,
-                                        chromeBackdrop = backdrop
+                                        chromeBackdrop = backdrop,
+                                        songs = homeSongs,
+                                        playlistCount = homePlaylists.size
                                     )
                                     }
-                                    XvoxTopBand(
-                                        haze = settingsHaze,
-                                        tint = colors.background,
-                                        shown = { if (settingsList.firstVisibleItemIndex > 0 || settingsList.firstVisibleItemScrollOffset > 4) 1f else 0f },
-                                        modifier = Modifier.height(statusTop + 10.dp).zIndex(1f)
-                                    )
+                                    // The hub paints its own sticky header, so no band is drawn over it.
                                 }
                             }
                         }

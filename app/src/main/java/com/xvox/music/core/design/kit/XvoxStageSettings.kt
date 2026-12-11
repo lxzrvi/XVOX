@@ -131,7 +131,10 @@ fun XvoxStageSettingsPage(
     listState: LazyListState = rememberLazyListState(),
     /** Combined page + wallpaper backdrop: the chrome must sample the same layer the profile
      *  button does, otherwise the back chip reads as a flat tile instead of clear glass. */
-    chromeBackdrop: Backdrop = backdrop
+    chromeBackdrop: Backdrop = backdrop,
+    /** Library numbers for the dashboard cards. */
+    songs: List<com.xvox.music.core.model.Song> = emptyList(),
+    playlistCount: Int = 0
 ) {
     val scope = rememberCoroutineScope()
     val theme by values.theme
@@ -147,200 +150,19 @@ fun XvoxStageSettingsPage(
     val glass = LocalGlassColors.current
     val textSizes = remember { listOf("XS" to .70f, "S" to .80f, "M" to .90f, "L" to 1.00f) }
 
-    Box(Modifier.fillMaxSize()) {
-    GlasmioPinnedListPage(
-        title = "Settings",
-        onNavigateBack = null,
+    com.xvox.music.features.settings.XvoxSettingsHub(
+        prefs = prefs,
+        style = when (design) {
+            "ios" -> com.xvox.music.features.settings.HubStyle.IOS
+            "material" -> com.xvox.music.features.settings.HubStyle.M3
+            else -> com.xvox.music.features.settings.HubStyle.XVOX
+        },
+        songs = songs,
+        playlistCount = playlistCount,
         listState = listState,
-        bottomPadding = 132.dp,
-        backgroundColor = Color.Transparent,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            GlasmioPreferenceGroupTitle("Appearance")
-            CardGroup(backdrop) { backdrop ->
-                InlineSetting(title = "Theme", detail = themeLabel(theme), showTopSeparator = false) {
-                    GlasmioSegmentedControl(
-                        items = listOf("System" to "", "Light" to "", "Dark" to ""),
-                        selected = theme.takeIf { it in setOf("System", "Light", "Dark") } ?: "System",
-                        onSelected = { scope.launch { prefs.setTheme(it) } },
-                        backdrop = backdrop,
-                        height = 36.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                        itemContent = { value, _ -> ThemeGlyph(value, glass.content) }
-                    )
-                }
-                InlineSetting(title = "Accent colour", detail = accentLabel(accent)) {
-                    AccentSwatches(
-                        accent = accent,
-                        onPreset = { scope.launch { prefs.setAccentColor(it) } },
-                        onCustom = { accentPickerOpen = true }
-                    )
-                }
-                PickerRow(
-                    title = "Text size",
-                    options = textSizes.map { it.second to sizeLabel(it.first) },
-                    selected = textSizes.first { it.first == scaleKey(fontScale) }.second,
-                    onSelected = { v -> scope.launch { prefs.setFontSizeScale(v) } },
-                    backdrop = backdrop
-                )
-                // One control for the whole look: the chosen style drives the design tokens,
-                // the navigation bar, the mini player and Now Playing. "Custom" unlocks each of
-                // the three separately.
-                PickerRow(
-                    title = "UI style",
-                    options = listOf(
-                        "xvox" to "XVOX",
-                        "material" to "Material 3",
-                        "ios" to "iOS",
-                        "custom" to "Custom"
-                    ),
-                    selected = design,
-                    onSelected = {
-                        scope.launch {
-                            prefs.setDesignLanguage(it)
-                            if (it != "custom") prefs.setNowPlayingLayout(it)
-                        }
-                    },
-                    backdrop = backdrop
-                )
-                val playerLayout by prefs.nowPlayingLayout.collectAsState(initial = "xvox")
-                if (design == "custom") {
-                    PickerRow(
-                        title = "Now Playing",
-                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
-                        selected = playerLayout,
-                        onSelected = { scope.launch { prefs.setNowPlayingLayout(it) } },
-                        backdrop = backdrop
-                    )
-                    val customNav by prefs.customNavStyle.collectAsState(initial = "ios")
-                    PickerRow(
-                        title = "Navigation bar",
-                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
-                        selected = customNav,
-                        onSelected = { scope.launch { prefs.setCustomNavStyle(it) } },
-                        backdrop = backdrop
-                    )
-                    val customMini by prefs.customMiniStyle.collectAsState(initial = "ios")
-                    PickerRow(
-                        title = "Mini player",
-                        options = listOf("xvox" to "XVOX", "ios" to "iOS", "material" to "Material"),
-                        selected = customMini,
-                        onSelected = { scope.launch { prefs.setCustomMiniStyle(it) } },
-                        backdrop = backdrop
-                    )
-                }
-                if (playerLayout == "ios") {
-                    val iosPlayer by prefs.iosPlayerStyle.collectAsState(initial = "new")
-                    PickerRow(
-                        title = "iOS Now Playing",
-                        options = listOf("new" to "New", "cover" to "Cover"),
-                        selected = iosPlayer,
-                        onSelected = { scope.launch { prefs.setIosPlayerStyle(it) } },
-                        backdrop = backdrop
-                    )
-                }
-                val glassLevel by prefs.glassMaterial.collectAsState(initial = "clear")
-                PickerRow(
-                    title = "Glass blur",
-                    options = listOf(
-                        "clear" to "Clear",
-                        "small" to "Regular Small",
-                        "regular" to "Regular",
-                        "large" to "Regular Large"
-                    ),
-                    selected = glassLevel,
-                    onSelected = { scope.launch { prefs.setGlassMaterial(it) } },
-                    backdrop = backdrop
-                )
-                val savedLogo by prefs.headerLogoSize.collectAsState(initial = 24)
-                var liveLogo by remember(savedLogo) { mutableStateOf(savedLogo.toFloat()) }
-                InlineSetting(title = "XVOX icon size", detail = "${liveLogo.toInt()} dp") {
-                    io.github.neoruaa.glasmio.ui.GlasmioSlider(
-                        value = liveLogo,
-                        onValueChange = { liveLogo = it },
-                        onValueChangeFinished = { scope.launch { prefs.setHeaderLogoSize(liveLogo.toInt()) } },
-                        valueRange = 18f..56f,
-                        backdrop = backdrop,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                GlasmioListRow(
-                    title = "Interface",
-                    subtitle = "Typeface, display size, orientation",
-                    onClick = { overlay = "interface" }
-                )
-            }
-        }
-        item {
-            GlasmioPreferenceGroupTitle("Layout")
-            CardGroup(backdrop) { backdrop ->
-                GlasmioListRow(
-                    title = "Home layout",
-                    subtitle = "Cards, columns and scrolling",
-                    showTopSeparator = false,
-                    onClick = { overlay = "home" }
-                )
-            }
-        }
-        item {
-            GlasmioPreferenceGroupTitle("Playback")
-            CardGroup(backdrop) { backdrop ->
-                GlasmioListRow(
-                    title = "Audio & playback",
-                    subtitle = "Crossfade, equalizer, effects",
-                    showTopSeparator = false,
-                    onClick = { overlay = "audio" }
-                )
-                GlasmioListRow(
-                    title = "Library & scanning",
-                    subtitle = "Sort order, ignored songs, hidden rows",
-                    onClick = { overlay = "library" }
-                )
-            }
-        }
-        item {
-            GlasmioPreferenceGroupTitle("Feedback")
-            CardGroup(backdrop) { backdrop ->
-                GlasmioSwitchPreference(
-                    title = { Text("Haptic feedback") },
-                    description = "Tap and slider haptics across the app",
-                    checked = hapticsEnabled,
-                    onCheckedChange = { scope.launch { prefs.setHapticFeedbackEnabled(it) } },
-                    showTopSeparator = false
-                )
-            }
-        }
-        item {
-            GlasmioPreferenceGroupTitle("About")
-            CardGroup(backdrop) { backdrop ->
-                GlasmioListRow(
-                    title = "Version",
-                    detail = "1.02.60",
-                    showTopSeparator = false
-                )
-            }
-        }
-    }
-
-    // Liquid-glass back button, sampling the wallpaper layer only (this page is drawn inside the
-    // recorded page layer, so sampling that one would make the glass read itself).
-    Box(
-        Modifier
-            .align(Alignment.TopStart)
-            .statusBarsPadding()
-            .padding(top = 11.dp, start = 16.dp)
-    ) {
-        io.github.neoruaa.glasmio.ui.GlasmioIconButton(onClick = onBack, backdrop = chromeBackdrop, size = 44.dp) {
-            Icon(
-                imageVector = XvoxSfIcons.ChevronLeft,
-                contentDescription = "Back",
-                tint = glass.content,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-    }
+        onOpenPage = { overlay = it },
+        onBack = onBack
+    )
 
     androidx.activity.compose.BackHandler(enabled = overlay != null) { overlay = null }
     if (overlay != null) {
