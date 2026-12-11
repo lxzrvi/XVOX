@@ -621,8 +621,9 @@ private fun IosArtistPage(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "${songs.size} ${if (songs.size == 1) "track" else "tracks"}",
-                        color = Color.White.copy(alpha = 0.76f),
-                        fontSize = 13.sp
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -837,9 +838,9 @@ private fun IosArtistPage(
                 Text(
                     "Top songs",
                     color = Color.White,
-                    fontSize = 20.sp,
+                    fontSize = 18.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.44).sp,
+                    letterSpacing = (-0.4).sp,
                     modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 10.dp)
                 )
             }
@@ -923,18 +924,18 @@ private fun IosArtistSongRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     song.title,
-                    color = if (current) Color.White else Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.26).sp,
+                    color = Color.White,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     song.artist,
-                    color = Color.White.copy(alpha = 0.68f),
-                    fontSize = 13.sp,
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -942,8 +943,8 @@ private fun IosArtistSongRow(
             Spacer(Modifier.width(8.dp))
             Text(
                 xvoxDurationText(song.duration),
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 12.sp
+                color = Color.White.copy(alpha = 0.58f),
+                fontSize = 11.5.sp
             )
             Box(
                 Modifier

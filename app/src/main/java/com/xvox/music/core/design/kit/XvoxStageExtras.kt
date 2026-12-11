@@ -87,6 +87,7 @@ fun StageSearchPage(
     onQueryChange: (TextFieldValue) -> Unit,
     onDismiss: () -> Unit,
     songs: List<Song>,
+    playlists: List<com.xvox.music.data.preferences.XvoxPlaylist> = emptyList(),
     currentSongId: Long?,
     topPadding: Dp,
     bottomPadding: Dp,
@@ -105,6 +106,20 @@ fun StageSearchPage(
                 it.displayName.contains(needle, true) || it.folderName.contains(needle, true)
         }
     }
+    val playlistHits = remember(needle, playlists) {
+        if (needle.isEmpty()) emptyList()
+        else playlists.filter { it.name.contains(needle, true) }
+    }
+    val artistHits = remember(needle, songs) {
+        if (needle.isEmpty()) emptyList()
+        else songs.filter { it.artist.contains(needle, true) }
+            .groupBy { it.artist }
+            .map { (name, list) -> name to list }
+            .sortedBy { it.first.lowercase() }
+    }
+    // Session history: tapping a result remembers the words that found it.
+    val history = XvoxSearchHistory.items
+    val suggestions = remember(songs) { songs.shuffled(kotlin.random.Random(7)).take(8) }
     val isSearchActive = isFocused || query.text.isNotEmpty()
     val searchAnimationSpec = spring<Float>(dampingRatio = 0.84f, stiffness = 420f)
     val cancelWidth = 72.dp
@@ -261,6 +276,62 @@ fun StageSearchPage(
                     }
                 }
             }
+            if (playlistHits.isNotEmpty()) {
+                item(key = "pl_header") {
+                    Text(
+                        "PLAYLISTS",
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.6.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 6.dp)
+                    )
+                }
+                items(playlistHits, key = { "search_pl_${it.id}" }) { playlist ->
+                    val list = remember(playlist.id, songs) {
+                        playlist.songIds.mapNotNull { id -> songs.firstOrNull { it.id == id } }
+                    }
+                    SearchRow(
+                        title = playlist.name,
+                        subtitle = "${list.size} songs",
+                        artwork = list.firstOrNull()?.artworkUri,
+                        accent = colors.primaryAccent,
+                        secondary = colors.secondaryText,
+                        primary = colors.primaryText,
+                        onClick = {
+                            XvoxSearchHistory.remember(needle)
+                            list.firstOrNull()?.let { onPlay(it, list) }
+                        }
+                    )
+                }
+            }
+            if (artistHits.isNotEmpty()) {
+                item(key = "art_header") {
+                    Text(
+                        "ARTISTS",
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.6.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 6.dp)
+                    )
+                }
+                items(artistHits, key = { "search_art_${it.first}" }) { (name, list) ->
+                    SearchRow(
+                        title = name,
+                        subtitle = "${list.size} songs",
+                        artwork = list.firstOrNull()?.artworkUri,
+                        accent = colors.primaryAccent,
+                        secondary = colors.secondaryText,
+                        primary = colors.primaryText,
+                        round = true,
+                        onClick = {
+                            XvoxSearchHistory.remember(needle)
+                            list.firstOrNull()?.let { onPlay(it, list) }
+                        }
+                    )
+                }
+            }
             if (needle.isNotEmpty() && results.isNotEmpty()) {
                 item(key = "results_header") {
                     Text(
@@ -285,6 +356,7 @@ fun StageSearchPage(
                         .clip(XvoxContinuousShape(14.dp))
                         .background(if (pressed) pressedFill else Color.Transparent)
                         .clickable(interactionSource = interaction, indication = null) {
+                            XvoxSearchHistory.remember(needle)
                             onPlay(song, results)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -317,7 +389,64 @@ fun StageSearchPage(
                     )
                 }
             }
-            if (needle.isNotEmpty() && results.isEmpty()) {
+            if (needle.isEmpty()) {
+                if (history.isNotEmpty()) {
+                    item(key = "recent_header") {
+                        Text(
+                            "RECENT SEARCHES",
+                            color = colors.secondaryText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.6.sp,
+                            modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp)
+                        )
+                    }
+                    item(key = "recent_chips") {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(history.toList(), key = { "hist_${it}" }) { term ->
+                                Text(
+                                    term,
+                                    color = colors.primaryText,
+                                    fontSize = 13.5.sp,
+                                    modifier = Modifier
+                                        .clip(XvoxContinuousShape(14.dp))
+                                        .background(colors.card)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { onQueryChange(TextFieldValue(term, selection = androidx.compose.ui.text.TextRange(term.length))) }
+                                        .padding(horizontal = 13.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                item(key = "suggest_header") {
+                    Text(
+                        "MADE FOR YOU",
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.6.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 6.dp)
+                    )
+                }
+                items(suggestions, key = { "sugg_${it.id}" }) { song ->
+                    SearchRow(
+                        title = song.title,
+                        subtitle = song.artist.ifBlank { "Unknown artist" },
+                        artwork = song.artworkUri,
+                        accent = colors.primaryAccent,
+                        secondary = colors.secondaryText,
+                        primary = if (song.id == currentSongId) colors.primaryAccent else colors.primaryText,
+                        onClick = { onPlay(song, suggestions) }
+                    )
+                }
+            }
+            if (needle.isNotEmpty() && results.isEmpty() && playlistHits.isEmpty() && artistHits.isEmpty()) {
                 item(key = "no_results") {
                     Text(
                         "Nothing matches “$needle”.",
@@ -448,5 +577,68 @@ private fun StageNowPlayingContent(
                 }
             )
         }
+    }
+}
+
+/** Session-level search history, so the search page can offer what was looked for before. */
+internal object XvoxSearchHistory {
+    val items = androidx.compose.runtime.mutableStateListOf<String>()
+
+    fun remember(term: String) {
+        val clean = term.trim()
+        if (clean.length < 2) return
+        items.remove(clean)
+        items.add(0, clean)
+        while (items.size > 8) items.removeAt(items.lastIndex)
+    }
+}
+
+/** One result row: artwork, title over subtitle, chevron. Shared by every search section. */
+@Composable
+private fun SearchRow(
+    title: String,
+    subtitle: String,
+    artwork: Any?,
+    accent: Color,
+    primary: Color,
+    secondary: Color,
+    round: Boolean = false,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(XvoxContinuousShape(14.dp))
+            .background(if (pressed) secondary.copy(alpha = .10f) else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        XvoxSongArtwork(
+            artwork = artwork,
+            requestSize = 128,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(if (round) CircleShape else RoundedCornerShape(7.dp))
+        )
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                title, color = primary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                letterSpacing = (-0.3).sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle, color = secondary, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            painterResource(R.drawable.ic_xvox_caret_right),
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = accent.copy(alpha = .55f)
+        )
     }
 }

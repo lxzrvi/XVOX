@@ -902,9 +902,13 @@ fun XvoxNowPlaying(
             XvoxShared.growHide = false
         }
     }
+    // Rising out of the Mini Player the sheet leaves with the capsule's own radius and settles
+    // into its docked corners, so the two shapes read as one surface.
+    val riseOut = if (dragLink != null && !growActive) (screenY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
     val cornerRadiusDp = maxOf(
         if (isSlidingDown) (28.dp * slideFraction).coerceIn(0.dp, 28.dp) else 0.dp,
-        28.dp * backProgress
+        28.dp * backProgress,
+        31.dp * riseOut
     )
     val sheetCorner = RoundedCornerShape(
         topStart = cornerRadiusDp,

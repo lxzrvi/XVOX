@@ -203,12 +203,15 @@ fun XvoxIosHome(
     onSongOptions: (Song) -> Unit,
     /** False while another tab is up: the surface is composed but takes no Back. */
     active: Boolean = true,
+    /** Bumped when the Home tab is tapped again: the opened page closes. */
+    resetKey: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val list = rememberLazyListState()
     var showAll by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showAll && active) { showAll = false }
     androidx.compose.runtime.LaunchedEffect(active) { if (!active) showAll = false }
+    androidx.compose.runtime.LaunchedEffect(resetKey) { if (resetKey > 0) showAll = false }
 
     val scrolled by remember {
         derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 10 }

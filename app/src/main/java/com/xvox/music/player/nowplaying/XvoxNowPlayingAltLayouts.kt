@@ -829,7 +829,7 @@ private fun IosControls(
     val white = Color.White
     val outputName = rememberOutputName()
     Column(modifier.padding(horizontal = 26.dp)) {
-        Spacer(Modifier.weight(.35f))
+        Spacer(Modifier.weight(.42f))
         Row(Modifier.onGloballyPositioned { onTitleTop(it.positionInRoot().y) }.graphicsLayer { alpha = rowsAlpha }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song.title, color = white, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.xvoxShared("title"))
@@ -866,7 +866,7 @@ private fun IosControls(
             Spacer(Modifier.width(10.dp))
             Icon(painterResource(R.drawable.ic_xvox_caret_right), null, tint = white.copy(alpha = .6f), modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(16.dp))
         AltSlider(
             fraction = if (duration > 0) position / duration.toFloat() else 0f,
             onCommit = { f -> actions.onSeek((f * duration).toLong()) },
@@ -925,7 +925,7 @@ private fun IosControls(
                 Box(Modifier.weight(1f).height(48.dp), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier
-                            .requiredWidth(androidx.compose.ui.unit.lerp(48.dp, 146.dp, pillT.coerceIn(0f, 1f)))
+                            .requiredWidth(androidx.compose.ui.unit.lerp(48.dp, 178.dp, pillT.coerceIn(0f, 1f)))
                             .height(48.dp)
                             .clip(CircleShape)
                             .background(white.copy(alpha = .12f * pillT.coerceIn(0f, 1f))),
@@ -937,7 +937,7 @@ private fun IosControls(
                             }
                         }
                         if (pillT > .02f) {
-                            Row(Modifier.requiredWidth(146.dp).graphicsLayer { alpha = ((pillT - .35f) / .65f).coerceIn(0f, 1f) }) {
+                            Row(Modifier.requiredWidth(178.dp).graphicsLayer { alpha = ((pillT - .35f) / .65f).coerceIn(0f, 1f) }) {
                                 val square = androidx.compose.ui.graphics.RectangleShape
                                 fun fill(on: Boolean) = if (on) white.copy(alpha = .24f) else Color.Transparent
                                 AltIconButton(
@@ -979,7 +979,7 @@ private fun IosControls(
         // iOS bottom options: raised off the floor and pulled into one tight cluster.
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Active lyrics: light rounded-square plate with a dark glyph, like the BitChord toggle.
@@ -1026,8 +1026,10 @@ fun XvoxNowPlayingIosLayout(
     val pSpec = spring<Float>(dampingRatio = .86f, stiffness = Spring.StiffnessLow)
     val pRaw by animateFloatAsState(if (full) 1f else 0f, pSpec, label = "iosP")
     val p = pRaw.coerceIn(0f, 1f)
-    val q by animateFloatAsState(if (half) 1f else 0f, tween(420, easing = IosEase), label = "iosQ")
-    val cRaw by animateFloatAsState(if (lyricsOpen || queueOpen) 1f else 0f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow), label = "iosC")
+    // One curve for the cover shrinking and the lyrics arriving: the two are a single motion.
+    val landSpec = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessLow)
+    val q by animateFloatAsState(if (half) 1f else 0f, landSpec, label = "iosQ")
+    val cRaw by animateFloatAsState(if (lyricsOpen || queueOpen) 1f else 0f, landSpec, label = "iosC")
     val c = cRaw.coerceIn(0f, 1f)
     val context = LocalContext.current
     val prefs = remember(context) { com.xvox.music.data.preferences.UserPreferencesRepository(context.applicationContext) }
@@ -1063,7 +1065,7 @@ fun XvoxNowPlayingIosLayout(
         val density = androidx.compose.ui.platform.LocalDensity.current
         val statusTop = with(density) { androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density).toDp() }
         // New style: the cover is full-bleed from the very top and melts into the background.
-        val coverY0 = if (flow) 0.dp else statusTop + 46.dp
+        val coverY0 = if (flow) 16.dp else statusTop + 52.dp
         val coverSq = if (flow) minOf(maxWidth, maxHeight * .52f) else minOf(maxWidth - 52.dp, maxHeight * .40f)
         val coverX0 = (maxWidth - coverSq) / 2
         val coverH0 = coverY0 + coverSq - if (flow) 24.dp else 0.dp

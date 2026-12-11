@@ -255,6 +255,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
         onDispose { com.xvox.music.core.ui.effects.XvoxPageBackdrop.cardOnly = false }
     }
     var exitDialog by remember { mutableStateOf(false) }
+    // Home tab tapped again: the iOS home drops whatever page it had opened and shows the feed.
+    var homeReset by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Back on Home asks before closing the app. Composed before the pages, so any page or detail
     // that handles Back itself (they are composed later) wins over it.
     BackHandler(enabled = pageIndex == HomeIndex && !searchActive) { exitDialog = true }
@@ -565,7 +567,8 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                         },
                                         onTogglePlay = { playerVm.togglePlay() },
                                         onSongOptions = { song -> songOptions(song) },
-                                        active = homeShown
+                                        active = homeShown,
+                                        resetKey = homeReset
                                     )
                                 }
                             }
@@ -738,6 +741,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                     query = TextFieldValue()
                                 },
                                 songs = homeSongs,
+                                playlists = homePlaylists,
                                 currentSongId = currentId,
                                 topPadding = statusTop + 16.dp,
                                 bottomPadding = navBottom + 24.dp,
@@ -761,6 +765,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                 selected = selectedIndex,
                                 onSelect = { index ->
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (index == selectedIndex && index == HomeIndex) homeReset++
                                     selectedIndex = index
                                     bottomScroll.show()
                                 },
@@ -1025,9 +1030,12 @@ private fun BoxScope.StageMiniPlayer(
             }
             .graphicsLayer {
                 val l = openLift
+                // A very light sideways stretch, so the card reads as being pulled before the
+                // track changes under it.
+                val pull = kotlin.math.abs(shift) / 120f
                 translationX = shift
-                scaleX = 1f + .06f * l
-                scaleY = 1f + .06f * l
+                scaleX = (1f + .06f * l) * (1f + .018f * pull)
+                scaleY = (1f + .06f * l) * (1f - .012f * pull)
                 alpha = 1f - .85f * l
                 translationY = -18.dp.toPx() * l
             }
