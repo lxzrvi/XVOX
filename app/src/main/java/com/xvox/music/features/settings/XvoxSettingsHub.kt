@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -151,6 +152,14 @@ internal sealed interface HubControl {
     class Action(val label: String, val onClick: () -> Unit) : HubControl
     class Value(val text: String) : HubControl
     class Swatches(val options: List<String>, val selected: String, val onChange: (String) -> Unit) : HubControl
+
+    /** The preset dots plus the button that opens the full colour picker. */
+    class CustomAccent(
+        val options: List<String>,
+        val selected: String,
+        val onPick: (String) -> Unit,
+        val onCustom: () -> Unit
+    ) : HubControl
 }
 
 internal class HubRow(
@@ -202,8 +211,10 @@ internal fun XvoxSettingsHub(
     val t = hubTokens(style)
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
-    var sectionId by rememberSaveable { mutableStateOf("dashboard") }
-    val sections = hubSections(prefs, style, t, songs, playlistCount, onOpenPage)
+    var accentPicker by remember { mutableStateOf(false) }
+    val accentName by prefs.accentColor.collectAsState(initial = "Red")
+    var sectionId by rememberSaveable { mutableStateOf("appearance") }
+    val sections = hubSections(prefs, style, t, songs, playlistCount, onOpenPage) { accentPicker = true }
     val active = sections.firstOrNull { it.id == sectionId } ?: sections.first()
     val compact by remember {
         derivedStateOf {
@@ -237,6 +248,17 @@ internal fun XvoxSettingsHub(
             onBack = onBack
         )
         Row(Modifier.fillMaxWidth().weight(1f)) {
+            HubRail(
+                sections = sections,
+                current = if (query.isBlank()) active.id else "",
+                compact = compact,
+                tokens = t,
+                onPick = { id ->
+                    query = ""
+                    sectionId = id
+                    scope.launch { listState.animateScrollToItem(0) }
+                }
+            )
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -322,23 +344,24 @@ internal fun XvoxSettingsHub(
                     }
                 }
             }
-            HubRail(
-                sections = sections,
-                current = if (query.isBlank()) active.id else "",
-                compact = compact,
-                tokens = t,
-                onPick = { id ->
-                    query = ""
-                    sectionId = id
-                    scope.launch { listState.animateScrollToItem(0) }
-                }
-            )
         }
+    }
+
+    if (accentPicker) {
+        HubColorPicker(
+            initial = hubAccentColor(accentName),
+            onDismiss = { accentPicker = false },
+            onPick = { hex ->
+                accentPicker = false
+                scope.launch { prefs.setAccentColor(hex) }
+            }
+        )
     }
 }
 
 /* ───────────────────────────── chrome ───────────────────────────── */
 
+@Composable
 @Composable
 private fun HubTopBar(
     title: String,
@@ -348,18 +371,21 @@ private fun HubTopBar(
     tokens: HubTokens,
     onBack: () -> Unit
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(tokens.bg)
-            .statusBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().background(tokens.bg)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Back sits in its own circle, so it reads as a button instead of a floating glyph.
             Box(
                 Modifier
-                    .size(32.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
+                    .background(tokens.surface2)
+                    .border(1.dp, tokens.border, CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -374,21 +400,22 @@ private fun HubTopBar(
                     modifier = Modifier.size(17.dp)
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(10.dp))
+            // The label's baseline lines up with the shell's profile button, which floats at the
+            // top-right; that is why this column is bottom-aligned rather than centred.
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                 Text(title, color = tokens.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Text(subtitle, color = tokens.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
             }
+            Spacer(Modifier.width(48.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        // A real underline instead of a boxed field: icon, text and clear sit on the line itself,
+        // and the content below starts exactly at it.
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(tokens.surface)
-                .border(1.dp, tokens.border, RoundedCornerShape(10.dp))
-                .padding(horizontal = 11.dp),
+                .padding(start = 12.dp, end = 12.dp)
+                .padding(top = 2.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -407,7 +434,7 @@ private fun HubTopBar(
                     fontSize = 12.sp
                 ),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(tokens.accent),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(vertical = 5.dp),
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
                         Text("Search settings...", color = tokens.muted, fontSize = 12.sp)
@@ -435,8 +462,13 @@ private fun HubTopBar(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.border))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(1.dp)
+                .background(if (query.isEmpty()) tokens.border else tokens.accent)
+        )
     }
 }
 
@@ -461,12 +493,16 @@ private fun HubRail(
         modifier = Modifier
             .width(animated.value)
             .fillMaxHeight()
-            .border(
-                width = 1.dp,
-                color = tokens.border,
-                shape = RoundedCornerShape(0.dp)
-            )
-            .padding(horizontal = if (compact) 4.dp else 8.dp, vertical = 10.dp),
+            .drawBehind {
+                drawLine(
+                    color = tokens.border,
+                    start = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                    end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            .padding(horizontal = if (compact) 4.dp else 8.dp, vertical = 10.dp)
+            .padding(bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         items(sections.size) { index ->
@@ -489,7 +525,7 @@ private fun HubRail(
                 Icon(
                     painterResource(section.icon),
                     contentDescription = section.label,
-                    tint = if (active) tokens.text else tokens.muted,
+                    tint = if (active) tokens.accent else tokens.muted,
                     modifier = Modifier.size(17.dp)
                 )
                 if (!compact) {
@@ -585,15 +621,25 @@ private fun HubStatsGrid(block: HubBlock.Stats, t: HubTokens) {
 
 @Composable
 private fun HubStyleCards(block: HubBlock.StyleCards, t: HubTokens) {
+    // IntrinsicSize.Min + fillMaxHeight makes all three cards the exact same height, whatever
+    // the label wraps to.
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        Modifier
+            .fillMaxWidth()
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .padding(bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        listOf("xvox" to "Xvox", "ios" to "iOS", "m3" to "Material You M3").forEach { (id, label) ->
-            val selected = block.selected == id
+        listOf("xvox" to "Xvox", "ios" to "iOS", "material" to "Material You M3").forEach { (id, label) ->
+            val selected = when (block.selected) {
+                "m3" -> "material"
+                "material" -> "material"
+                else -> block.selected
+            } == id
             Column(
                 Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(t.panel))
                     .background(if (selected) t.surface2 else t.surface)
                     .border(
@@ -610,13 +656,21 @@ private fun HubStyleCards(block: HubBlock.StyleCards, t: HubTokens) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 96.dp)
+                        .height(84.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF111217))
                         .border(1.dp, Color.White.copy(alpha = .05f), RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    HubBrandMark(id, Modifier.size(46.dp))
+                    if (id == "xvox") {
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(R.drawable.xvox),
+                            contentDescription = "XVOX",
+                            modifier = Modifier.size(46.dp)
+                        )
+                    } else {
+                        HubBrandMark(id, Modifier.size(46.dp))
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -638,6 +692,7 @@ private fun HubStyleCards(block: HubBlock.StyleCards, t: HubTokens) {
                     },
                     color = t.muted,
                     fontSize = 9.5.sp,
+                    minLines = 2,
                     maxLines = 2,
                     modifier = Modifier.padding(top = 3.dp)
                 )
@@ -815,6 +870,46 @@ private fun HubControlView(control: HubControl, t: HubTokens) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 150.dp)
         )
+        is HubControl.CustomAccent -> Row(verticalAlignment = Alignment.CenterVertically) {
+            control.options.forEach { name ->
+                Box(
+                    Modifier
+                        .padding(end = 6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(hubAccentColor(name))
+                        .border(
+                            if (name == control.selected) 2.dp else 1.dp,
+                            if (name == control.selected) t.text else t.border,
+                            CircleShape
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { control.onPick(name) }
+                )
+            }
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(t.surface2)
+                    .border(1.dp, t.accent, CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = control.onCustom
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_xvox_plus),
+                    contentDescription = "Custom colour",
+                    tint = t.accent,
+                    modifier = Modifier.size(11.dp)
+                )
+            }
+        }
         is HubControl.Swatches -> Row(verticalAlignment = Alignment.CenterVertically) {
             control.options.forEach { name ->
                 val color = hubAccentColor(name)
@@ -1022,7 +1117,8 @@ internal fun hubSections(
     t: HubTokens,
     songs: List<Song>,
     playlistCount: Int,
-    onOpenPage: (String) -> Unit
+    onOpenPage: (String) -> Unit,
+    onCustomAccent: () -> Unit = {}
 ): List<HubSection> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1161,9 +1257,12 @@ internal fun hubSections(
             ),
             HubRow(
                 "app.accent", "Accent Color", "Choose your application accent color.",
-                HubControl.Swatches(listOf("Red", "Blue", "Green", "Orange", "Grey", "White"), accent) { picked ->
-                    scope.launch { prefs.setAccentColor(picked) }
-                }
+                HubControl.CustomAccent(
+                    selected = accent,
+                    options = listOf("Red", "Blue", "Green", "Orange", "Grey", "White"),
+                    onPick = { picked -> scope.launch { prefs.setAccentColor(picked) } },
+                    onCustom = onCustomAccent
+                )
             ),
             HubRow(
                 "app.theme", "Theme Mode", null,
@@ -1203,88 +1302,6 @@ internal fun hubSections(
         HubSection(
             "appearance", "Appearance", R.drawable.ic_xvox_sparkle, "Choose UI Experience",
             "Xvox is set as default; switch between Xvox, iOS and Material You M3.", b.blocks
-        )
-    }
-
-    // ── Custom UI ─────────────────────────────────────────────────────────────
-    val customNowPlaying by prefs.customNowPlayingStyle.collectAsState(initial = "xvox")
-    val customNav by prefs.customNavStyle.collectAsState(initial = "ios")
-    val customMini by prefs.customMiniStyle.collectAsState(initial = "ios")
-    val custom = run {
-        val b = HubBuilder()
-        b.group(
-            null,
-            HubRow(
-                "custom.enabled", "Enable Custom UI", "Override individual components.",
-                HubControl.Toggle(XvoxSettingsExtras.bool("custom.enabled", false)) { XvoxSettingsExtras.set("custom.enabled", it) }
-            ),
-            HubRow(
-                "custom.default", "Default Component Style", null,
-                HubControl.Choices(
-                    listOf("Follow Xvox", "Xvox", "iOS", "Material You M3"),
-                    XvoxSettingsExtras.text("custom.default", "Follow Xvox")
-                ) { XvoxSettingsExtras.set("custom.default", it) }
-            )
-        )
-        b.group(
-            "COMPONENT STYLES",
-            *hubComponents.map { name ->
-                when (name) {
-                    "Now Playing" -> HubRow(
-                        "custom.$name", name, null,
-                        HubControl.Choices(listOf("xvox", "ios", "material"), customNowPlaying) {
-                            scope.launch { prefs.setCustomNowPlayingStyle(it) }
-                        }
-                    )
-                    "Navigation Bar" -> HubRow(
-                        "custom.$name", name, null,
-                        HubControl.Choices(listOf("xvox", "ios", "material"), customNav) {
-                            scope.launch { prefs.setCustomNavStyle(it) }
-                        }
-                    )
-                    "Mini Player" -> HubRow(
-                        "custom.$name", name, null,
-                        HubControl.Choices(listOf("xvox", "ios", "material"), customMini) {
-                            scope.launch { prefs.setCustomMiniStyle(it) }
-                        }
-                    )
-                    else -> HubRow(
-                        "custom.$name", name, null,
-                        HubControl.Choices(
-                            listOf("Follow Xvox", "Xvox", "iOS", "Material You M3", "Custom"),
-                            XvoxSettingsExtras.text("custom.$name", "Follow Xvox")
-                        ) { XvoxSettingsExtras.set("custom.$name", it) }
-                    )
-                }
-            }.toTypedArray()
-        )
-        b.group(
-            "UI PROFILE",
-            HubRow(
-                "custom.export", "Export UI Profile", "Copy the current component map to the clipboard.",
-                HubControl.Action("Export") {
-                    val json = buildString {
-                        append("{\"components\":{")
-                        append(hubComponents.joinToString(",") { name ->
-                            "\"$name\":\"${XvoxSettingsExtras.text("custom.$name", "Follow Xvox")}\""
-                        })
-                        append("}}")
-                    }
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                        as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("XVOX UI profile", json))
-                }
-            ),
-            HubRow(
-                "custom.reset", "Reset UI Components", null,
-                HubControl.Action("Reset") {
-                    hubComponents.forEach { XvoxSettingsExtras.set("custom.$it", "Follow Xvox") }
-                }
-            )
-        )
-        HubSection(
-            "custom", "Custom UI", R.drawable.ic_xvox_settings, "Custom UI Builder",
-            "Mix individual components from Xvox, iOS and M3.", b.blocks
         )
     }
 
@@ -1733,8 +1750,8 @@ internal fun hubSections(
     }
 
     return listOf(
-        dashboard, appearance, custom, playback, audio, library, playlist,
-        devices, storage, privacy, performance, backup, advanced, about
+        appearance, playback, audio, library, playlist,
+        devices, storage, privacy, performance, backup, advanced, about, dashboard
     )
 }
 
@@ -1830,4 +1847,168 @@ private fun hubResetExtras() {
         "pf.reduceAnim", "pf.reduceVisualizer", "pf.audioMode", "pf.inactivity", "bk.auto",
         "ad.debug", "ad.engineLogs", "ad.playbackLogs", "ad.expEngine", "ad.expVisualizer"
     ).forEach { XvoxSettingsExtras.set(it, "") }
+}
+
+/* ───────────────────────────── custom colour ───────────────────────────── */
+
+/** HSV → RGB without the platform helper, so the picker works on every API level. */
+private fun hsvColor(hue: Float, sat: Float, value: Float): Color {
+    val h = ((hue % 360f) + 360f) % 360f
+    val c = value * sat
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = value - c
+    val r: Float
+    val g: Float
+    val b: Float
+    when {
+        h < 60f -> { r = c; g = x; b = 0f }
+        h < 120f -> { r = x; g = c; b = 0f }
+        h < 180f -> { r = 0f; g = c; b = x }
+        h < 240f -> { r = 0f; g = x; b = c }
+        h < 300f -> { r = x; g = 0f; b = c }
+        else -> { r = c; g = 0f; b = x }
+    }
+    return Color((r + m).coerceIn(0f, 1f), (g + m).coerceIn(0f, 1f), (b + m).coerceIn(0f, 1f))
+}
+
+private fun hexOf(color: Color): String {
+    val r = (color.red * 255f).toInt().coerceIn(0, 255)
+    val g = (color.green * 255f).toInt().coerceIn(0, 255)
+    val b = (color.blue * 255f).toInt().coerceIn(0, 255)
+    return "#%02X%02X%02X".format(r, g, b)
+}
+
+/** Hue, saturation and brightness rails, a live preview and the hex the preference stores. */
+@Composable
+private fun HubColorPicker(initial: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val tokens = hubTokens(HubStyle.XVOX)
+    var hue by remember { mutableFloatStateOf(0f) }
+    var sat by remember { mutableFloatStateOf(.7f) }
+    var value by remember { mutableFloatStateOf(.9f) }
+    val color = hsvColor(hue, sat, value)
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .widthIn(max = 340.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(tokens.surface)
+                .border(1.dp, tokens.border, RoundedCornerShape(20.dp))
+                .padding(20.dp)
+        ) {
+            Text("Custom accent", color = tokens.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color)
+            )
+            Spacer(Modifier.height(14.dp))
+            val rails = listOf(
+                "Hue" to (hue / 360f),
+                "Saturation" to sat,
+                "Brightness" to value
+            )
+            rails.forEachIndexed { index, (label, fraction) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = tokens.muted, fontSize = 11.sp, modifier = Modifier.width(74.dp))
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(22.dp)
+                            .pointerInput(index) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { start ->
+                                        val f = (start.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        when (index) {
+                                            0 -> hue = f * 360f
+                                            1 -> sat = f
+                                            else -> value = f.coerceAtLeast(.05f)
+                                        }
+                                    }
+                                ) { change, _ ->
+                                    change.consume()
+                                    val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    when (index) {
+                                        0 -> hue = f * 360f
+                                        1 -> sat = f
+                                        else -> value = f.coerceAtLeast(.05f)
+                                    }
+                                }
+                            }
+                    ) {
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(tokens.toggleBg)
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .fillMaxWidth(fraction)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(tokens.accent)
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .graphicsLayer {
+                                    translationX = (size.width - 12.dp.toPx()) * fraction
+                                }
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(tokens.accent)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${(fraction * if (index == 0) 360f else 100f).toInt()}",
+                        color = tokens.muted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.width(30.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(hexOf(color), color = tokens.muted, fontSize = 11.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "Cancel",
+                    color = tokens.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Use colour",
+                    color = tokens.text,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(tokens.accent.copy(alpha = .18f))
+                        .border(1.dp, tokens.accent, RoundedCornerShape(9.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onPick(hexOf(color)) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
 }

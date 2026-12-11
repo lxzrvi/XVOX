@@ -349,6 +349,9 @@ private fun IosTopBar(name: String) {
         androidx.compose.foundation.Image(
             painter = androidx.compose.ui.res.painterResource(com.xvox.music.R.drawable.xvox),
             contentDescription = "XVOX",
+            // The mark follows the ink colour, so it is pure black on the light page and white on
+            // the dark one instead of staying white on white.
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(IosInk),
             modifier = Modifier.size(44.dp)
         )
         Spacer(Modifier.size(10.dp))
