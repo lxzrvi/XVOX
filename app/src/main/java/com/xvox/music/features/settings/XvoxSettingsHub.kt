@@ -1197,6 +1197,9 @@ internal fun hubSections(
     val hideStatus by prefs.hideStatusBar.collectAsState(initial = false)
     val appearance = run {
         val b = HubBuilder()
+        val customNowPlaying by prefs.customNowPlayingStyle.collectAsState(initial = "ios")
+        val customNav by prefs.customNavStyle.collectAsState(initial = "ios")
+        val customMini by prefs.customMiniStyle.collectAsState(initial = "ios")
         b.blocks += HubBlock.StyleCards(design) { picked ->
             scope.launch {
                 prefs.setDesignLanguage(picked)
@@ -1296,6 +1299,29 @@ internal fun hubSections(
             HubRow(
                 "app.statusBar", "Hide Status Bar", null,
                 HubControl.Toggle(hideStatus) { scope.launch { prefs.setHideStatusBar(it) } }
+            )
+        )
+        // The Custom UI builder is gone, but the three per-component overrides it used to hold are
+        // real preferences the player reads, So they stay — as plain rows in Appearance.
+        b.group(
+            "PLAYERS",
+            HubRow(
+                "custom.Navigation Bar", "Navigation Bar Style", "Independent of the app-wide style.",
+                HubControl.Choices(listOf("xvox", "ios", "material"), customNav) {
+                    scope.launch { prefs.setCustomNavStyle(it) }
+                }
+            ),
+            HubRow(
+                "custom.Mini Player", "Mini Player Style", "Independent of the app-wide style.",
+                HubControl.Choices(listOf("xvox", "ios", "material"), customMini) {
+                    scope.launch { prefs.setCustomMiniStyle(it) }
+                }
+            ),
+            HubRow(
+                "custom.Now Playing", "Now Playing Style", "Independent of the app-wide style.",
+                HubControl.Choices(listOf("xvox", "ios", "material"), customNowPlaying) {
+                    scope.launch { prefs.setCustomNowPlayingStyle(it) }
+                }
             )
         )
         HubSection(
