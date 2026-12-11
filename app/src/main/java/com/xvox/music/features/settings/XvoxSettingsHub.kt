@@ -362,7 +362,6 @@ internal fun XvoxSettingsHub(
 /* ───────────────────────────── chrome ───────────────────────────── */
 
 @Composable
-@Composable
 private fun HubTopBar(
     title: String,
     subtitle: String,

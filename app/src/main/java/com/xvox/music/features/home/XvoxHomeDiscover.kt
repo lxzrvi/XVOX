@@ -78,9 +78,6 @@ import com.xvox.music.core.ui.effects.hiddenWhileHeld
 import kotlin.random.Random
 
 /** Top songs are the largest cards on Home: tall artwork, wide enough for a full title. */
-private val TopSongCardWidth = 196.dp
-private val TopSongCardHeight = 258.dp
-private val TopSongCardCorner = 22.dp
 
 /** One seed per process: Quick picks reshuffle every time the app is opened, never on recomposition. */
 private val SessionSeed: Long = System.nanoTime()
@@ -209,21 +206,15 @@ fun LazyListScope.homeDiscoverItems(
     if (topSongs.isNotEmpty()) item(key = "home_top_songs", contentType = "top_songs") {
         Column(Modifier.padding(bottom = 14.dp)) {
             XvoxDiscoverHeading("On repeat", "Top songs", "The ones you keep coming back to.")
-            // Full-height cards on a sideways row: they read as artwork, not as a grid of tiles.
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(topSongs.take(10), key = { it.id }) { song ->
-                    TopSongCard(
-                        song = song,
-                        current = song.id == currentSongId,
-                        onClick = { onPlay(song, topSongs, "Top songs") },
-                        onLongClick = { onLongClick(song) },
-                        modifier = Modifier.width(TopSongCardWidth).height(TopSongCardHeight)
-                    )
-                }
-            }
+            // The Atelier card deck: a spring-driven stack over a blurred hero of the same cover.
+            XvoxTopSongDeck(
+                songs = topSongs.take(10),
+                currentSongId = currentSongId,
+                isPlaying = isPlaying,
+                onPlay = { song -> onPlay(song, topSongs, "Top songs") },
+                onLongClick = { song -> onLongClick(song) },
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
         }
     }
     if (quickPicksVisible) item(key = "home_quick_picks", contentType = "quick_picks") {
@@ -420,88 +411,6 @@ fun XvoxDiscoverHeading(eyebrow: String, title: String, text: String, modifier: 
     }
 }
 
-/**
- * Top songs card: the cover runs edge to edge and only the name sits on a soft blurred-looking
- * strip at the bottom, so the artwork is never cropped by text.
- */
-@Composable
-private fun TopSongCard(
-    song: Song,
-    current: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    BoxWithConstraints(
-        modifier
-            // Exact size from the caller: no square lock, and a long press must not resize or
-            // move the card — it stays exactly where it is.
-            .clip(RoundedCornerShape(TopSongCardCorner))
-            .xvoxSongPress(onClick = onClick, onLongClick = onLongClick, pressedScale = 1f, heldCorner = TopSongCardCorner)
-    ) {
-        val side = maxWidth
-        XvoxSongArtwork(
-            artwork = song.artworkUri,
-            requestSize = 384,
-            modifier = Modifier.fillMaxSize()
-        )
-        // The foot of the cover is the same artwork, blurred, and it fades in from the picture
-        // instead of starting at a hard edge. Name and artist sit on it.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .align(Alignment.BottomCenter)
-                .clip(RectangleShape)
-                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(0f to Color.Transparent, .62f to Color.Black, 1f to Color.Black),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                    )
-                }
-        ) {
-            XvoxSongArtwork(
-                artwork = song.artworkUri,
-                requestSize = 96,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .requiredSize(side)
-                    .blur(22.dp)
-            )
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .30f)))
-        }
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
-        ) {
-            Text(
-                song.title,
-                // Accent belongs to icons only: titles stay neutral, the playing card is marked by
-            // the artwork itself.
-            color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-                style = XvoxCompactLine,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                song.artist.ifBlank { "Unknown artist" },
-                color = Color.White.copy(alpha = .78f),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                style = XvoxCompactLine,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
 
 /**
  * Text style for stacked card labels: line boxes are trimmed to the glyphs, so a title and the line
