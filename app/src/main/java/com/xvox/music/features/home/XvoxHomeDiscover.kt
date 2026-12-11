@@ -207,7 +207,6 @@ fun LazyListScope.homeDiscoverItems(
     if (songs.isEmpty()) return
     if (topSongs.isNotEmpty()) item(key = "home_top_songs", contentType = "top_songs") {
         Column(Modifier.padding(bottom = 14.dp)) {
-            XvoxDiscoverHeading("On repeat", "Top songs", "The ones you keep coming back to.")
             // The Atelier card deck: a spring-driven stack over a blurred hero of the same cover.
             XvoxTopSongDeck(
                 songs = topSongs.take(10),

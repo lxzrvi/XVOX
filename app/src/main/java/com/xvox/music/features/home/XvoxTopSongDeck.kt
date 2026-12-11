@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -285,6 +286,10 @@ fun XvoxTopSongDeck(
     var style by remember { mutableStateOf(DeckStyle.SILK) }
     val st = remember(songs.size) { DeckCarousel(songs.size) }
     val density = LocalDensity.current
+    val dens = density.density
+    // Tall band like the prototype's full screen, so the cards come out at their real size.
+    val bandHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .78f)
+        .coerceIn(520f, 700f).dp
 
     // The carousel spring and the focus spring, exactly as the prototype's frame loop runs them.
     LaunchedEffect(st) {
@@ -317,17 +322,18 @@ fun XvoxTopSongDeck(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(DeckBandHeight)
+            .height(bandHeight)
             .background(paper.bg)
     ) {
-        val vwPx = constraints.maxWidth.toFloat()
-        val vhPx = constraints.maxHeight.toFloat()
+        // Everything below is laid out in dp, the unit the prototype's numbers are written in.
+        val vwPx = constraints.maxWidth.toFloat() / dens
+        val vhPx = constraints.maxHeight.toFloat() / dens
         val m = remember(vwPx, vhPx, style) { DeckMetrics(vwPx, vhPx, style) }
 
         DeckAura(songs, st, paper)
 
         // Styles pill, top centre.
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth().zIndex(10f).padding(top = 14.dp), contentAlignment = Alignment.TopCenter) {
             StylePill(paper, style) { style = style.next() }
         }
 
@@ -355,7 +361,7 @@ fun XvoxTopSongDeck(
                         if (event == null) {
                             // Held still for half a second: the song menu.
                             longFired = true
-                            songAt(sx, sy, st, m, style, songs)?.let(onLongClick)
+                            songAt(sx / dens, sy / dens, st, m, style, songs)?.let(onLongClick)
                             continue
                         }
                         val ch = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -370,7 +376,7 @@ fun XvoxTopSongDeck(
                         }
                         if (moved && ch.position.x != lx) {
                             val dt = max(4L, now - lastMoveT)
-                            val dp = -(ch.position.x - lx) / max(120f, m.step)
+                            val dp = -((ch.position.x - lx) / dens) / max(120f, m.step)
                             st.pos += dp
                             st.target = st.pos
                             st.pvel = st.pvel * .3f + (dp / dt * 1000f) * .7f
@@ -384,7 +390,7 @@ fun XvoxTopSongDeck(
                                 st.pvel = 0f
                                 st.target = st.pos.roundToInt().toFloat()
                                 tapAt(
-                                    ch.position.x, ch.position.y, st, m, style, songs,
+                                    ch.position.x / dens, ch.position.y / dens, st, m, style, songs,
                                     currentSongId, onPlay, onPlayPause
                                 )
                             } else if (moved) {
@@ -510,6 +516,7 @@ private fun DeckCard(
     isPlaying: Boolean,
     density: Density
 ) {
+    val d = density.density
     val focused by remember {
         derivedStateOf { st.fi == index && st.fv > .0005f }
     }
@@ -518,8 +525,8 @@ private fun DeckCard(
     val baseH = if (style == DeckStyle.PILL) m.hc else m.ch
     val w = if (focused) baseW + (m.vw + 2f - baseW) * f else baseW
     val h = if (focused) baseH + (m.hero + 8f - baseH) * f else baseH
-    val wDp = with(density) { w.toDp() }
-    val hDp = with(density) { h.toDp() }
+    val wDp = w.dp
+    val hDp = h.dp
 
     var textH by remember { mutableStateOf(44f) }
     val corner = 18f * (1f - f)
@@ -534,8 +541,8 @@ private fun DeckCard(
             .size(wDp, hDp)
             .graphicsLayer {
                 val g = geomOf(index, st, m, style)
-                translationX = g.cx - w / 2f
-                translationY = g.cy - h / 2f
+                translationX = (g.cx - w / 2f) * d
+                translationY = (g.cy - h / 2f) * d
                 rotationZ = g.rotation
                 scaleX = g.scale
                 scaleY = g.scale
@@ -546,9 +553,9 @@ private fun DeckCard(
                     min(g.wv / 2f, base * (if (index == st.fi) 1f - st.fv.coerceIn(0f, 1f) else 1f))
                 } else corner
                 shape = if (style == DeckStyle.PILL) {
-                    pillShape(g.wv / w, rad)
+                    pillShape(g.wv / w, rad * d)
                 } else {
-                    RoundedCornerShape(corner)
+                    RoundedCornerShape(corner * d)
                 }
                 clip = true
                 // Visibility comes from alpha: a hidden card costs nothing to skip.
@@ -669,15 +676,15 @@ private fun DeckCard(
                     val y0 = if (style == DeckStyle.FAN) 18f else h - m0 - textH
                     val y = y0 + (m.hero * .64f + 8f - textH / 2f - y0) * fv
                     val x = m0 + (22f - p0 - m0) * fv
-                    translationX = x
-                    translationY = y
+                    translationX = x * d
+                    translationY = y * d
                 }
         ) {
-            val textW = with(density) { (baseW - 2f * style.m).toDp() }
+            val textW = (baseW - 2f * style.m).dp
             Column(
                 Modifier
                     .width(textW)
-                    .onSizeChanged { textH = it.height.toFloat() }
+                    .onSizeChanged { textH = it.height / d }
                     .then(
                         if (style == DeckStyle.WAVE) {
                             Modifier
@@ -768,7 +775,7 @@ private fun DeckCard(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = .11f * (1f - (if (focused) st.fv.coerceIn(0f, 1f) else 0f)) }
-                    .border(1.dp, paper.ink, RoundedCornerShape(corner))
+                    .border(1.dp, paper.ink, RoundedCornerShape(corner.dp))
             )
         }
     }
@@ -892,8 +899,8 @@ private fun PlayPill(
                 val po = ((fv - .55f) / .45f).coerceIn(0f, 1f)
                 val show = index == st.fi && po > 0f
                 alpha = if (show) po else 0f
-                translationX = size.width - 16f - 42f
-                translationY = m.hero * .64f - 13f
+                translationX = size.width - (16f + 42f) * density
+                translationY = (m.hero * .64f - 13f) * density
                 scaleX = .6f + .4f * po
                 scaleY = .6f + .4f * po
             }

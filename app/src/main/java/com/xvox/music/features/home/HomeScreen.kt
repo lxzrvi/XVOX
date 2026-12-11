@@ -134,10 +134,13 @@ fun HomeScreen(
     // deleted song cannot leave a hole in the row.
     val playCounts by prefs.playCounts.collectAsState(initial = emptyMap())
     val topSongs = remember(state.songs, playCounts) {
-        state.songs
+        // Ten cards for the Atelier deck: most played first, then the rest of the library.
+        val played = state.songs
             .filter { (playCounts[it.id] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.id] ?: 0 }
-            .take(3)
+            .take(10)
+        if (played.size >= 10) played
+        else played + state.songs.filter { s -> played.none { it.id == s.id } }.take(10 - played.size)
     }
     val likedArtistNames by viewModel.likedArtists.collectAsState()
     val likedPlaylistIds by viewModel.likedPlaylistIds.collectAsState()
