@@ -67,6 +67,7 @@ import com.xvox.music.core.ui.effects.XvoxSettingsExtras
 import com.xvox.music.core.ui.icons.painterResource
 import com.xvox.music.data.preferences.UserPreferencesRepository
 import com.xvox.music.core.model.Song
+import androidx.compose.material3.SegmentedButton
 import kotlinx.coroutines.launch
 
 /*
@@ -1020,7 +1021,7 @@ private fun HubSelect(control: HubControl.Choices, t: HubTokens) {
     if (t.m3 && control.options.size in 2..4) {
         androidx.compose.material3.SingleChoiceSegmentedButtonRow {
             control.options.forEachIndexed { index, option ->
-                androidx.compose.material3.SegmentedButton(
+                SegmentedButton(
                     selected = option == control.selected,
                     onClick = { control.onChange(option) },
                     shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(
