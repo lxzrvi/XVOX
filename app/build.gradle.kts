@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -89,6 +90,12 @@ dependencies {
 
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
+    // Song cache: the whole library is persisted in Room so the library can be published before
+    // MediaStore is ever queried.
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
+
     // Material 3 Expressive: MaterialExpressiveTheme, MotionScheme, ButtonGroup, SplitButton,
     // LoadingIndicator, the wavy progress components and MaterialShapes all land in 1.5.0, so the
     // Material design language pins it over the BOM.
