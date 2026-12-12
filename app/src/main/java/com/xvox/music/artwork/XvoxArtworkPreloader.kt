@@ -92,4 +92,62 @@ class XvoxArtworkPreloader(context: Context) {
     // only a four-cover runway warms after the initial quiet frame so startup decode cannot compete
     // with a fast Home → All Songs scroll.
     suspend fun warmVisible(songs: List<Song>) { warm(songs, 0, 4, XvoxGridArtworkSize) }
+
+    /**
+     * Visible-first warm: what the user is looking at is decoded before anything else, then the
+     * next screen's runway, and nothing beyond it.
+     *
+     * The previous startup path fired several unbounded ranges (0..36, 36..72, 72..108, …) at once,
+     * which put hundreds of decodes in front of the covers on screen. A paged grid now hands over the
+     * indices it is actually painting, in order, and every other cover is left to the LazyGrid/Coil
+     * request that asks for it.
+     */
+    suspend fun warmPriority(
+        songs: List<Song>,
+        visibleIndices: List<Int>,
+        requestSize: Int = XvoxGridArtworkSize,
+        ahead: Int = 6
+    ) = withContext(Dispatchers.IO) {
+        if (songs.isEmpty()) return@withContext
+        val originalQuality = requestSize == 0
+        val exactSize = if (originalQuality) 0 else requestSize.coerceAtLeast(XvoxGridArtworkSize)
+        val loader = SingletonImageLoader.get(app)
+        val seen = HashSet<Any>()
+
+        // Visible rows first, in the order they are painted, then a short runway past the last one.
+        val order = visibleIndices.filter { it in songs.indices } +
+            ((visibleIndices.maxOrNull() ?: -1) + 1..(visibleIndices.maxOrNull() ?: -1) + ahead)
+                .filter { it in songs.indices }
+        val uris = order.mapNotNull { songs[it].artworkUri }.filter { seen.add(it) }
+
+        suspend fun warmUri(uri: Any) {
+            coroutineContext.ensureActive()
+            val key = "${XvoxArtworkCache.keyFor(uri)}_$exactSize"
+            if (XvoxArtworkCache.get(key) != null) return
+            try {
+                val builder = ImageRequest.Builder(app)
+                    .data(uri)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .networkCachePolicy(CachePolicy.DISABLED)
+                if (originalQuality) {
+                    builder.size(Size.ORIGINAL).precision(Precision.INEXACT)
+                } else {
+                    builder.size(exactSize, exactSize).precision(Precision.EXACT)
+                }
+                val result = loader.execute(builder.build())
+                (result.image as? BitmapImage)?.bitmap?.let { bitmap ->
+                    XvoxArtworkCache.markSuccessful(uri)
+                    bitmap.prepareToDraw()
+                    XvoxArtworkCache.put(key, bitmap)
+                } ?: XvoxArtworkCache.markFailed(uri)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                XvoxArtworkCache.markFailed(uri)
+            }
+        }
+
+        for (uri in uris) warmUri(uri)
+    }
 }

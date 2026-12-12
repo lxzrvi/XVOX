@@ -121,36 +121,21 @@ fun XvoxAppRoot(
         artworkWarmDone = false
         val vm = homeVm
         if (homeStartupReady && vm != null) {
+            // Nothing is warmed until Home has actually drawn a frame: the first paint is the
+            // library itself, not a queue of cover decodes.
+            withFrameNanos { }
             val snapshot = vm.state.value
-            // Start warming the Home runway while the completed loader remains opaque. The
-            // handoff below waits only briefly, so slow/missing cover files never block Home.
-            coroutineScope {
-                launch {
-                    artworkPreloader.warm(
-                        songs = snapshot.songs,
-                        fromIndex = 0,
-                        count = 36,
-                        requestSize = XvoxGridArtworkSize
-                    )
-                }
-                launch {
-                    artworkPreloader.warm(
-                        songs = snapshot.recentlyPlayed,
-                        fromIndex = 0,
-                        count = 12,
-                        requestSize = XvoxRecentArtworkSize
-                    )
-                }
-            }
+            // Visible-first only. The grid's own LazyGrid items request whatever scrolls into
+            // view through Coil (memory + disk cache stay enabled), so startup warms one screen of
+            // covers and a short runway — never hundreds of images before Home is usable.
+            val visibleRunway = 8
+            artworkPreloader.warmPriority(
+                songs = snapshot.songs,
+                visibleIndices = snapshot.songs.indices.take(visibleRunway).toList(),
+                requestSize = XvoxGridArtworkSize,
+                ahead = 4
+            )
             artworkWarmDone = true
-            // Past the first screen, still behind the loader: the rest of the grid, the sizes the
-            // Library / Artists pages ask for, and the full-size covers Now Playing opens with.
-            artworkPreloader.warm(snapshot.songs, 36, 36, XvoxGridArtworkSize)
-            artworkPreloader.warm(snapshot.songs, 0, 12, 512)
-            val lastId = snapshot.recentlyPlayed.firstOrNull()?.id
-            val lastIndex = snapshot.songs.indexOfFirst { it.id == lastId }.coerceAtLeast(0)
-            artworkPreloader.warm(snapshot.songs, (lastIndex - 1).coerceAtLeast(0), 3, 0)
-            artworkPreloader.warm(snapshot.songs, 72, 36, XvoxGridArtworkSize)
         }
     }
     val themeStr by prefs.theme.collectAsState(initial = "System")

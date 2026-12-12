@@ -45,6 +45,8 @@ class HomeViewModel(
     application: Application
 ) : AndroidViewModel(application) {
     private val songRepository = MediaStoreSongRepository(application)
+    // Persisted library: read before MediaStore so a warm start never shows an empty Home.
+    private val songCache = com.xvox.music.data.cache.XvoxSongCache(application)
     private val preferencesRepository = UserPreferencesRepository(application)
     private val libraryPreferences = XvoxLibraryPreferences(application)
     private val coverStorage = XvoxPlaylistCoverStorage(application)
@@ -391,31 +393,64 @@ class HomeViewModel(
         }
     }
 
+    /**
+     * Warm start: the persisted library is published first, straight from Room, so Home (and the
+     * splash hand-off) never waits for MediaStore or for a single cover to decode. The provider scan
+     * then runs on IO and silently replaces the list when it finishes.
+     *
+     * A first install has nothing cached, so the scan is simply the first publisher. A failed or
+     * revoked scan never clears what is already on screen.
+     */
     private fun loadLibrary() {
         viewModelScope.launch {
+            val cached = songCache.read()
+            if (cached.isNotEmpty()) publishLibrary(cached, scan = null)
+
             val scan = try {
                 withContext(Dispatchers.IO) { songRepository.scanSongs() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                // Permission revoked, provider unavailable, or a mid-scan failure: the cached
+                // library stays exactly as it was, flagged as unverified.
                 null
             }
-            val loaded = scan?.songs.orEmpty()
-            allRawSongs = loaded
-            rawReady = true
-            _folders.value = withContext(Dispatchers.Default) {
-                HomeLibraryFilterHelper.groupFolders(applySongLocalOverrides(loaded))
+
+            if (scan == null) {
+                if (cached.isEmpty()) {
+                    // First install with no provider access: show the honest empty state rather
+                    // than keeping a skeleton up forever.
+                    publishLibrary(emptyList(), scan = null)
+                }
+                _state.update { it.copy(lastLibraryScanFailed = true, loading = false, startupReady = true) }
+                return@launch
             }
-            _state.update {
-                it.copy(
-                    verifiedDeviceSongCount = loaded.size,
-                    unavailableMediaStoreRows = scan?.unavailableRowsSkipped ?: 0,
-                    duplicateMediaStoreRows = scan?.duplicateRowsSkipped ?: 0,
-                    lastLibraryScanFailed = scan == null
-                )
-            }
-            publishFilteredSongs()
+
+            // Publish the fresh library first, then persist it: the UI never waits on SQLite.
+            publishLibrary(scan.songs, scan = scan)
+            songCache.write(scan.songs)
         }
+    }
+
+    /** One publish path for cached and freshly scanned libraries. */
+    private suspend fun publishLibrary(
+        songs: List<com.xvox.music.core.model.Song>,
+        scan: com.xvox.music.media.MediaStoreSongScan?
+    ) {
+        allRawSongs = songs
+        rawReady = true
+        _folders.value = withContext(Dispatchers.Default) {
+            HomeLibraryFilterHelper.groupFolders(applySongLocalOverrides(songs))
+        }
+        _state.update {
+            it.copy(
+                verifiedDeviceSongCount = songs.size,
+                unavailableMediaStoreRows = scan?.unavailableRowsSkipped ?: it.unavailableMediaStoreRows,
+                duplicateMediaStoreRows = scan?.duplicateRowsSkipped ?: it.duplicateMediaStoreRows,
+                lastLibraryScanFailed = scan == null && songs.isEmpty()
+            )
+        }
+        publishFilteredSongs()
     }
 
     fun refresh(onDone: (LibraryRefreshResult) -> Unit = {}) {
@@ -474,6 +509,8 @@ class HomeViewModel(
                 )
             }
             publishFilteredSongs()
+            // Keep the persisted library in step with the scan so the *next* launch is instant.
+            songCache.write(refreshed)
             onDone(result)
             refreshQueuedMediaStoreChange()
         }
