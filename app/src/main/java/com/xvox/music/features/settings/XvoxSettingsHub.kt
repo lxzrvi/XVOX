@@ -67,7 +67,9 @@ import com.xvox.music.core.ui.effects.XvoxSettingsExtras
 import com.xvox.music.core.ui.icons.painterResource
 import com.xvox.music.data.preferences.UserPreferencesRepository
 import com.xvox.music.core.model.Song
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.ui.draw.rotate
 import kotlinx.coroutines.launch
 
 /*
