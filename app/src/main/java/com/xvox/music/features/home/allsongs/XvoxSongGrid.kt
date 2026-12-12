@@ -88,21 +88,20 @@ private fun GridSongCard(
     val colors = XvoxTheme.colors
     val shape = RoundedCornerShape(16.dp)
     Column(modifier.xvoxSongPress(onClick = onClick, onLongClick = onMore, pressedScale = .95f)) {
-        // A hairline border with only a sliver between it and the cover.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .border(1.dp, colors.primaryText.copy(alpha = if (current) .5f else .16f), shape)
-                .padding(2.5.dp)
-        ) {
+        // The same 1dp hairline the carousel cards wear, drawn over the cover's own edge.
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             XvoxSongArtwork(
                 artwork = song.artworkUri,
                 requestSize = 384,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(13.5.dp))
+                    .clip(shape)
                     .background(if (selected) colors.accentSoft else colors.card)
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .border(1.dp, colors.primaryText.copy(alpha = if (current) .5f else .11f), shape)
             )
         }
         // Title and artist are exactly as wide as the cover and end in an ellipsis.

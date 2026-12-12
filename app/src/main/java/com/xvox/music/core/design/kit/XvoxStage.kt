@@ -442,7 +442,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                     Modifier.prismalGlassLayer(prismalBackdrop)
                                 )
                         ) {
-                            if (pageIndex == HomeIndex && detailMode == null) {
+                            if (pageIndex == HomeIndex && detailMode == null && (iosHome || materialHome)) {
                                 // Attached to Home: it rides up with the list and is never dimmed.
                                 Box(
                                     Modifier.fillMaxSize().xvoxHeaderWash(
@@ -457,7 +457,7 @@ fun XvoxStageScaffold(modifier: Modifier = Modifier) {
                                     )
                                 )
                             }
-                            if (pageIndex != SettingsIndex) {
+                            if (pageIndex != SettingsIndex && !(pageIndex == HomeIndex && detailMode == null && !iosHome && !materialHome)) {
                                 StageAmbientGlow(
                                     accent = colors.primaryAccent,
                                     modifier = Modifier.fillMaxSize()

@@ -1251,6 +1251,18 @@ internal fun hubSections(
                 "COMPONENTS" to listOf("Sheet Style", "Card Style", "Dialog Style")
             )
         }
+        if (design != "ios" && design != "material") {
+            b.group(
+                "HOME",
+                HubRow(
+                    "home.carouselStyle", "Carousel Style", "Silk, Fan, Wave or Pill for the top songs on Home.",
+                    HubControl.Choices(
+                        listOf("Silk", "Fan", "Wave", "Pill"),
+                        XvoxSettingsExtras.text("home.carouselStyle", "Silk")
+                    ) { XvoxSettingsExtras.set("home.carouselStyle", it) }
+                )
+            )
+        }
         perStyle.forEach { (group, names) ->
             b.group(
                 group,

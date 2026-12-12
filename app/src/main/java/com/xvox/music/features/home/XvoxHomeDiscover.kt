@@ -97,7 +97,7 @@ fun XvoxHomeLogo(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = 11.dp, start = 16.dp)
+            .padding(top = 11.dp, start = 8.dp)
             .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -112,18 +112,6 @@ fun XvoxHomeLogo(modifier: Modifier = Modifier) {
             contentDescription = "XVOX",
             tint = colors.primaryText,
             modifier = Modifier.size(logoSize.dp)
-        )
-        Text(
-            "XVOX",
-            color = colors.primaryText,
-            fontWeight = FontWeight.Normal,
-            fontFamily = androidx.compose.ui.text.font.FontFamily(
-                androidx.compose.ui.text.font.Font(R.font.xvoxcinzeldecorative)
-            ),
-            fontSize = 26.sp,
-            letterSpacing = .6.sp,
-            style = XvoxCompactLine,
-            modifier = Modifier.padding(start = 2.dp)
         )
     }
 }

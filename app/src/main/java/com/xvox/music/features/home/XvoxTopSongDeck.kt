@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.layout.layout
 import dev.chrisbanes.haze.ExperimentalHazeApi
@@ -124,10 +125,13 @@ private enum class DeckStyle(
 ) {
     SILK("01 / 04 · SILK", FontFamily.Serif, FontWeight.Medium, false, .015f, false, FontFamily.SansSerif, 16f, 0f),
     FAN("02 / 04 · FAN", FontFamily.SansSerif, FontWeight.Bold, false, .04f, true, FontFamily.Monospace, 16f, 0f),
-    WAVE("03 / 04 · WAVE", FontFamily.Serif, FontWeight.SemiBold, true, .01f, false, FontFamily.Monospace, 10f, 12f),
+    WAVE("03 / 04 · WAVE", FontFamily.Serif, FontWeight.SemiBold, true, .01f, false, FontFamily.Monospace, 16f, 0f),
     PILL("04 / 04 · PILL", FontFamily.SansSerif, FontWeight.Bold, false, 0f, false, FontFamily.SansSerif, 22f, 0f);
 
     fun next(): DeckStyle = entries[(ordinal + 1) % entries.size]
+
+    /** The name settings stores: Silk, Fan, Wave, Pill. */
+    val key: String get() = name.lowercase().replaceFirstChar { it.uppercase() }
 }
 
 /* ───────────────────────────── metrics ───────────────────────────── */
@@ -143,7 +147,7 @@ private class DeckMetrics(val vw: Float, viewH: Float, val style: DeckStyle, val
     val step: Float = if (style == DeckStyle.PILL) ((wc + wn) / 2f + gp).roundToInt().toFloat()
     else (238f * sc).roundToInt().toFloat()
 
-    private val baseH: Float = if (style == DeckStyle.PILL) hc else ch
+    private val baseH: Float = ch
     /** Height of the band under the header: the cards, a little air, and the style pill. */
     val vh: Float = baseH + 96f
     /** Vertical centre of the resting cards, measured from the top of the whole band. */
@@ -250,7 +254,7 @@ private fun geomOf(index: Int, st: DeckCarousel, m: DeckMetrics, style: DeckStyl
             s = 1f
             r = 0f
             bw = m.wc
-            bh = m.hc
+            bh = m.ch
             wv = m.wn + (m.wc - m.wn) * t
         }
     }
@@ -276,7 +280,8 @@ private fun geomOf(index: Int, st: DeckCarousel, m: DeckMetrics, style: DeckStyl
             if (f > .3f) pe = false
         }
     }
-    if (style == DeckStyle.PILL) op *= (3.6f - a).coerceIn(0f, 1f)
+    // Three covers only: the one in the middle and one each side, nothing peeking in from the edges.
+    if (style == DeckStyle.PILL) op *= ((1.8f - a) / .8f).coerceIn(0f, 1f)
 
     val visible = op >= .01f && cx + wv / 2f > -40f && cx - wv / 2f < m.vw + 40f
     return DeckGeom(cx, cy, bw, bh, wv, s, r, op, visible, focus, pe)
@@ -300,7 +305,8 @@ fun XvoxTopSongDeck(
 ) {
     if (songs.isEmpty()) return
     val paper = deckPaper()
-    var style by remember { mutableStateOf(DeckStyle.SILK) }
+    val styleKey = com.xvox.music.core.ui.effects.XvoxSettingsExtras.text("home.carouselStyle", "Silk")
+    val style = DeckStyle.entries.firstOrNull { it.name.equals(styleKey, ignoreCase = true) } ?: DeckStyle.SILK
     val st = remember(songs.size) { DeckCarousel(songs.size) }
     val density = LocalDensity.current
     val dens = density.density
@@ -346,13 +352,15 @@ fun XvoxTopSongDeck(
         val m = remember(vwDp, viewH, style, top) { DeckMetrics(vwDp, viewH, style, top) }
         Box(Modifier.fillMaxWidth().height((m.top + m.vh).dp)) {
 
-        DeckAura(songs, st, paper)
+        DeckAura(songs, st, paper, m.heroH)
 
         Box(Modifier.fillMaxWidth().zIndex(20f)) { header() }
 
         // Styles pill, bottom centre.
         Box(Modifier.fillMaxSize().zIndex(10f).padding(bottom = 14.dp), contentAlignment = Alignment.BottomCenter) {
-            StylePill(paper, style) { style = style.next() }
+            StylePill(paper, style) {
+                com.xvox.music.core.ui.effects.XvoxSettingsExtras.set("home.carouselStyle", style.next().key)
+            }
         }
 
         val gesture = Modifier
@@ -543,11 +551,10 @@ private fun DeckCard(
     }
     val f = if (focused) st.fv.coerceIn(0f, 1f) else 0f
     val baseW = if (style == DeckStyle.PILL) m.wc else m.cw
-    val baseH = if (style == DeckStyle.PILL) m.hc else m.ch
-    val w = if (focused) baseW + (m.vw + 2f - baseW) * f else baseW
-    val h = if (focused) baseH + (m.heroH + 8f - baseH) * f else baseH
-    val wDp = w.dp
-    val hDp = h.dp
+    val baseH = m.ch
+    fun focusNow(): Float = if (st.fi == index) st.fv.coerceIn(0f, 1f) else 0f
+    fun widthAt(fn: Float) = baseW + (m.vw + 2f - baseW) * fn
+    fun heightAt(fn: Float) = baseH + (m.heroH + 8f - baseH) * fn
 
     var textH by remember { mutableStateOf(44f) }
     val corner = 18f * (1f - f)
@@ -557,8 +564,21 @@ private fun DeckCard(
 
     Box(
         Modifier
-            .size(wDp, hDp)
+            .layout { measurable, _ ->
+                val fn = focusNow()
+                val p = measurable.measure(
+                    androidx.compose.ui.unit.Constraints.fixed(
+                        (widthAt(fn) * d).roundToInt(),
+                        (heightAt(fn) * d).roundToInt()
+                    )
+                )
+                layout(p.width, p.height) { p.place(0, 0) }
+            }
             .graphicsLayer {
+                val fn = focusNow()
+                val w = widthAt(fn)
+                val h = heightAt(fn)
+                val corner = 18f * (1f - fn)
                 val g = geomOf(index, st, m, style)
                 translationX = (g.cx - w / 2f) * d
                 translationY = (g.cy - h / 2f) * d
@@ -617,8 +637,9 @@ private fun DeckCard(
 
         // The two cheap blur layers the prototype builds from the same art.
         if (focused) {
-            BlurBloom(song, f, paper, heavy = false)
-            BlurBloom(song, f, paper, heavy = true)
+            BlurBloom(song, st, index, 1.5f, .18f, .52f)
+            BlurBloom(song, st, index, 4.5f, .34f, .78f)
+            BlurBloom(song, st, index, 14f, .52f, .98f)
         }
 
         // Scrim.
@@ -647,88 +668,32 @@ private fun DeckCard(
                 )
         )
 
-        // Meta: tag on the left, index on the right.
-        val metaAtBottom = style == DeckStyle.FAN
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = if (focused) (1f - min(1f, st.fv.coerceIn(0f, 1f) * 2.4f)).coerceIn(0f, 1f) else 1f
-                    if (style == DeckStyle.PILL && !focused) alpha = 0f
-                }
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .align(if (metaAtBottom) Alignment.BottomCenter else Alignment.TopCenter)
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = if (metaAtBottom) 0.dp else 14.dp,
-                        bottom = if (metaAtBottom) 14.dp else 0.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MetaChip(
-                    text = tagOf(song, index),
-                    paper = paper,
-                    family = style.metaFamily,
-                    trackingZero = false
-                )
-                Spacer(Modifier.weight(1f))
-                MetaChip(
-                    text = (index + 1).toString().padStart(2, '0'),
-                    paper = paper,
-                    family = style.metaFamily,
-                    trackingZero = true
-                )
-            }
-        }
-
         // Text block, moved by the same translation the prototype animates.
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val fv = if (focused) st.fv.coerceIn(0f, 1f) else 0f
+                    val fv = focusNow()
                     val m0 = style.m
                     val p0 = style.p
+                    val h = heightAt(fv)
+                    // Bigger on the hero, anchored to the left edge of the text block.
+                    val sc = 1f + .55f * fv
                     val y0 = if (style == DeckStyle.FAN) 18f else h - m0 - textH
-                    val y = y0 + (m.textY + 8f - textH / 2f - y0) * fv
+                    val y = y0 + (m.textY + 8f - textH * sc / 2f - y0) * fv
                     val x = m0 + (22f - p0 - m0) * fv
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = sc
+                    scaleY = sc
                     translationX = x * d
                     translationY = y * d
                 }
         ) {
-            val textW = (baseW - 2f * style.m).dp
+            val textW = min(baseW - 2f * style.m, 190f).dp
             Column(
                 Modifier
                     .width(textW)
                     .onSizeChanged { textH = it.height / d }
-                    .then(
-                        if (style == DeckStyle.WAVE) {
-                            Modifier
-                                .graphicsLayer {
-                                    alpha = if (focused) (1f - st.fv.coerceIn(0f, 1f)) else 1f
-                                }
-                                .background(
-                                    Color.White.copy(
-                                        alpha = .74f * (1f - (if (focused) st.fv.coerceIn(0f, 1f) else 0f))
-                                    ),
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .border(
-                                    1.dp,
-                                    Color.White.copy(
-                                        alpha = .7f * (1f - (if (focused) st.fv.coerceIn(0f, 1f) else 0f))
-                                    ),
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        } else {
-                            Modifier
-                        }
-                    )
             ) {
                 val titleSize = when (style) {
                     DeckStyle.FAN -> 15.68f
@@ -749,7 +714,6 @@ private fun DeckCard(
                 androidx.compose.material3.Text(
                     text = if (style.upper) song.title.uppercase() else song.title,
                     color = titleColor,
-                    fontFamily = style.family,
                     fontWeight = if (style == DeckStyle.FAN) FontWeight.ExtraBold else style.weight,
                     fontStyle = if (style.italic) FontStyle.Italic else FontStyle.Normal,
                     fontSize = titleSize.sp,
@@ -768,7 +732,6 @@ private fun DeckCard(
                 androidx.compose.material3.Text(
                     text = song.artist.ifBlank { "Unknown artist" },
                     color = subColor,
-                    fontFamily = style.family,
                     fontWeight = FontWeight.Normal,
                     fontStyle = if (style.italic) FontStyle.Italic else FontStyle.Normal,
                     fontSize = (if (style == DeckStyle.FAN) 11.2f else if (style == DeckStyle.PILL) 12.8f else 11.84f).sp,
@@ -822,20 +785,18 @@ private fun pillShape(widthFraction: Float, radius: Float): Shape {
     }
 }
 
-/** The two masked blur layers: `.b1` at 1.5 px and `.b2` at 4.5 px. */
+/** One masked blur layer of the cover; the three of them melt the hero's lower edge into the page. */
 @Composable
-private fun BlurBloom(song: Song, f: Float, paper: DeckPaper, heavy: Boolean) {
+private fun BlurBloom(song: Song, st: DeckCarousel, index: Int, radius: Float, from: Float, to: Float) {
     Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                alpha = f
+                alpha = if (st.fi == index) st.fv.coerceIn(0f, 1f) else 0f
                 compositingStrategy = CompositingStrategy.Offscreen
             }
             .drawWithContent {
                 drawContent()
-                val from = if (heavy) .34f else .18f
-                val to = if (heavy) .78f else .52f
                 drawRect(
                     brush = Brush.verticalGradient(
                         0f to Color.Transparent,
@@ -845,7 +806,7 @@ private fun BlurBloom(song: Song, f: Float, paper: DeckPaper, heavy: Boolean) {
                     blendMode = BlendMode.DstIn
                 )
             }
-            .blur(if (heavy) 4.5.dp else 1.5.dp)
+            .blur(radius.dp)
     ) {
         XvoxSongArtwork(
             artwork = song.artworkUri,
@@ -933,8 +894,7 @@ private fun PlayPill(
                 .size(42.dp)
                 .clip(CircleShape)
                 .hazeEffect(state = haze, style = HazeMaterials.ultraThin(paper.bg))
-                .background(Color.Black.copy(alpha = if (playing) .34f else .2f), CircleShape)
-                .border(1.dp, Color.White.copy(alpha = .3f), CircleShape),
+                .background(Color.Black.copy(alpha = if (playing) .34f else .2f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.size(15.dp)) {
@@ -959,7 +919,7 @@ private fun PlayPill(
 /* ───────────────────────────── aura ───────────────────────────── */
 
 @Composable
-private fun DeckAura(songs: List<Song>, st: DeckCarousel, paper: DeckPaper) {
+private fun DeckAura(songs: List<Song>, st: DeckCarousel, paper: DeckPaper, heroH: Float) {
     val context = LocalContext.current
     val loader = remember(context) { XvoxArtworkPaletteLoader(context) }
     val tints = remember { mutableStateMapOf<Long, Color>() }
@@ -1011,14 +971,17 @@ private fun DeckAura(songs: List<Song>, st: DeckCarousel, paper: DeckPaper) {
         }
     ) {
         val band = size.height - 340.dp.toPx()
+        val fh = if (st.fi >= 0) st.fv.coerceIn(0f, 1f) else 0f
+        val lowRest = band + 60.dp.toPx()
+        val lowY = lowRest + (heroH * density * .9f - lowRest) * fh
         fun blobs(tint: Color, alpha: Float) {
             if (alpha <= .001f) return
             val first = Offset(size.width * .26f, band * .32f)
             val second = Offset(size.width * .74f, band * .62f)
-            val low = Offset(size.width * .5f, band + 60.dp.toPx())
+            val low = Offset(size.width * .5f, lowY)
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(tint.copy(alpha = alpha * .34f * 1.4f), Color.Transparent),
+                    listOf(tint.copy(alpha = alpha * (.34f + .3f * fh) * 1.4f), Color.Transparent),
                     center = low,
                     radius = size.width * .95f
                 ),
@@ -1045,8 +1008,8 @@ private fun DeckAura(songs: List<Song>, st: DeckCarousel, paper: DeckPaper) {
             )
         }
         val t = track
-        blobs(tintA, (1f - t) * .36f)
-        blobs(tintB, t * .36f)
+        blobs(tintA, (1f - t) * .55f)
+        blobs(tintB, t * .55f)
     }
 }
 

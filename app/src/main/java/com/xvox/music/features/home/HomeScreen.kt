@@ -988,6 +988,12 @@ fun HomeScreen(
                     }
             }
 
+            // With the card deck on top, the deck itself starts behind the header and carries the logo.
+            val deckAtTop = topSongs.isNotEmpty() && targetArtist == null && targetPlaylist == null &&
+                !(selectedAlbum != null && (targetKey as? XvoxHomeLibraryMode) == XvoxHomeLibraryMode.ALBUMS) &&
+                state.sourceMode != XvoxSourceMode.ONLINE &&
+                (targetKey as? XvoxHomeLibraryMode ?: XvoxHomeLibraryMode.ALL_SONGS) == XvoxHomeLibraryMode.ALL_SONGS &&
+                HomeSections.visible(config).contains(HomeSections.ALL)
             // All Songs keeps each song's own exact-size artwork request live. The app ImageLoader
             // bounds decoding off the UI thread, so real covers replace the old default placeholder
             // without reducing their 256px/512px request quality.
@@ -999,7 +1005,7 @@ fun HomeScreen(
                         if (onDetailPage && detailWash != null) Modifier.background(detailWash!!) else Modifier
                     )
                     .xvoxStatusBarFade(
-                        enabled = !(targetArtist != null || targetPlaylist != null ||
+                        enabled = !deckAtTop && !(targetArtist != null || targetPlaylist != null ||
                             (selectedAlbum != null && (targetKey as? XvoxHomeLibraryMode) == XvoxHomeLibraryMode.ALBUMS))
                     ),
                 contentPadding = PaddingValues(bottom = bottomInset)
@@ -1012,11 +1018,6 @@ fun HomeScreen(
                     val heroPage = targetArtist != null || targetPlaylist != null ||
                         (selectedAlbum != null && (targetKey as? XvoxHomeLibraryMode) == XvoxHomeLibraryMode.ALBUMS)
                     // Detail pages open with a full-bleed cover hero that runs under the status bar.
-                    // With the card deck on top, the deck itself starts behind the header and carries the wordmark.
-                    val deckAtTop = !heroPage && topSongs.isNotEmpty() &&
-                        state.sourceMode != XvoxSourceMode.ONLINE &&
-                        (targetKey as? XvoxHomeLibraryMode ?: XvoxHomeLibraryMode.ALL_SONGS) == XvoxHomeLibraryMode.ALL_SONGS &&
-                        HomeSections.visible(config).contains(HomeSections.ALL)
                     Box(Modifier.fillMaxWidth().height(if (heroPage || deckAtTop) 0.dp else topInset + 6.dp)) {
                         // The wordmark sits left of the floating profile avatar and scrolls away with the page.
                         if (!deckAtTop && targetArtist == null && targetPlaylist == null &&
