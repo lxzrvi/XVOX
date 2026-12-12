@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xvox.music.features.artist
 
 import androidx.activity.compose.BackHandler
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
@@ -197,7 +200,7 @@ fun XvoxMaterialArtists(
                             Box(
                                 Modifier
                                     .size(42.dp)
-                                    .clip(CircleShape)
+                                    .clip(androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape())
                                     .background(t.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -217,16 +220,29 @@ fun XvoxMaterialArtists(
                             M3StatPill("${ordered.size}", "Artists", t, Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val likedFirst = ordered.firstOrNull { it.name in data.likedArtistNames }
-                            M3MiniButton("Open Liked", primary = true, tokens = t, modifier = Modifier.weight(1f)) {
-                                profileOpen = false
-                                if (likedFirst != null) selectedName = likedFirst.name
-                            }
-                            M3MiniButton("Reset", primary = false, tokens = t, modifier = Modifier.weight(1f)) {
-                                profileOpen = false
-                                scope.launch { list.animateScrollToItem(0) }
-                            }
+                        // Material 3 Expressive button group: the pressed button grows and its
+                        // neighbour compresses, and the two overflow into a menu if they ever don't fit.
+                        val likedFirst = ordered.firstOrNull { it.name in data.likedArtistNames }
+                        androidx.compose.material3.ButtonGroup(
+                            overflowIndicator = { },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            clickableItem(
+                                onClick = {
+                                    profileOpen = false
+                                    if (likedFirst != null) selectedName = likedFirst.name
+                                },
+                                label = "Open Liked",
+                                weight = 1f
+                            )
+                            clickableItem(
+                                onClick = {
+                                    profileOpen = false
+                                    scope.launch { list.animateScrollToItem(0) }
+                                },
+                                label = "Reset",
+                                weight = 1f
+                            )
                         }
                     }
                 }

@@ -245,7 +245,8 @@ internal fun XvoxSettingsHub(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(t.bg)) {
+    Box(Modifier.fillMaxSize().background(t.bg)) {
+    Column(Modifier.fillMaxSize()) {
         HubTopBar(
             title = "Settings",
             subtitle = "Personalize your listening experience",
@@ -352,6 +353,64 @@ internal fun XvoxSettingsHub(
                 }
             }
         }
+    }
+    // Material only: the expressive FAB menu holds the two moves you always want in Settings.
+    if (t.m3) {
+        var fabOpen by remember { mutableStateOf(false) }
+        androidx.compose.material3.FloatingActionButtonMenu(
+            expanded = fabOpen,
+            button = {
+                androidx.compose.material3.ToggleFloatingActionButton(
+                    checked = fabOpen,
+                    onCheckedChange = { fabOpen = it },
+                    containerColor = { t.accent }
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_xvox_more),
+                        contentDescription = "Settings actions",
+                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(if (fabOpen) 45f else 0f)
+                    )
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp)
+        ) {
+            FloatingActionButtonMenuItem(
+                onClick = {
+                    fabOpen = false
+                    scope.launch { listState.animateScrollToItem(0) }
+                },
+                text = { Text("Back to top", color = t.text, fontSize = 13.sp) },
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.ic_xvox_chevron_down),
+                        contentDescription = null,
+                        tint = t.accent,
+                        modifier = Modifier.size(18.dp).rotate(180f)
+                    )
+                },
+                containerColor = t.surface2
+            )
+            FloatingActionButtonMenuItem(
+                onClick = {
+                    fabOpen = false
+                    onBack()
+                },
+                text = { Text("Close settings", color = t.text, fontSize = 13.sp) },
+                icon = {
+                    Icon(
+                        painterResource(R.drawable.ic_xvox_arrow_left),
+                        contentDescription = null,
+                        tint = t.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                containerColor = t.surface2
+            )
+        }
+    }
     }
 
     if (accentPicker) {

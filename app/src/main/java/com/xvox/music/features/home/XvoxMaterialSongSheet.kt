@@ -237,10 +237,17 @@ private fun SongSheet(request: XvoxMaterialSongRequest) {
     ModalBottomSheet(
         onDismissRequest = { close() },
         sheetState = state,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        // Material 3 Expressive sheet: the larger expressive corner shape and its own handle.
+        shape = androidx.compose.material3.BottomSheetDefaults.ExpandedShape,
         containerColor = c.sheet,
         dragHandle = {
-            Box(Modifier.padding(top = 18.dp, bottom = 18.dp).size(28.dp, 4.dp).background(c.text.copy(alpha = .8f), CircleShape))
+            Box(
+                Modifier
+                    .padding(top = 18.dp, bottom = 18.dp)
+                    .size(32.dp, 4.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                    .background(c.text.copy(alpha = .8f))
+            )
         }
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp)) {

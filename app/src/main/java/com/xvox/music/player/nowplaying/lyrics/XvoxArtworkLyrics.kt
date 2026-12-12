@@ -1,4 +1,6 @@
 // EXACT CODE REPLACE KARO (poori file) - koi extra kaam nahi. Path: app/src/main/java/com/xvox/music/player/nowplaying/lyrics/XvoxArtworkLyrics.kt
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xvox.music.player.nowplaying.lyrics
 
 import com.xvox.music.core.ui.blur.xvoxLiveBlur
@@ -306,7 +308,18 @@ fun XvoxArtworkLyrics(
         when {
             state.loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = colors.primaryAccent, strokeWidth = 2.dp)
+                    // Material design language loads with the expressive morphing indicator; the
+                    // other two keep the plain ring.
+                    if (com.xvox.music.core.design.theme.LocalXvoxDesign.current.language ==
+                        com.xvox.music.core.design.theme.XvoxDesignLanguage.MATERIAL
+                    ) {
+                        androidx.compose.material3.ContainedLoadingIndicator(
+                            containerColor = colors.primaryAccent.copy(alpha = .16f),
+                            indicatorColor = colors.primaryAccent
+                        )
+                    } else {
+                        CircularProgressIndicator(color = colors.primaryAccent, strokeWidth = 2.dp)
+                    }
                 }
             }
 
