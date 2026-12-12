@@ -89,7 +89,10 @@ dependencies {
 
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
+    // Material 3 Expressive: MaterialExpressiveTheme, MotionScheme, ButtonGroup, SplitButton,
+    // LoadingIndicator, the wavy progress components and MaterialShapes all land in 1.5.0, so the
+    // Material design language pins it over the BOM.
+    implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     // Liquid glass with AGSL refraction + dynamic specular borders.

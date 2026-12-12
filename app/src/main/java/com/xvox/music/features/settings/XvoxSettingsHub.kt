@@ -90,7 +90,9 @@ internal class HubTokens(
     val toggleBg: Color,
     /** Panel radius: 12 on XVOX/iOS, 16 on the rounder Material treatment. */
     val panel: Dp = 12.dp,
-    val control: Dp = 7.dp
+    val control: Dp = 7.dp,
+    /** Material You paints its controls with the real Material 3 Expressive components. */
+    val m3: Boolean = false
 )
 
 /** The three looks, all sharing this one layout. */
@@ -131,7 +133,8 @@ internal fun hubTokens(style: HubStyle): HubTokens {
                 border = androidx.compose.ui.graphics.lerp(surface, theme.primaryText, .10f),
                 toggleBg = androidx.compose.ui.graphics.lerp(surface, theme.primaryText, .22f),
                 panel = 16.dp,
-                control = 10.dp
+                control = 10.dp,
+                m3 = true
             )
         }
     }
@@ -971,6 +974,20 @@ internal fun hubAccentColor(name: String): Color = when (name) {
 
 @Composable
 private fun HubSwitch(on: Boolean, t: HubTokens, onChange: (Boolean) -> Unit) {
+    if (t.m3) {
+        androidx.compose.material3.Switch(
+            checked = on,
+            onCheckedChange = onChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = t.accent,
+                uncheckedThumbColor = t.muted,
+                uncheckedTrackColor = t.toggleBg,
+                uncheckedBorderColor = Color.Transparent
+            )
+        )
+        return
+    }
     val offset by androidx.compose.animation.core.animateDpAsState(
         if (on) 16.dp else 3.dp,
         androidx.compose.animation.core.spring(dampingRatio = .8f),
@@ -999,6 +1016,33 @@ private fun HubSwitch(on: Boolean, t: HubTokens, onChange: (Boolean) -> Unit) {
 
 @Composable
 private fun HubSelect(control: HubControl.Choices, t: HubTokens) {
+    // Material You picks with a segmented row when the list is short enough to read at a glance.
+    if (t.m3 && control.options.size in 2..4) {
+        androidx.compose.material3.SingleChoiceSegmentedButtonRow {
+            control.options.forEachIndexed { index, option ->
+                androidx.compose.material3.SegmentedButton(
+                    selected = option == control.selected,
+                    onClick = { control.onChange(option) },
+                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = control.options.size
+                    ),
+                    colors = androidx.compose.material3.SegmentedButtonDefaults.colors(
+                        activeContainerColor = t.accent,
+                        activeContentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
+                        inactiveContainerColor = t.surface2,
+                        inactiveContentColor = t.text,
+                        activeBorderColor = Color.Transparent,
+                        inactiveBorderColor = t.border
+                    ),
+                    label = {
+                        Text(option, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                )
+            }
+        }
+        return
+    }
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -1057,6 +1101,23 @@ private fun HubSelect(control: HubControl.Choices, t: HubTokens) {
 @Composable
 private fun HubSliderBar(control: HubControl.Slider, t: HubTokens) {
     var live by remember(control.value) { mutableFloatStateOf(control.value.coerceIn(control.range)) }
+    if (t.m3) {
+        androidx.compose.material3.Slider(
+            value = live,
+            onValueChange = {
+                live = it
+                control.onChange(it)
+            },
+            valueRange = control.range,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = t.accent,
+                activeTrackColor = t.accent,
+                inactiveTrackColor = t.toggleBg
+            ),
+            modifier = Modifier.width(120.dp)
+        )
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier

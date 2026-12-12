@@ -113,15 +113,33 @@ fun XvoxTheme(
         LocalXvoxPalette provides palette,
         LocalXvoxUiFont provides uiFontFamily
     ) {
-        MaterialTheme(
-            colorScheme = materialColors,
-            typography = xvoxTypographyFor(uiFontFamily),
-            shapes = XvoxShapes
-        ) {
-            ProvideTextStyle(
-                value = TextStyle(fontFamily = uiFontFamily),
-                content = content
-            )
+        // The Material design language is Material 3 Expressive: the expressive motion scheme drives
+        // every component's springs, and the expressive component set (button groups, split buttons,
+        // wavy progress, loading indicators) reads this theme.
+        val expressive = LocalXvoxDesign.current.language == XvoxDesignLanguage.MATERIAL
+        if (expressive) {
+            androidx.compose.material3.MaterialExpressiveTheme(
+                colorScheme = materialColors,
+                motionScheme = androidx.compose.material3.MotionScheme.expressive(),
+                typography = xvoxTypographyFor(uiFontFamily),
+                shapes = XvoxShapes
+            ) {
+                ProvideTextStyle(
+                    value = TextStyle(fontFamily = uiFontFamily),
+                    content = content
+                )
+            }
+        } else {
+            MaterialTheme(
+                colorScheme = materialColors,
+                typography = xvoxTypographyFor(uiFontFamily),
+                shapes = XvoxShapes
+            ) {
+                ProvideTextStyle(
+                    value = TextStyle(fontFamily = uiFontFamily),
+                    content = content
+                )
+            }
         }
     }
 }
