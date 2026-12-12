@@ -82,8 +82,8 @@ import kotlin.random.Random
 /** One seed per process: Quick picks reshuffle every time the app is opened, never on recomposition. */
 private val SessionSeed: Long = System.nanoTime()
 
-private const val QuickPickCount = 24
-private const val QuickPickRows = 4
+private const val QuickPickCount = 25
+private const val QuickPickRows = 5
 
 /**
  * XVOX app icon + Cinzel wordmark, parked on the left of the header opposite the floating profile
@@ -206,7 +206,7 @@ fun LazyListScope.homeDiscoverItems(
 ) {
     if (songs.isEmpty()) return
     if (topSongs.isNotEmpty()) item(key = "home_top_songs", contentType = "top_songs") {
-        Column(Modifier.padding(bottom = 14.dp)) {
+        Column {
             // The Atelier card deck: a spring-driven stack over a blurred hero of the same cover.
             XvoxTopSongDeck(
                 songs = topSongs.take(10),
@@ -215,6 +215,7 @@ fun LazyListScope.homeDiscoverItems(
                 onPlay = { song -> onPlay(song, topSongs, "Top songs") },
                 onPlayPause = onPlayPause,
                 onLongClick = { song -> onLongClick(song) },
+                header = { XvoxHomeLogo() },
                 modifier = Modifier.fillMaxWidth()
             )
         }

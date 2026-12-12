@@ -133,14 +133,19 @@ fun HomeScreen(
     // Top songs: play counts from the preferences store, resolved against the current library so a
     // deleted song cannot leave a hole in the row.
     val playCounts by prefs.playCounts.collectAsState(initial = emptyMap())
+    val deckSeed = remember { System.nanoTime() }
     val topSongs = remember(state.songs, playCounts) {
         // Ten cards for the Atelier deck: most played first, then the rest of the library.
+        // Drawn from the 25 most played, in an order that is new every time Home is opened.
+        val rng = kotlin.random.Random(deckSeed)
         val played = state.songs
             .filter { (playCounts[it.id] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.id] ?: 0 }
+            .take(25)
+            .shuffled(rng)
             .take(10)
         if (played.size >= 10) played
-        else played + state.songs.filter { s -> played.none { it.id == s.id } }.take(10 - played.size)
+        else played + state.songs.filter { s -> played.none { it.id == s.id } }.shuffled(rng).take(10 - played.size)
     }
     val likedArtistNames by viewModel.likedArtists.collectAsState()
     val likedPlaylistIds by viewModel.likedPlaylistIds.collectAsState()
@@ -1007,9 +1012,14 @@ fun HomeScreen(
                     val heroPage = targetArtist != null || targetPlaylist != null ||
                         (selectedAlbum != null && (targetKey as? XvoxHomeLibraryMode) == XvoxHomeLibraryMode.ALBUMS)
                     // Detail pages open with a full-bleed cover hero that runs under the status bar.
-                    Box(Modifier.fillMaxWidth().height(if (heroPage) 0.dp else topInset + 6.dp)) {
+                    // With the card deck on top, the deck itself starts behind the header and carries the wordmark.
+                    val deckAtTop = !heroPage && topSongs.isNotEmpty() &&
+                        state.sourceMode != XvoxSourceMode.ONLINE &&
+                        (targetKey as? XvoxHomeLibraryMode ?: XvoxHomeLibraryMode.ALL_SONGS) == XvoxHomeLibraryMode.ALL_SONGS &&
+                        HomeSections.visible(config).contains(HomeSections.ALL)
+                    Box(Modifier.fillMaxWidth().height(if (heroPage || deckAtTop) 0.dp else topInset + 6.dp)) {
                         // The wordmark sits left of the floating profile avatar and scrolls away with the page.
-                        if (targetArtist == null && targetPlaylist == null &&
+                        if (!deckAtTop && targetArtist == null && targetPlaylist == null &&
                             (targetKey as? XvoxHomeLibraryMode ?: XvoxHomeLibraryMode.ALL_SONGS) == XvoxHomeLibraryMode.ALL_SONGS
                         ) {
                             XvoxHomeLogo()
