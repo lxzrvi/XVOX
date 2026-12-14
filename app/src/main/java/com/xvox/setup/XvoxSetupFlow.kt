@@ -821,7 +821,7 @@ private fun FilterLibraryStep(
                                 .background(XvoxColors.Surface2)
                                 .border(1.dp, XvoxColors.BorderPill, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.Baseline
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             BasicTextField(
                                 value = rawText,
