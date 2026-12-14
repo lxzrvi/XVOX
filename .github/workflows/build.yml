@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ANDROID_HOME: ${{ github.workspace }}/android-sdk
+  ANDROID_HOME: /usr/local/lib/android/sdk
 
 permissions:
   contents: read
@@ -32,28 +32,11 @@ jobs:
       - name: Setup Gradle (with caching)
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Cache Android SDK
-        id: sdk
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.ANDROID_HOME }}
-          key: android-sdk-api35-bt3500-v1
-
-      - name: Install Android command-line tools
-        if: steps.sdk.outputs.cache-hit != 'true'
+      - name: Install platform packages
         run: |
           set -e
-          mkdir -p "$ANDROID_HOME/cmdline-tools"
-          URL="https://dl.google.com/android/repository/$(curl -sSL https://dl.google.com/android/repository/repository2-3.xml | grep -o 'commandlinetools-linux-[0-9]*_latest.zip' | head -1)"
-          echo "Downloading $URL"
-          curl -sSL "$URL" -o cmdtools.zip
-          unzip -q cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
-          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-
-      - name: Configure SDK & install platform packages
-        run: |
-          set -e
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          SDKMGR=$(ls /usr/local/lib/android/sdk/cmdline-tools/*/bin/sdkmanager | head -1)
+          export PATH="$(dirname "$SDKMGR"):$ANDROID_HOME/platform-tools:$PATH"
           mkdir -p "$ANDROID_HOME/licenses"
           printf '24333f8a63b6825ea9c5514f83c2829b004d1fee\n' > "$ANDROID_HOME/licenses/android-sdk-license"
           printf '84831b9409646a918e30573bab4c9c91346d8abd\n' > "$ANDROID_HOME/licenses/android-sdk-preview-license"
