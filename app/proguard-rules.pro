@@ -1,0 +1,3 @@
+-dontobfuscate
+-keepattributes *Annotation*
+-keep class com.xvox.setup.** { *; }
