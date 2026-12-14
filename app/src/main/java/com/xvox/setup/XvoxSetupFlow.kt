@@ -281,6 +281,13 @@ fun XvoxSetupFlow(
         }
     }
 
+    LaunchedEffect(state.step) {
+        if (state.step == TOTAL_STEPS - 1) {
+            delay(5000)
+            onFinished(state)
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -427,12 +434,7 @@ fun XvoxSetupFlow(
                     }
                 },
                 onSkip = { triggerSkipStep() },
-                onNext = {
-                    if (state.step == 6) {
-                        onFinished(state)
-                    }
-                    triggerNextStep()
-                },
+                onNext = { triggerNextStep() },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
