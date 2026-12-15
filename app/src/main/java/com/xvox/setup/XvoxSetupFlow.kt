@@ -7,14 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntOffsetAsState
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,20 +64,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -97,7 +85,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -113,31 +100,32 @@ import kotlin.random.Random
 
 
 private const val TOTAL_STEPS = 8
-private const val PARALLAX_STEP_PX = 420f
 private const val STEP_TRANSITION_MS = 600
 
 private val EaseIos = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private val EaseLetter = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
 private object XvoxColors {
-    val BgPitch = Color(0xFF000000)
-    val SurfaceDrawer = Color(0xFF09090B)
-    val Surface2 = Color(0xFF111115)
-    val Surface3 = Color(0xFF18181D)
+    private val light get() = SetupTheme.isLight.value
 
-    val InkPrimary = Color(0xFFFFFFFF)
-    val InkSecondary72 = Color.White.copy(alpha = 0.72f)
-    val InkSecondary58 = Color.White.copy(alpha = 0.58f)
-    val InkMuted52 = Color.White.copy(alpha = 0.52f)
-    val InkMuted48 = Color.White.copy(alpha = 0.48f)
-    val InkMuted44 = Color.White.copy(alpha = 0.44f)
-    val InkMuted34 = Color.White.copy(alpha = 0.34f)
+    val BgPitch get() = if (light) Color(0xFFFFFFFF) else Color(0xFF000000)
+    val SurfaceDrawer get() = if (light) Color(0xFFE4E4E7) else Color(0xFF09090B)
+    val Surface2 get() = if (light) Color(0xFFECECEF) else Color(0xFF111115)
+    val Surface3 get() = if (light) Color(0xFFF4F4F5) else Color(0xFF18181D)
 
-    val BorderSubtle = Color.White.copy(alpha = 0.14f)
-    val BorderAvatar = Color.White.copy(alpha = 0.22f)
-    val BorderPill = Color.White.copy(alpha = 0.22f)
-    val BorderPillHover = Color.White.copy(alpha = 0.48f)
-    val BorderFocus = Color.White.copy(alpha = 0.78f)
+    val InkPrimary get() = if (light) Color(0xFF09090B) else Color(0xFFFFFFFF)
+    val InkSecondary72 get() = InkPrimary.copy(alpha = 0.72f)
+    val InkSecondary58 get() = InkPrimary.copy(alpha = 0.58f)
+    val InkMuted52 get() = InkPrimary.copy(alpha = 0.52f)
+    val InkMuted48 get() = InkPrimary.copy(alpha = 0.48f)
+    val InkMuted44 get() = InkPrimary.copy(alpha = 0.44f)
+    val InkMuted34 get() = InkPrimary.copy(alpha = 0.34f)
+
+    val BorderSubtle get() = InkPrimary.copy(alpha = 0.14f)
+    val BorderAvatar get() = InkPrimary.copy(alpha = 0.22f)
+    val BorderPill get() = InkPrimary.copy(alpha = 0.22f)
+    val BorderPillHover get() = InkPrimary.copy(alpha = 0.48f)
+    val BorderFocus get() = InkPrimary.copy(alpha = 0.78f)
 }
 
 enum class DurationMode {
@@ -220,8 +208,10 @@ fun XvoxSetupFlow(
     githubUrl: String = "https://github.com",
     onFinished: (XvoxSetupState) -> Unit = {}
 ) {
+    SetupTheme.isLight.value = !isSystemInDarkTheme()
     var state by remember { mutableStateOf(XvoxSetupState()) }
     var navDirection by remember { mutableStateOf(NavDirection.FORWARD) }
+    var bgWaveSignal by remember { mutableIntStateOf(0) }
     var grantedFlashStep by remember { mutableIntStateOf(-1) }
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -237,6 +227,7 @@ fun XvoxSetupFlow(
         if (state.step >= TOTAL_STEPS - 1) return
         val currentStep = state.step
         val meta = STEP_META[currentStep] ?: return
+        bgWaveSignal++
 
         if (meta.permKey != null) {
             state = state.copy(
@@ -261,6 +252,7 @@ fun XvoxSetupFlow(
     fun triggerSkipStep() {
         val meta = STEP_META[state.step] ?: return
         if (!meta.showSkip || !meta.allowSkip || state.step >= TOTAL_STEPS - 1) return
+        bgWaveSignal++
 
         val updatedPerms = when (meta.permKey) {
             "audioFiles" -> state.permissions.copy(audioFiles = true)
@@ -302,7 +294,7 @@ fun XvoxSetupFlow(
                 detectTapGestures(onTap = { focusManager.clearFocus() })
             }
     ) {
-        AmbientParallaxCanvas(stepIndex = state.step)
+        SetupShapesBackground(waveSignal = bgWaveSignal)
 
         AnimatedContent(
             targetState = state.step,
@@ -451,235 +443,6 @@ fun XvoxSetupFlow(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
             )
-        }
-    }
-}
-
-
-
-
-
-private data class AmbientPoolSpec(
-    val shape: Int,
-    val widthDp: Float,
-    val heightDp: Float,
-    val xFraction: Float,
-    val yPx: Float,
-    val primaryAlpha: Float,
-    val secondaryAlpha: Float,
-    val dxPx: Float,
-    val dyPx: Float,
-    val rotStartDeg: Float,
-    val rotEndDeg: Float,
-    val driftDurationMs: Int,
-    val blendMode: BlendMode,
-    val blurDp: Float
-)
-
-private val BACK_POOLS = listOf(
-    AmbientPoolSpec(0, 560f, 560f, -0.22f, -120f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 62f),
-    AmbientPoolSpec(1, 460f, 460f, 0.55f, 260f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 54f),
-    AmbientPoolSpec(0, 640f, 480f, 0.02f, 640f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 70f),
-    AmbientPoolSpec(1, 420f, 420f, 0.75f, 1020f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 50f),
-    AmbientPoolSpec(0, 520f, 520f, -0.12f, 1400f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 64f),
-    AmbientPoolSpec(1, 600f, 440f, 0.32f, 1780f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 58f),
-    AmbientPoolSpec(0, 580f, 580f, 0.62f, 2160f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 72f),
-    AmbientPoolSpec(1, 440f, 440f, -0.28f, 2540f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 52f)
-)
-
-private val FRONT_POOLS = listOf(
-    AmbientPoolSpec(0, 380f, 380f, 0.68f, 250f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 42f),
-    AmbientPoolSpec(1, 320f, 320f, -0.18f, 620f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 38f),
-    AmbientPoolSpec(0, 360f, 360f, 0.22f, 1020f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 46f),
-    AmbientPoolSpec(1, 360f, 280f, 0.80f, 1330f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 40f),
-    AmbientPoolSpec(0, 330f, 330f, 0.42f, 1560f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 38f),
-    AmbientPoolSpec(1, 400f, 400f, -0.10f, 1820f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 42f),
-    AmbientPoolSpec(0, 340f, 340f, 0.85f, 1980f, 0.16f, 0.045f, 14f, -13f, 4f, -5f, 14800, BlendMode.Softlight, 38f),
-    AmbientPoolSpec(1, 360f, 360f, 0.15f, 2130f, 0.17f, 0.05f, -13f, 13f, -4f, 5f, 14200, BlendMode.Screen, 40f),
-    AmbientPoolSpec(0, 300f, 300f, 0.55f, 2320f, 0.16f, 0.045f, 13f, -12f, 0f, -8f, 15000, BlendMode.Lighten, 36f),
-    AmbientPoolSpec(1, 360f, 360f, 0.30f, 2500f, 0.17f, 0.05f, -14f, 12f, 5f, -4f, 14500, BlendMode.Screen, 42f),
-    AmbientPoolSpec(0, 320f, 320f, 0.75f, 2820f, 0.16f, 0.045f, 14f, -12f, -5f, 6f, 15500, BlendMode.Overlay, 38f),
-    AmbientPoolSpec(1, 340f, 340f, 0.10f, 3080f, 0.16f, 0.045f, -13f, 13f, 4f, -5f, 14800, BlendMode.Softlight, 38f)
-)
-
-@Composable
-private fun AmbientParallaxCanvas(stepIndex: Int) {
-    val backTargetY = -(stepIndex * PARALLAX_STEP_PX * 0.36f).roundToInt()
-    val frontTargetY = -(stepIndex * PARALLAX_STEP_PX * 0.72f).roundToInt()
-
-    val backOffsetY by animateIntOffsetAsState(
-        targetValue = IntOffset(0, backTargetY),
-        animationSpec = tween(durationMillis = 680, easing = EaseIos),
-        label = "parallax_back"
-    )
-    val frontOffsetY by animateIntOffsetAsState(
-        targetValue = IntOffset(0, frontTargetY),
-        animationSpec = tween(durationMillis = 680, easing = EaseIos),
-        label = "parallax_front"
-    )
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.06f),
-                        Color(0xFFA1A1AA).copy(alpha = 0.025f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width * 0.18f, size.height * 0.18f),
-                    radius = maxOf(size.width, size.height) * 0.72f
-                ),
-                blendMode = BlendMode.Softlight
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFF4F4F5).copy(alpha = 0.05f),
-                        Color(0xFF71717A).copy(alpha = 0.02f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width * 0.84f, size.height * 0.54f),
-                    radius = maxOf(size.width, size.height) * 0.68f
-                ),
-                blendMode = BlendMode.Softlight
-            )
-        }
-
-        ParallaxPoolLayer(
-            pools = BACK_POOLS,
-            offset = backOffsetY,
-            layerPrefix = "back"
-        )
-        ParallaxPoolLayer(
-            pools = FRONT_POOLS,
-            offset = frontOffsetY,
-            layerPrefix = "front"
-        )
-    }
-}
-
-@Composable
-private fun ParallaxPoolLayer(
-    pools: List<AmbientPoolSpec>,
-    offset: IntOffset,
-    layerPrefix: String
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "${layerPrefix}_pools")
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .offset { offset }
-    ) {
-        pools.forEachIndexed { index, pool ->
-            val progress by infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = pool.driftDurationMs, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "${layerPrefix}_pool_$index"
-            )
-
-            val dx = (pool.dxPx * progress).roundToInt()
-            val dy = (pool.dyPx * progress).roundToInt()
-            val rot = pool.rotStartDeg + (pool.rotEndDeg - pool.rotStartDeg) * progress
-            val scale = 0.96f + 0.09f * progress
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(pool.heightDp.dp + 120.dp)
-                    .graphicsLayer {
-                        if (pool.blurDp > 0f) {
-                            val r = pool.blurDp.dp.toPx()
-                            renderEffect = BlurEffect(r, r, TileMode.Decal)
-                        }
-                    }
-                    .offset { IntOffset(dx, pool.yPx.roundToInt() + dy) }
-            ) {
-                val centerX = size.width * pool.xFraction + (pool.widthDp.dp.toPx() * 0.5f)
-                val centerY = pool.heightDp.dp.toPx() * 0.5f + 40f
-                val radius = maxOf(pool.widthDp.dp.toPx(), pool.heightDp.dp.toPx()) * 0.52f * scale
-
-                rotate(degrees = rot, pivot = Offset(centerX, centerY)) {
-                    when (pool.shape) {
-                        1 -> {
-                            drawRoundRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = pool.primaryAlpha),
-                                        Color.White.copy(alpha = pool.primaryAlpha * 0.5f),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
-                                        Color.Transparent
-                                    ),
-                                    start = Offset(centerX - radius, centerY - radius * 0.8f),
-                                    end = Offset(centerX + radius, centerY + radius * 0.8f)
-                                ),
-                                topLeft = Offset(centerX - radius, centerY - radius * 0.72f),
-                                size = Size(radius * 2f, radius * 1.44f),
-                                cornerRadius = CornerRadius(radius * 0.3f),
-                                blendMode = pool.blendMode
-                            )
-                            drawRoundRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = pool.primaryAlpha * 0.9f),
-                                        Color.White.copy(alpha = pool.primaryAlpha * 0.45f),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(centerX + radius * 0.25f, centerY + radius * 0.2f),
-                                    radius = radius * 1.1f
-                                ),
-                                topLeft = Offset(centerX - radius * 0.8f, centerY - radius * 0.58f),
-                                size = Size(radius * 1.6f, radius * 1.16f),
-                                cornerRadius = CornerRadius(radius * 0.24f),
-                                blendMode = pool.blendMode
-                            )
-                        }
-
-                        else -> {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = pool.primaryAlpha),
-                                        Color.White.copy(alpha = pool.primaryAlpha * 0.5f),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(centerX * 0.96f, centerY * 0.96f),
-                                    radius = radius
-                                ),
-                                radius = radius,
-                                center = Offset(centerX, centerY),
-                                blendMode = pool.blendMode
-                            )
-                            drawCircle(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = pool.primaryAlpha * 0.85f),
-                                        Color.White.copy(alpha = pool.primaryAlpha * 0.42f),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
-                                        Color.Transparent
-                                    ),
-                                    start = Offset(centerX - radius * 0.7f, centerY - radius * 0.7f),
-                                    end = Offset(centerX + radius * 0.7f, centerY + radius * 0.7f)
-                                ),
-                                radius = radius * 0.78f,
-                                center = Offset(centerX + radius * 0.18f, centerY + radius * 0.16f),
-                                blendMode = pool.blendMode
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
