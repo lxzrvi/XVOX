@@ -477,21 +477,24 @@ private data class AmbientPoolSpec(
 )
 
 private val BACK_POOLS = listOf(
-    AmbientPoolSpec(0, 380f, 380f, -0.06f, 60f, 0.13f, 0.035f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 24f),
-    AmbientPoolSpec(1, 430f, 430f, 0.52f, 430f, 0.16f, 0.03f, -18f, 14f, -5f, 7f, 20000, BlendMode.Screen, 0f),
-    AmbientPoolSpec(2, 400f, 320f, 0.10f, 1000f, 0.11f, 0.03f, 15f, 16f, 0f, -8f, 19000, BlendMode.Softlight, 12f),
-    AmbientPoolSpec(0, 440f, 340f, 0.54f, 1560f, 0.13f, 0.035f, -16f, -14f, 6f, -5f, 21000, BlendMode.Lighten, 26f),
-    AmbientPoolSpec(1, 360f, 360f, -0.04f, 2120f, 0.14f, 0.03f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 0f),
-    AmbientPoolSpec(2, 380f, 300f, 0.48f, 2680f, 0.10f, 0.025f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 18f)
+    AmbientPoolSpec(0, 420f, 420f, -0.12f, 20f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 48f),
+    AmbientPoolSpec(1, 340f, 340f, 0.58f, 380f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 40f),
+    AmbientPoolSpec(0, 500f, 380f, 0.18f, 820f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 58f),
+    AmbientPoolSpec(1, 300f, 300f, 0.78f, 1180f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 36f),
+    AmbientPoolSpec(0, 380f, 380f, -0.02f, 1620f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 52f),
+    AmbientPoolSpec(1, 460f, 360f, 0.36f, 2080f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 44f),
+    AmbientPoolSpec(0, 440f, 440f, 0.72f, 2520f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 60f),
+    AmbientPoolSpec(1, 320f, 320f, -0.16f, 2980f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 38f)
 )
 
 private val FRONT_POOLS = listOf(
-    AmbientPoolSpec(0, 260f, 210f, 0.58f, 130f, 0.15f, 0.035f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 16f),
-    AmbientPoolSpec(1, 230f, 230f, 0.08f, 600f, 0.17f, 0.03f, 14f, -12f, 0f, -9f, 15000, BlendMode.Screen, 0f),
-    AmbientPoolSpec(2, 250f, 190f, 0.60f, 1160f, 0.14f, 0.035f, -15f, -12f, -7f, 5f, 14000, BlendMode.Softlight, 10f),
-    AmbientPoolSpec(0, 240f, 240f, 0.12f, 1720f, 0.16f, 0.035f, 15f, 13f, 0f, 8f, 16000, BlendMode.Lighten, 18f),
-    AmbientPoolSpec(1, 210f, 210f, 0.56f, 2280f, 0.15f, 0.03f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 0f),
-    AmbientPoolSpec(2, 260f, 200f, 0.10f, 2840f, 0.13f, 0.03f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 12f)
+    AmbientPoolSpec(0, 280f, 280f, 0.72f, 90f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 32f),
+    AmbientPoolSpec(1, 230f, 230f, -0.10f, 540f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 28f),
+    AmbientPoolSpec(0, 260f, 260f, 0.28f, 960f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 36f),
+    AmbientPoolSpec(1, 270f, 210f, 0.82f, 1380f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 30f),
+    AmbientPoolSpec(0, 310f, 310f, -0.06f, 1820f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 34f),
+    AmbientPoolSpec(1, 240f, 240f, 0.44f, 2260f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 28f),
+    AmbientPoolSpec(0, 270f, 270f, 0.86f, 2700f, 0.17f, 0.05f, -13f, 14f, -5f, 6f, 15000, BlendMode.Lighten, 32f)
 )
 
 @Composable
@@ -598,52 +601,69 @@ private fun ParallaxPoolLayer(
 
                 rotate(degrees = rot, pivot = Offset(centerX, centerY)) {
                     when (pool.shape) {
-                        1 -> drawCircle(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = pool.primaryAlpha),
-                                    Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                    Color.White.copy(alpha = pool.primaryAlpha * 0.35f)
+                        1 -> {
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = pool.primaryAlpha),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color.Transparent
+                                    ),
+                                    start = Offset(centerX - radius, centerY - radius * 0.8f),
+                                    end = Offset(centerX + radius, centerY + radius * 0.8f)
                                 ),
-                                start = Offset(centerX - radius, centerY - radius),
-                                end = Offset(centerX + radius, centerY + radius)
-                            ),
-                            radius = radius * 0.82f,
-                            center = Offset(centerX, centerY),
-                            style = Stroke(width = radius * 0.11f),
-                            blendMode = pool.blendMode
-                        )
+                                topLeft = Offset(centerX - radius, centerY - radius * 0.72f),
+                                size = Size(radius * 2f, radius * 1.44f),
+                                cornerRadius = CornerRadius(radius * 0.3f),
+                                blendMode = pool.blendMode
+                            )
+                            drawRoundRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = pool.primaryAlpha * 0.9f),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(centerX + radius * 0.25f, centerY + radius * 0.2f),
+                                    radius = radius * 1.1f
+                                ),
+                                topLeft = Offset(centerX - radius * 0.8f, centerY - radius * 0.58f),
+                                size = Size(radius * 1.6f, radius * 1.16f),
+                                cornerRadius = CornerRadius(radius * 0.24f),
+                                blendMode = pool.blendMode
+                            )
+                        }
 
-                        2 -> drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = pool.primaryAlpha),
-                                    Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                    Color.Transparent
+                        else -> {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = pool.primaryAlpha),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(centerX * 0.96f, centerY * 0.96f),
+                                    radius = radius
                                 ),
-                                start = Offset(centerX - radius, centerY - radius * 0.8f),
-                                end = Offset(centerX + radius, centerY + radius * 0.8f)
-                            ),
-                            topLeft = Offset(centerX - radius, centerY - radius * 0.72f),
-                            size = Size(radius * 2f, radius * 1.44f),
-                            cornerRadius = CornerRadius(radius * 0.36f),
-                            blendMode = pool.blendMode
-                        )
-
-                        else -> drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = pool.primaryAlpha),
-                                    Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                    Color.Transparent
+                                radius = radius,
+                                center = Offset(centerX, centerY),
+                                blendMode = pool.blendMode
+                            )
+                            drawCircle(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = pool.primaryAlpha * 0.85f),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color.Transparent
+                                    ),
+                                    start = Offset(centerX - radius * 0.7f, centerY - radius * 0.7f),
+                                    end = Offset(centerX + radius * 0.7f, centerY + radius * 0.7f)
                                 ),
-                                center = Offset(centerX * 0.96f, centerY * 0.96f),
-                                radius = radius
-                            ),
-                            radius = radius,
-                            center = Offset(centerX, centerY),
-                            blendMode = pool.blendMode
-                        )
+                                radius = radius * 0.78f,
+                                center = Offset(centerX + radius * 0.18f, centerY + radius * 0.16f),
+                                blendMode = pool.blendMode
+                            )
+                        }
                     }
                 }
             }
