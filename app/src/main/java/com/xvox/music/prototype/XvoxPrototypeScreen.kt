@@ -1,5 +1,6 @@
 package com.xvox.music.prototype
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -58,6 +60,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import coil.compose.AsyncImage
 
 private val Black = Color(0xFF000000)
 private val SheetColor = Color(0xFF141414)
@@ -206,14 +209,18 @@ private fun GraphicsLayerScope.blur(radiusPx: Float) {
 }
 
 @Composable
-fun XvoxPrototypeScreen(fontFamily: FontFamily = FontFamily.Default) {
+fun XvoxPrototypeScreen(
+    fontFamily: FontFamily = FontFamily.Default,
+    profilePhotoUri: Uri? = null,
+    profileName: String = ""
+) {
     CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = fontFamily, color = TextPrimary)) {
-        XvoxScreenContent()
+        XvoxScreenContent(profilePhotoUri = profilePhotoUri, profileName = profileName)
     }
 }
 
 @Composable
-private fun XvoxScreenContent() {
+private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String = "") {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val player = remember { PlayerState() }
@@ -272,7 +279,23 @@ private fun XvoxScreenContent() {
             ) {
                 Text("xvox", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.96).sp)
                 PressButton("Profile", onClick = {}, size = 40.dp, background = Subtle, border = Hairline) {
-                    Glyph(Icons.Profile, TextPrimary, 21.dp)
+                    when {
+                        profilePhotoUri != null -> AsyncImage(
+                            model = profilePhotoUri,
+                            contentDescription = "Profile photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
+                        profileName.isNotBlank() -> Text(
+                            profileName.trim().first().uppercaseChar().toString(),
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        else -> Glyph(Icons.Profile, TextPrimary, 21.dp)
+                    }
                 }
             }
 
@@ -955,7 +978,8 @@ private fun NowPlaying(
                 listOf((player.track.seconds * player.progress).toInt(), player.track.seconds).forEach {
                     Text(
                         "%d:%02d".format(it / 60, it % 60),
-                        fontSize = 11.sp, color = TextMuted, fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp, color = TextMuted,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                     )
                 }
             }

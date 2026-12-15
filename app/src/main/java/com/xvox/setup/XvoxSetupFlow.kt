@@ -24,6 +24,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +54,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,14 +70,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -84,8 +90,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -337,7 +343,13 @@ fun XvoxSetupFlow(
             ) {
                 when (activeStep) {
                     0 -> EditorialPermissionStep(
-                        icon = { XvoxIcons.AudioWave(Modifier.size(42.dp)) },
+                        icon = {
+                            Image(
+                                painter = painterResource(R.drawable.ic_xvox_note),
+                                contentDescription = null,
+                                modifier = Modifier.size(42.dp)
+                            )
+                        },
                         title = "Welcome to xvox",
                         description = "Minimal offline music. Built for calm, focused, distraction-free listening.",
                         isGranted = false,
@@ -448,7 +460,7 @@ fun XvoxSetupFlow(
 
 
 private data class AmbientPoolSpec(
-    val isBlob: Boolean,
+    val shape: Int,
     val widthDp: Float,
     val heightDp: Float,
     val xFraction: Float,
@@ -460,23 +472,26 @@ private data class AmbientPoolSpec(
     val rotStartDeg: Float,
     val rotEndDeg: Float,
     val driftDurationMs: Int,
-    val blendMode: BlendMode
+    val blendMode: BlendMode,
+    val blurDp: Float
 )
 
 private val BACK_POOLS = listOf(
-    AmbientPoolSpec(false, 360f, 360f, -0.06f, 80f, 0.11f, 0.03f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen),
-    AmbientPoolSpec(true, 410f, 320f, 0.56f, 460f, 0.12f, 0.025f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay),
-    AmbientPoolSpec(false, 390f, 390f, 0.12f, 1020f, 0.10f, 0.025f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten),
-    AmbientPoolSpec(true, 420f, 330f, 0.54f, 1580f, 0.12f, 0.03f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight),
-    AmbientPoolSpec(false, 370f, 370f, -0.05f, 2140f, 0.11f, 0.025f, 16f, -12f, 0f, 7f, 18000, BlendMode.Screen)
+    AmbientPoolSpec(0, 380f, 380f, -0.06f, 60f, 0.13f, 0.035f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 24f),
+    AmbientPoolSpec(1, 430f, 430f, 0.52f, 430f, 0.16f, 0.03f, -18f, 14f, -5f, 7f, 20000, BlendMode.Screen, 0f),
+    AmbientPoolSpec(2, 400f, 320f, 0.10f, 1000f, 0.11f, 0.03f, 15f, 16f, 0f, -8f, 19000, BlendMode.Softlight, 12f),
+    AmbientPoolSpec(0, 440f, 340f, 0.54f, 1560f, 0.13f, 0.035f, -16f, -14f, 6f, -5f, 21000, BlendMode.Lighten, 26f),
+    AmbientPoolSpec(1, 360f, 360f, -0.04f, 2120f, 0.14f, 0.03f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 0f),
+    AmbientPoolSpec(2, 380f, 300f, 0.48f, 2680f, 0.10f, 0.025f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 18f)
 )
 
 private val FRONT_POOLS = listOf(
-    AmbientPoolSpec(true, 260f, 210f, 0.58f, 150f, 0.13f, 0.03f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen),
-    AmbientPoolSpec(false, 230f, 230f, 0.10f, 620f, 0.12f, 0.025f, 14f, -12f, 0f, -9f, 15000, BlendMode.Lighten),
-    AmbientPoolSpec(true, 270f, 220f, 0.60f, 1180f, 0.13f, 0.03f, -15f, -12f, -7f, 5f, 14000, BlendMode.Overlay),
-    AmbientPoolSpec(false, 240f, 240f, 0.14f, 1740f, 0.14f, 0.03f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight),
-    AmbientPoolSpec(true, 260f, 215f, 0.56f, 2300f, 0.12f, 0.025f, -14f, -12f, 6f, -6f, 14000, BlendMode.Screen)
+    AmbientPoolSpec(0, 260f, 210f, 0.58f, 130f, 0.15f, 0.035f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 16f),
+    AmbientPoolSpec(1, 230f, 230f, 0.08f, 600f, 0.17f, 0.03f, 14f, -12f, 0f, -9f, 15000, BlendMode.Screen, 0f),
+    AmbientPoolSpec(2, 250f, 190f, 0.60f, 1160f, 0.14f, 0.035f, -15f, -12f, -7f, 5f, 14000, BlendMode.Softlight, 10f),
+    AmbientPoolSpec(0, 240f, 240f, 0.12f, 1720f, 0.16f, 0.035f, 15f, 13f, 0f, 8f, 16000, BlendMode.Lighten, 18f),
+    AmbientPoolSpec(1, 210f, 210f, 0.56f, 2280f, 0.15f, 0.03f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 0f),
+    AmbientPoolSpec(2, 260f, 200f, 0.10f, 2840f, 0.13f, 0.03f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 12f)
 )
 
 @Composable
@@ -569,6 +584,12 @@ private fun ParallaxPoolLayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(pool.heightDp.dp + 120.dp)
+                    .graphicsLayer {
+                        if (pool.blurDp > 0f) {
+                            val r = pool.blurDp.dp.toPx()
+                            renderEffect = BlurEffect(r, r, TileMode.Decal)
+                        }
+                    }
                     .offset { IntOffset(dx, pool.yPx.roundToInt() + dy) }
             ) {
                 val centerX = size.width * pool.xFraction + (pool.widthDp.dp.toPx() * 0.5f)
@@ -576,20 +597,54 @@ private fun ParallaxPoolLayer(
                 val radius = maxOf(pool.widthDp.dp.toPx(), pool.heightDp.dp.toPx()) * 0.52f * scale
 
                 rotate(degrees = rot, pivot = Offset(centerX, centerY)) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = pool.primaryAlpha),
-                                Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
-                                Color.Transparent
+                    when (pool.shape) {
+                        1 -> drawCircle(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = pool.primaryAlpha),
+                                    Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                    Color.White.copy(alpha = pool.primaryAlpha * 0.35f)
+                                ),
+                                start = Offset(centerX - radius, centerY - radius),
+                                end = Offset(centerX + radius, centerY + radius)
                             ),
-                            center = Offset(centerX * 0.96f, centerY * 0.96f),
-                            radius = radius
-                        ),
-                        radius = radius,
-                        center = Offset(centerX, centerY),
-                        blendMode = pool.blendMode
-                    )
+                            radius = radius * 0.82f,
+                            center = Offset(centerX, centerY),
+                            style = Stroke(width = radius * 0.11f),
+                            blendMode = pool.blendMode
+                        )
+
+                        2 -> drawRoundRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = pool.primaryAlpha),
+                                    Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                    Color.Transparent
+                                ),
+                                start = Offset(centerX - radius, centerY - radius * 0.8f),
+                                end = Offset(centerX + radius, centerY + radius * 0.8f)
+                            ),
+                            topLeft = Offset(centerX - radius, centerY - radius * 0.72f),
+                            size = Size(radius * 2f, radius * 1.44f),
+                            cornerRadius = CornerRadius(radius * 0.36f),
+                            blendMode = pool.blendMode
+                        )
+
+                        else -> drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = pool.primaryAlpha),
+                                    Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                    Color.Transparent
+                                ),
+                                center = Offset(centerX * 0.96f, centerY * 0.96f),
+                                radius = radius
+                            ),
+                            radius = radius,
+                            center = Offset(centerX, centerY),
+                            blendMode = pool.blendMode
+                        )
+                    }
                 }
             }
         }
@@ -835,7 +890,7 @@ private fun FilterLibraryStep(
                                     }
                                 },
                                 singleLine = true,
-                                textStyle = TextStyle(
+                                textStyle = LocalTextStyle.current.copy(
                                     color = XvoxColors.InkPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -903,7 +958,7 @@ private fun FilterLibraryStep(
             color = XvoxColors.InkMuted48,
             fontSize = 12.sp,
             fontWeight = FontWeight.Normal,
-            style = TextStyle(fontFeatureSettings = "tnum")
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
         )
     }
 }
@@ -1102,11 +1157,11 @@ private fun ProfileSetupStep(
                     onNameChange(limited)
                 },
                 singleLine = true,
-                textStyle = TextStyle(
+                textStyle = LocalTextStyle.current.copy(
                     color = Color.Transparent,
-                    fontSize = 22.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.02 * 22).sp,
+                    letterSpacing = (-0.02 * 18).sp,
                     textAlign = TextAlign.Center
                 ),
                 cursorBrush = SolidColor(XvoxColors.InkPrimary),
@@ -1117,9 +1172,7 @@ private fun ProfileSetupStep(
                 keyboardActions = KeyboardActions(
                     onDone = { onSubmitName() }
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+                modifier = Modifier.fillMaxWidth()
             )
 
             HorizontalDivider(
@@ -1174,9 +1227,9 @@ private fun ZoomSettlingChar(
     Text(
         text = if (char == ' ') "\u00A0" else char.toString(),
         color = XvoxColors.InkPrimary,
-        fontSize = 22.sp,
+        fontSize = 18.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.02 * 22).sp,
+        letterSpacing = (-0.02 * 18).sp,
         modifier = Modifier.graphicsLayer {
             scaleX = scaleAnim.value
             scaleY = scaleAnim.value
@@ -1358,7 +1411,7 @@ private fun BottomNavigationDock(
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = (0.08 * 12.5).sp,
-            style = TextStyle(fontFeatureSettings = "tnum")
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
         )
 
         Row(
@@ -1401,23 +1454,6 @@ private fun BottomNavigationDock(
 
 
 private object XvoxIcons {
-
-    @Composable
-    fun AudioWave(modifier: Modifier = Modifier, tint: Color = XvoxColors.InkPrimary) {
-        Canvas(modifier = modifier) {
-            val w = size.width
-            val h = size.height
-            val stroke = Stroke(width = w * (1.65f / 24f), cap = StrokeCap.Round)
-            fun x(v: Float) = w * (v / 24f)
-            fun y(v: Float) = h * (v / 24f)
-
-            drawLine(tint, Offset(x(3f), y(10f)), Offset(x(3f), y(14f)), stroke.width, StrokeCap.Round)
-            drawLine(tint, Offset(x(7.5f), y(6f)), Offset(x(7.5f), y(18f)), stroke.width, StrokeCap.Round)
-            drawLine(tint, Offset(x(12f), y(3f)), Offset(x(12f), y(21f)), stroke.width, StrokeCap.Round)
-            drawLine(tint, Offset(x(16.5f), y(7f)), Offset(x(16.5f), y(17f)), stroke.width, StrokeCap.Round)
-            drawLine(tint, Offset(x(21f), y(10f)), Offset(x(21f), y(14f)), stroke.width, StrokeCap.Round)
-        }
-    }
 
     @Composable
     fun FolderMusic(modifier: Modifier = Modifier, tint: Color = XvoxColors.InkPrimary) {
