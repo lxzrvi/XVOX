@@ -1337,10 +1337,6 @@ private fun CreatorNoteStep(
     }
 }
 
-
-
-
-
 @Composable
 private fun LoadingLogoStep(
     onResetToStart: () -> Unit
@@ -1356,10 +1352,6 @@ private fun LoadingLogoStep(
         LogoLoader(size = 160.dp, color = XvoxColors.InkPrimary)
     }
 }
-
-
-
-
 
 @Composable
 private fun BottomNavigationDock(
@@ -1607,10 +1599,6 @@ private object XvoxIcons {
             }
             star.close()
             drawPath(star, color = tint, style = stroke)
-        }
-    }
-}
-
         }
     }
 }
