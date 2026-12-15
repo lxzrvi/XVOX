@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -329,12 +330,19 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                         drawRect(tint)
                         drawContent()
                         val line = 0.5.dp.toPx()
-                        val r = 30.dp.toPx()
+                        val inset = line / 2f
+                        val r0 = 30.dp.toPx()
+                        val rr = r0 - inset
                         val edge = Path().apply {
-                            moveTo(0f, r)
-                            quadraticBezierTo(0f, 0f, r, 0f)
-                            lineTo(size.width - r, 0f)
-                            quadraticBezierTo(size.width, 0f, size.width, r)
+                            moveTo(inset, r0)
+                            arcTo(Rect(inset, inset, inset + 2f * rr, inset + 2f * rr), 180f, 90f, true)
+                            lineTo(size.width - r0, inset)
+                            arcTo(
+                                Rect(size.width - r0 - rr, inset, size.width - r0 + rr, inset + 2f * rr),
+                                270f,
+                                90f,
+                                true
+                            )
                         }
                         drawPath(edge, Hairline, style = Stroke(line))
                     },

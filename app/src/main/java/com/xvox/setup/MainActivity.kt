@@ -33,6 +33,7 @@ private val InterFamily = FontFamily(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.attributes = window.attributes.apply { preferredRefreshRate = 120f }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var setupComplete by remember { mutableStateOf(false) }

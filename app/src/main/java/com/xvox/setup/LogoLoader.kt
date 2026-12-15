@@ -103,7 +103,7 @@ private fun meltOf(x: Float): Float = sin(PI.toFloat() * x).let { it * it }
 private fun polar(r: Float, a: Float) = Offset(C + r * cos(a), C + r * sin(a))
 private fun mix(a: Offset, b: Offset, w: Float) = Offset(a.x + (b.x - a.x) * w, a.y + (b.y - a.y) * w)
 
-private val durations = floatArrayOf(3200f, 2800f, 3000f, 2800f)
+private val durations = floatArrayOf(3500f, 2500f, 3100f, 2700f)
 private val loopTime = durations.sum()
 
 private fun patternAt(index: Int, k: Int, s: Float): Offset = when (index) {

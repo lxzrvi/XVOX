@@ -106,6 +106,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 
 
@@ -475,24 +476,26 @@ private data class AmbientPoolSpec(
 )
 
 private val BACK_POOLS = listOf(
-    AmbientPoolSpec(0, 560f, 560f, -0.22f, -40f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 56f),
-    AmbientPoolSpec(1, 460f, 460f, 0.55f, 380f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 48f),
-    AmbientPoolSpec(0, 640f, 480f, 0.02f, 900f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 64f),
-    AmbientPoolSpec(1, 420f, 420f, 0.75f, 1320f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 44f),
-    AmbientPoolSpec(0, 520f, 520f, -0.12f, 1760f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 58f),
-    AmbientPoolSpec(1, 600f, 440f, 0.32f, 2220f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 52f),
-    AmbientPoolSpec(0, 580f, 580f, 0.62f, 2680f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 66f),
-    AmbientPoolSpec(1, 440f, 440f, -0.28f, 3120f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 46f)
+    AmbientPoolSpec(0, 560f, 560f, -0.22f, -120f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 56f),
+    AmbientPoolSpec(1, 460f, 460f, 0.55f, 260f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 48f),
+    AmbientPoolSpec(0, 640f, 480f, 0.02f, 640f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 64f),
+    AmbientPoolSpec(1, 420f, 420f, 0.75f, 1020f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 44f),
+    AmbientPoolSpec(0, 520f, 520f, -0.12f, 1400f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 58f),
+    AmbientPoolSpec(1, 600f, 440f, 0.32f, 1780f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 52f),
+    AmbientPoolSpec(0, 580f, 580f, 0.62f, 2160f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 66f),
+    AmbientPoolSpec(1, 440f, 440f, -0.28f, 2540f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 46f)
 )
 
 private val FRONT_POOLS = listOf(
-    AmbientPoolSpec(0, 380f, 380f, 0.68f, 60f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 38f),
-    AmbientPoolSpec(1, 320f, 320f, -0.18f, 560f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 34f),
-    AmbientPoolSpec(0, 360f, 360f, 0.22f, 1020f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 42f),
-    AmbientPoolSpec(1, 360f, 280f, 0.80f, 1480f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 36f),
-    AmbientPoolSpec(0, 420f, 420f, -0.14f, 1940f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 40f),
-    AmbientPoolSpec(1, 330f, 330f, 0.42f, 2400f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 34f),
-    AmbientPoolSpec(0, 380f, 380f, 0.88f, 2860f, 0.17f, 0.05f, -13f, 14f, -5f, 6f, 15000, BlendMode.Lighten, 38f)
+    AmbientPoolSpec(0, 380f, 380f, 0.68f, 820f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 38f),
+    AmbientPoolSpec(1, 320f, 320f, -0.18f, 440f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 34f),
+    AmbientPoolSpec(0, 360f, 360f, 0.22f, 60f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 42f),
+    AmbientPoolSpec(1, 360f, 280f, 0.80f, -320f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 36f),
+    AmbientPoolSpec(0, 420f, 420f, -0.14f, -700f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 40f),
+    AmbientPoolSpec(1, 330f, 330f, 0.42f, -1080f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 34f),
+    AmbientPoolSpec(0, 380f, 380f, 0.88f, -1460f, 0.17f, 0.05f, -13f, 14f, -5f, 6f, 15000, BlendMode.Lighten, 38f),
+    AmbientPoolSpec(1, 340f, 340f, -0.06f, -1840f, 0.16f, 0.045f, 14f, -13f, 4f, -5f, 14800, BlendMode.Softlight, 36f),
+    AmbientPoolSpec(0, 360f, 360f, 0.52f, -2220f, 0.17f, 0.05f, -13f, 13f, -4f, 5f, 14200, BlendMode.Screen, 38f)
 )
 
 @Composable
@@ -1604,6 +1607,10 @@ private object XvoxIcons {
             }
             star.close()
             drawPath(star, color = tint, style = stroke)
+        }
+    }
+}
+
         }
     }
 }
