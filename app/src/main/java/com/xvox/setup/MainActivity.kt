@@ -23,11 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import com.xvox.music.prototype.XvoxPrototypeScreen
 
 private val InterFamily = FontFamily(
-    Font(R.inter_regular, FontWeight.Normal),
-    Font(R.inter_medium, FontWeight.Medium),
-    Font(R.inter_semibold, FontWeight.SemiBold),
-    Font(R.inter_bold, FontWeight.Bold),
-    Font(R.inter_extrabold, FontWeight.ExtraBold)
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_extrabold, FontWeight.ExtraBold)
 )
 
 class MainActivity : ComponentActivity() {
