@@ -1,5 +1,6 @@
 package com.xvox.music.prototype
 
+import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -47,6 +48,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
@@ -96,6 +99,7 @@ private val Tracks = listOf(
 )
 
 private val Tabs = listOf("Home", "Library", "Setting", "Search")
+private const val HomeTab = 0
 private const val SettingTab = 2
 private const val SearchTab = 3
 
@@ -236,6 +240,7 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
     var query by remember { mutableStateOf("") }
     var materialYou by remember { mutableStateOf(false) }
     var swatch by remember { mutableIntStateOf(0) }
+    var showExitDialog by remember { mutableStateOf(false) }
 
     val palette = if (materialYou) Swatches[swatch] else DefaultPalette
     val accent by animateColorAsState(palette.accent, tween(260), label = "accent")
@@ -253,13 +258,19 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
     fun settle(target: Float, velocity: Float = 0f) {
         scope.launch { morph.animateTo(target, spring(0.8f, 265f, 0.0008f), velocity) }
     }
-    BackHandler(enabled = expanded) { settle(0f) }
-
     fun select(index: Int) {
         if (index == tab) return
         direction = if (index > tab) 1 else -1
         tab = index
         if (index != SearchTab) focus.clearFocus()
+    }
+
+    BackHandler {
+        when {
+            expanded -> settle(0f)
+            tab != HomeTab -> select(HomeTab)
+            else -> showExitDialog = true
+        }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Black)) {
@@ -389,6 +400,53 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
             navBottom = navBottom,
             onSettle = ::settle,
         )
+    }
+
+    if (showExitDialog) {
+        val context = LocalContext.current
+        Dialog(onDismissRequest = { showExitDialog = false }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Black)
+                    .border(0.5.dp, Hairline, RoundedCornerShape(30.dp))
+                    .padding(horizontal = 26.dp, vertical = 28.dp)
+            ) {
+                Text(
+                    "Leave XVOX?",
+                    color = TextPrimary,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.01 * 21).sp
+                )
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFFF3B30))
+                            .clickable { (context as? Activity)?.finish() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Leave", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(50))
+                            .border(0.5.dp, Hairline, RoundedCornerShape(50))
+                            .clickable { showExitDialog = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Stay", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
     }
 }
 

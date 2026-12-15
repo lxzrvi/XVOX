@@ -288,7 +288,8 @@ fun XvoxSetupFlow(
 
     LaunchedEffect(state.step) {
         if (state.step == TOTAL_STEPS - 1) {
-            delay(5000)
+            delay(18000)
+            delay(Random.nextLong(0L, 4000L))
             onFinished(state)
         }
     }
@@ -476,26 +477,29 @@ private data class AmbientPoolSpec(
 )
 
 private val BACK_POOLS = listOf(
-    AmbientPoolSpec(0, 560f, 560f, -0.22f, -120f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 56f),
-    AmbientPoolSpec(1, 460f, 460f, 0.55f, 260f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 48f),
-    AmbientPoolSpec(0, 640f, 480f, 0.02f, 640f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 64f),
-    AmbientPoolSpec(1, 420f, 420f, 0.75f, 1020f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 44f),
-    AmbientPoolSpec(0, 520f, 520f, -0.12f, 1400f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 58f),
-    AmbientPoolSpec(1, 600f, 440f, 0.32f, 1780f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 52f),
-    AmbientPoolSpec(0, 580f, 580f, 0.62f, 2160f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 66f),
-    AmbientPoolSpec(1, 440f, 440f, -0.28f, 2540f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 46f)
+    AmbientPoolSpec(0, 560f, 560f, -0.22f, -120f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 62f),
+    AmbientPoolSpec(1, 460f, 460f, 0.55f, 260f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 54f),
+    AmbientPoolSpec(0, 640f, 480f, 0.02f, 640f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 70f),
+    AmbientPoolSpec(1, 420f, 420f, 0.75f, 1020f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 50f),
+    AmbientPoolSpec(0, 520f, 520f, -0.12f, 1400f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 64f),
+    AmbientPoolSpec(1, 600f, 440f, 0.32f, 1780f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 58f),
+    AmbientPoolSpec(0, 580f, 580f, 0.62f, 2160f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 72f),
+    AmbientPoolSpec(1, 440f, 440f, -0.28f, 2540f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 52f)
 )
 
 private val FRONT_POOLS = listOf(
-    AmbientPoolSpec(0, 380f, 380f, 0.68f, 820f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 38f),
-    AmbientPoolSpec(1, 320f, 320f, -0.18f, 440f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 34f),
-    AmbientPoolSpec(0, 360f, 360f, 0.22f, 60f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 42f),
-    AmbientPoolSpec(1, 360f, 280f, 0.80f, -320f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 36f),
-    AmbientPoolSpec(0, 420f, 420f, -0.14f, -700f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 40f),
-    AmbientPoolSpec(1, 330f, 330f, 0.42f, -1080f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 34f),
-    AmbientPoolSpec(0, 380f, 380f, 0.88f, -1460f, 0.17f, 0.05f, -13f, 14f, -5f, 6f, 15000, BlendMode.Lighten, 38f),
-    AmbientPoolSpec(1, 340f, 340f, -0.06f, -1840f, 0.16f, 0.045f, 14f, -13f, 4f, -5f, 14800, BlendMode.Softlight, 36f),
-    AmbientPoolSpec(0, 360f, 360f, 0.52f, -2220f, 0.17f, 0.05f, -13f, 13f, -4f, 5f, 14200, BlendMode.Screen, 38f)
+    AmbientPoolSpec(0, 380f, 380f, 0.68f, 250f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 42f),
+    AmbientPoolSpec(1, 320f, 320f, -0.18f, 620f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 38f),
+    AmbientPoolSpec(0, 360f, 360f, 0.22f, 1020f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 46f),
+    AmbientPoolSpec(1, 360f, 280f, 0.80f, 1330f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 40f),
+    AmbientPoolSpec(0, 330f, 330f, 0.42f, 1560f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 38f),
+    AmbientPoolSpec(1, 400f, 400f, -0.10f, 1820f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 42f),
+    AmbientPoolSpec(0, 340f, 340f, 0.85f, 1980f, 0.16f, 0.045f, 14f, -13f, 4f, -5f, 14800, BlendMode.Softlight, 38f),
+    AmbientPoolSpec(1, 360f, 360f, 0.15f, 2130f, 0.17f, 0.05f, -13f, 13f, -4f, 5f, 14200, BlendMode.Screen, 40f),
+    AmbientPoolSpec(0, 300f, 300f, 0.55f, 2320f, 0.16f, 0.045f, 13f, -12f, 0f, -8f, 15000, BlendMode.Lighten, 36f),
+    AmbientPoolSpec(1, 360f, 360f, 0.30f, 2500f, 0.17f, 0.05f, -14f, 12f, 5f, -4f, 14500, BlendMode.Screen, 42f),
+    AmbientPoolSpec(0, 320f, 320f, 0.75f, 2820f, 0.16f, 0.045f, 14f, -12f, -5f, 6f, 15500, BlendMode.Overlay, 38f),
+    AmbientPoolSpec(1, 340f, 340f, 0.10f, 3080f, 0.16f, 0.045f, -13f, 13f, 4f, -5f, 14800, BlendMode.Softlight, 38f)
 )
 
 @Composable
@@ -607,7 +611,9 @@ private fun ParallaxPoolLayer(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
                                         Color.White.copy(alpha = pool.primaryAlpha),
+                                        Color.White.copy(alpha = pool.primaryAlpha * 0.5f),
                                         Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
                                         Color.Transparent
                                     ),
                                     start = Offset(centerX - radius, centerY - radius * 0.8f),
@@ -622,7 +628,9 @@ private fun ParallaxPoolLayer(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
                                         Color.White.copy(alpha = pool.primaryAlpha * 0.9f),
+                                        Color.White.copy(alpha = pool.primaryAlpha * 0.45f),
                                         Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
                                         Color.Transparent
                                     ),
                                     center = Offset(centerX + radius * 0.25f, centerY + radius * 0.2f),
@@ -640,7 +648,9 @@ private fun ParallaxPoolLayer(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
                                         Color.White.copy(alpha = pool.primaryAlpha),
+                                        Color.White.copy(alpha = pool.primaryAlpha * 0.5f),
                                         Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
                                         Color.Transparent
                                     ),
                                     center = Offset(centerX * 0.96f, centerY * 0.96f),
@@ -654,7 +664,9 @@ private fun ParallaxPoolLayer(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
                                         Color.White.copy(alpha = pool.primaryAlpha * 0.85f),
+                                        Color.White.copy(alpha = pool.primaryAlpha * 0.42f),
                                         Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha),
+                                        Color(0xFFA1A1AA).copy(alpha = pool.secondaryAlpha * 0.3f),
                                         Color.Transparent
                                     ),
                                     start = Offset(centerX - radius * 0.7f, centerY - radius * 0.7f),
