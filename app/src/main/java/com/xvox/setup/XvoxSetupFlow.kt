@@ -8,7 +8,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,7 +81,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -428,7 +426,7 @@ fun XvoxSetupFlow(
                         }
                     )
 
-                    7 -> LoadingSpinnerStep(
+                    7 -> LoadingLogoStep(
                         onResetToStart = { resetToStepZero() }
                     )
                 }
@@ -477,24 +475,24 @@ private data class AmbientPoolSpec(
 )
 
 private val BACK_POOLS = listOf(
-    AmbientPoolSpec(0, 420f, 420f, -0.12f, 20f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 48f),
-    AmbientPoolSpec(1, 340f, 340f, 0.58f, 380f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 40f),
-    AmbientPoolSpec(0, 500f, 380f, 0.18f, 820f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 58f),
-    AmbientPoolSpec(1, 300f, 300f, 0.78f, 1180f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 36f),
-    AmbientPoolSpec(0, 380f, 380f, -0.02f, 1620f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 52f),
-    AmbientPoolSpec(1, 460f, 360f, 0.36f, 2080f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 44f),
-    AmbientPoolSpec(0, 440f, 440f, 0.72f, 2520f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 60f),
-    AmbientPoolSpec(1, 320f, 320f, -0.16f, 2980f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 38f)
+    AmbientPoolSpec(0, 560f, 560f, -0.22f, -40f, 0.17f, 0.05f, 16f, -14f, 0f, 6f, 18000, BlendMode.Screen, 56f),
+    AmbientPoolSpec(1, 460f, 460f, 0.55f, 380f, 0.14f, 0.04f, -18f, 14f, -5f, 7f, 20000, BlendMode.Overlay, 48f),
+    AmbientPoolSpec(0, 640f, 480f, 0.02f, 900f, 0.13f, 0.04f, 15f, 16f, 0f, -8f, 19000, BlendMode.Lighten, 64f),
+    AmbientPoolSpec(1, 420f, 420f, 0.75f, 1320f, 0.15f, 0.045f, -16f, -14f, 6f, -5f, 21000, BlendMode.Softlight, 44f),
+    AmbientPoolSpec(0, 520f, 520f, -0.12f, 1760f, 0.16f, 0.05f, 16f, -12f, 0f, 7f, 17500, BlendMode.Screen, 58f),
+    AmbientPoolSpec(1, 600f, 440f, 0.32f, 2220f, 0.13f, 0.04f, -14f, 15f, -6f, 4f, 22000, BlendMode.Overlay, 52f),
+    AmbientPoolSpec(0, 580f, 580f, 0.62f, 2680f, 0.15f, 0.045f, 13f, -14f, 5f, -4f, 18500, BlendMode.Lighten, 66f),
+    AmbientPoolSpec(1, 440f, 440f, -0.28f, 3120f, 0.14f, 0.04f, -15f, 13f, 0f, 8f, 20500, BlendMode.Softlight, 46f)
 )
 
 private val FRONT_POOLS = listOf(
-    AmbientPoolSpec(0, 280f, 280f, 0.72f, 90f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 32f),
-    AmbientPoolSpec(1, 230f, 230f, -0.10f, 540f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 28f),
-    AmbientPoolSpec(0, 260f, 260f, 0.28f, 960f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 36f),
-    AmbientPoolSpec(1, 270f, 210f, 0.82f, 1380f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 30f),
-    AmbientPoolSpec(0, 310f, 310f, -0.06f, 1820f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 34f),
-    AmbientPoolSpec(1, 240f, 240f, 0.44f, 2260f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 28f),
-    AmbientPoolSpec(0, 270f, 270f, 0.86f, 2700f, 0.17f, 0.05f, -13f, 14f, -5f, 6f, 15000, BlendMode.Lighten, 32f)
+    AmbientPoolSpec(0, 380f, 380f, 0.68f, 60f, 0.18f, 0.05f, -14f, 12f, 8f, 15f, 14000, BlendMode.Screen, 38f),
+    AmbientPoolSpec(1, 320f, 320f, -0.18f, 560f, 0.16f, 0.045f, 14f, -12f, 0f, -9f, 15000, BlendMode.Overlay, 34f),
+    AmbientPoolSpec(0, 360f, 360f, 0.22f, 1020f, 0.17f, 0.05f, -15f, -12f, -7f, 5f, 14000, BlendMode.Lighten, 42f),
+    AmbientPoolSpec(1, 360f, 280f, 0.80f, 1480f, 0.16f, 0.045f, 15f, 13f, 0f, 8f, 16000, BlendMode.Softlight, 36f),
+    AmbientPoolSpec(0, 420f, 420f, -0.14f, 1940f, 0.17f, 0.05f, -14f, -12f, 6f, -6f, 14500, BlendMode.Screen, 40f),
+    AmbientPoolSpec(1, 330f, 330f, 0.42f, 2400f, 0.16f, 0.045f, 13f, -14f, 5f, -4f, 15500, BlendMode.Overlay, 34f),
+    AmbientPoolSpec(0, 380f, 380f, 0.88f, 2860f, 0.17f, 0.05f, -13f, 14f, -5f, 6f, 15000, BlendMode.Lighten, 38f)
 )
 
 @Composable
@@ -1341,20 +1339,9 @@ private fun CreatorNoteStep(
 
 
 @Composable
-private fun LoadingSpinnerStep(
+private fun LoadingLogoStep(
     onResetToStart: () -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "xvox_spinner")
-    val rotationAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 780, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spinner_rotation"
-    )
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1363,28 +1350,7 @@ private fun LoadingSpinnerStep(
             },
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier.padding(20.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.size(28.dp)) {
-                val strokeWidth = 2.dp.toPx()
-                drawArc(
-                    color = Color.White.copy(alpha = 0.14f),
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(width = strokeWidth)
-                )
-                drawArc(
-                    color = XvoxColors.InkPrimary,
-                    startAngle = rotationAngle - 90f,
-                    sweepAngle = 90f,
-                    useCenter = false,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                )
-            }
-        }
+        LogoLoader(size = 160.dp, color = XvoxColors.InkPrimary)
     }
 }
 

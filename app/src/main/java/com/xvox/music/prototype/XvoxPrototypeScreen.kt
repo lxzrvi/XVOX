@@ -325,8 +325,19 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                     .offset { IntOffset(0, (66.dp.toPx() * grow.value).roundToInt()) }
                     .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                     .background(SheetColor)
-                    .drawBehind { drawRect(tint) }
-                    .border(1.dp, Hairline, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)),
+                    .drawWithContent {
+                        drawRect(tint)
+                        drawContent()
+                        val line = 0.5.dp.toPx()
+                        val r = 30.dp.toPx()
+                        val edge = Path().apply {
+                            moveTo(0f, r)
+                            quadraticBezierTo(0f, 0f, r, 0f)
+                            lineTo(size.width - r, 0f)
+                            quadraticBezierTo(size.width, 0f, size.width, r)
+                        }
+                        drawPath(edge, Hairline, style = Stroke(line))
+                    },
             ) {
                 key(tab) {
                     TabPage(
