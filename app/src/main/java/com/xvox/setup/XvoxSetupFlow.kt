@@ -345,7 +345,7 @@ fun XvoxSetupFlow(
                     0 -> EditorialPermissionStep(
                         icon = {
                             Image(
-                                painter = painterResource(R.drawable.ic_xvox_note),
+                                painter = painterResource(R.drawable.ic_xvox_welcome),
                                 contentDescription = null,
                                 modifier = Modifier.size(42.dp)
                             )

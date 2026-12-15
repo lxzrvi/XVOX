@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,12 +47,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.*
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 
@@ -230,6 +235,10 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
     var query by remember { mutableStateOf("") }
     var materialYou by remember { mutableStateOf(false) }
     var swatch by remember { mutableIntStateOf(0) }
+    var miniPlayerHeight by remember { mutableFloatStateOf(62f) }
+    var iconSpacing by remember { mutableFloatStateOf(0f) }
+    var rowOffsetY by remember { mutableFloatStateOf(0f) }
+    var rowOffsetX by remember { mutableFloatStateOf(0f) }
 
     val palette = if (materialYou) Swatches[swatch] else DefaultPalette
     val accent by animateColorAsState(palette.accent, tween(260), label = "accent")
@@ -299,6 +308,14 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                 }
             }
 
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = statusTop + 56.dp)
+                    .height(1.dp)
+                    .background(Hairline)
+            )
+
             if (tab == SearchTab || searchVisible) {
                 SearchPill(
                     query = query,
@@ -337,6 +354,17 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                                 onToggle = { materialYou = !materialYou },
                                 onSelect = { swatch = it },
                             )
+                            Spacer(Modifier.height(18.dp))
+                            ExperimentalPanel(
+                                miniPlayerHeight = miniPlayerHeight,
+                                iconSpacing = iconSpacing,
+                                rowOffsetY = rowOffsetY,
+                                rowOffsetX = rowOffsetX,
+                                onMiniPlayerHeight = { miniPlayerHeight = it },
+                                onIconSpacing = { iconSpacing = it },
+                                onRowOffsetY = { rowOffsetY = it },
+                                onRowOffsetX = { rowOffsetX = it },
+                            )
                         }
                     }
                 }
@@ -345,6 +373,10 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
             NavBar(
                 selected = tab,
                 pillColor = pillColor,
+                iconSpacing = iconSpacing.dp,
+                rowOffsetX = rowOffsetX.dp,
+                rowOffsetY = rowOffsetY.dp,
+                scrimExtra = (miniPlayerHeight.dp - 8.dp).coerceAtLeast(12.dp),
                 onSelect = ::select,
                 modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
                     translationY = size.height * 1.2f * smooth(morph.value)
@@ -362,6 +394,7 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
             screenHeight = screenHeight,
             statusTop = statusTop,
             navBottom = navBottom,
+            miniHeightDp = miniPlayerHeight.dp,
             onSettle = ::settle,
         )
     }
@@ -518,7 +551,116 @@ private fun SettingPanel(
 }
 
 @Composable
-private fun NavBar(selected: Int, pillColor: Color, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun ExperimentalPanel(
+    miniPlayerHeight: Float,
+    iconSpacing: Float,
+    rowOffsetY: Float,
+    rowOffsetX: Float,
+    onMiniPlayerHeight: (Float) -> Unit,
+    onIconSpacing: (Float) -> Unit,
+    onRowOffsetY: (Float) -> Unit,
+    onRowOffsetX: (Float) -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1200)
+            copied = false
+        }
+    }
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().background(Subtle, shape).border(1.dp, Hairline, shape).padding(18.dp)) {
+        Text("Experimental", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Tune these values, then copy them and paste back so they can be locked into the next build.",
+            fontSize = 12.5.sp, lineHeight = 17.sp, color = TextSecondary,
+            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+        )
+        ExperimentalSlider("Mini player height", miniPlayerHeight, 46f..100f, "dp", onMiniPlayerHeight)
+        ExperimentalSlider("Icon spacing", iconSpacing, -16f..40f, "dp", onIconSpacing)
+        ExperimentalSlider("Row up / down", rowOffsetY, -24f..24f, "dp", onRowOffsetY)
+        ExperimentalSlider("Row left / right", rowOffsetX, -30f..30f, "dp", onRowOffsetX)
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+            Row(
+                Modifier
+                    .height(34.dp)
+                    .clip(CircleShape)
+                    .background(Elevated)
+                    .border(1.dp, Hairline, CircleShape)
+                    .clickable {
+                        clipboard.setText(
+                            AnnotatedString(
+                                "miniPlayerHeight=${miniPlayerHeight.roundToInt()}dp iconSpacing=${iconSpacing.roundToInt()}dp rowOffsetY=${rowOffsetY.roundToInt()}dp rowOffsetX=${rowOffsetX.roundToInt()}dp"
+                            )
+                        )
+                        copied = true
+                    }
+                    .padding(horizontal = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    if (copied) "Copied" else "Copy values",
+                    color = TextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExperimentalSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String,
+    onChange: (Float) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 12.5.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
+            Text(
+                "${value.roundToInt()}$unit",
+                fontSize = 12.sp,
+                color = TextMuted,
+                fontWeight = FontWeight.Medium,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier.fillMaxWidth().height(30.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = TextPrimary,
+                activeTrackColor = TextPrimary,
+                inactiveTrackColor = Elevated,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun NavBar(
+    selected: Int,
+    pillColor: Color,
+    iconSpacing: Dp,
+    rowOffsetX: Dp,
+    rowOffsetY: Dp,
+    scrimExtra: Dp,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     val currentOnSelect by rememberUpdatedState(onSelect)
@@ -537,16 +679,19 @@ private fun NavBar(selected: Int, pillColor: Color, onSelect: (Int) -> Unit, mod
         position.animateTo(selected.toFloat(), spring(0.76f, 340f), speed)
     }
 
+    val scrimEndPx = with(LocalDensity.current) { scrimExtra.toPx() }
     Box(
         modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    0f to Color.Transparent, 0.06f to Color(0x5C000000), 0.15f to Color(0xDB000000), 0.28f to Black,
+                    listOf(Color.Transparent, Color(0x5C000000), Color(0xDB000000), Black),
+                    startY = 0f,
+                    endY = scrimEndPx,
                 ),
             )
             .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, top = 26.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 26.dp + scrimExtra, bottom = 12.dp),
     ) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(54.dp).pointerInput(Unit) {
@@ -609,7 +754,11 @@ private fun NavBar(selected: Int, pillColor: Color, onSelect: (Int) -> Unit, mod
                     .background(pillColor, CircleShape),
             )
 
-            Row(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .offset { IntOffset(rowOffsetX.roundToPx(), rowOffsetY.roundToPx()) }
+            ) {
                 listOf(Icons.Home, Icons.Library, Icons.Settings, Icons.Search).forEachIndexed { index, vector ->
                     val target = if (dragging) smooth(1f - abs(dragPosition - index) / 0.56f) else 0f
                     val lift by animateFloatAsState(target, spring(0.83f, 210f), label = "lift")
@@ -626,12 +775,14 @@ private fun NavBar(selected: Int, pillColor: Color, onSelect: (Int) -> Unit, mod
                     ) {
                         Glyph(
                             vector, tintColor, if (index == SearchTab) 19.dp else 21.dp,
-                            Modifier.graphicsLayer {
-                                val eased = smooth(lift)
-                                translationY = -4.5.dp.toPx() * eased
-                                scaleX = 1f + 0.07f * eased
-                                scaleY = 1f + 0.07f * eased
-                            },
+                            Modifier
+                                .offset { IntOffset(((index - 1.5f) * iconSpacing.toPx()).roundToInt(), 0) }
+                                .graphicsLayer {
+                                    val eased = smooth(lift)
+                                    translationY = -4.5.dp.toPx() * eased
+                                    scaleX = 1f + 0.07f * eased
+                                    scaleY = 1f + 0.07f * eased
+                                },
                         )
                     }
                 }
@@ -675,6 +826,7 @@ private fun PlayerSheet(
     screenHeight: Dp,
     statusTop: Dp,
     navBottom: Dp,
+    miniHeightDp: Dp,
     onSettle: (Float, Float) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -702,7 +854,7 @@ private fun PlayerSheet(
                 val t = smooth(morph.value)
                 val fullWidth = screenWidth.toPx()
                 val fullHeight = screenHeight.toPx()
-                val miniHeight = 62.dp.toPx()
+                val miniHeight = miniHeightDp.toPx()
                 val miniTop = fullHeight - navBottom.toPx() - 84.dp.toPx() - miniHeight
                 val side = mix(14.dp.toPx(), 0f, t)
                 val placeable = measurable.measure(
@@ -807,6 +959,7 @@ private fun PlayerSheet(
                 accent = accent,
                 swipe = { swipe.value },
                 enabled = miniEnabled,
+                barHeight = miniHeightDp,
                 modifier = Modifier.graphicsLayer {
                     val p = morph.value.coerceIn(0f, 1f)
                     val t = smooth(p)
@@ -851,10 +1004,11 @@ private fun MiniBar(
     accent: Color,
     swipe: () -> Float,
     enabled: Boolean,
+    barHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.fillMaxWidth().height(62.dp).padding(horizontal = 10.dp),
+        modifier.fillMaxWidth().height(barHeight).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
