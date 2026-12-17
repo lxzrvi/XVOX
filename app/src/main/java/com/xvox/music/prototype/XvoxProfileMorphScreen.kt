@@ -134,9 +134,9 @@ fun XvoxProfileMorphScreen(
         label = "cardHeight"
     )
 
-    val anchorTop = 20.dp
+    val anchorTop = 18.dp
     val anchorRight = 20.dp
-    val circleSize = 48.dp
+    val circleSize = 36.dp
     val screenWidthDp = configuration.screenWidthDp.dp
     val cardWidth = minOf(316.dp, screenWidthDp - 40.dp)
 
@@ -303,6 +303,7 @@ fun XvoxProfileMorphScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .requiredHeightIn(max = Dp.Unspecified)
                     .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 12.dp)
                     .onSizeChanged { innerContentHeightPx = it.height },
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -535,7 +536,7 @@ fun XvoxProfileMorphScreen(
                         imageVector = Icons.Outlined.Person,
                         contentDescription = "Toggle Profile Menu",
                         tint = InkLight,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -544,7 +545,7 @@ fun XvoxProfileMorphScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 2.dp, y = 2.dp)
-                    .size(20.dp)
+                    .size(16.dp)
                     .scale(badgeScale)
                     .alpha(badgeAlpha)
                     .blur(badgeBlur)
@@ -562,7 +563,7 @@ fun XvoxProfileMorphScreen(
                     imageVector = Icons.Outlined.Edit,
                     contentDescription = "Edit Profile Photo",
                     tint = Color.Black,
-                    modifier = Modifier.size(11.dp)
+                    modifier = Modifier.size(9.dp)
                 )
             }
         }

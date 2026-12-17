@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -66,7 +67,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 private val Black = Color(0xFF000000)
-private val SheetColor = Color(0xFF141414)
 private val Subtle = Color(0xFF1F1F1F)
 private val Elevated = Color(0xFF262626)
 private val TextPrimary = Color.White
@@ -224,13 +224,44 @@ fun XvoxPrototypeScreen(
     profilePhotoUri: Uri? = null,
     profileName: String = ""
 ) {
-    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = fontFamily, color = TextPrimary)) {
-        XvoxScreenContent(profilePhotoUri = profilePhotoUri, profileName = profileName)
+    val appContext = LocalContext.current
+    val settingsStore = remember { XvoxSettingsStore(appContext) }
+    var settingsState by remember { mutableStateOf(settingsStore.load()) }
+    val appLight = when (settingsState.theme) {
+        "Light" -> true
+        "Dark" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val baseDensity = LocalDensity.current
+    val scaledDensity = Density(baseDensity.density, baseDensity.fontScale * settingsState.uiScale / 100f)
+    val bodyFont = when (settingsState.bodyFont) {
+        "mono" -> XvoxMono
+        "serif" -> XvoxSerif
+        else -> fontFamily
+    }
+    CompositionLocalProvider(
+        LocalTextStyle provides TextStyle(fontFamily = bodyFont, color = if (appLight) Color(0xFF0A0A0A) else TextPrimary),
+        LocalBodyFont provides bodyFont,
+        LocalAppBg provides appBgOf(settingsState.surface, appLight),
+        LocalAppLight provides appLight,
+        LocalCorners provides cornersOf(settingsState.corners),
+        LocalRowPad provides rowPadOf(settingsState.density),
+        LocalDensity provides scaledDensity
+    ) {
+        XvoxScreenContent(
+            profilePhotoUri = profilePhotoUri,
+            profileName = profileName,
+            onSettingsChanged = { settingsState = it }
+        )
     }
 }
 
 @Composable
-private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String = "") {
+private fun XvoxScreenContent(
+    profilePhotoUri: Uri? = null,
+    profileName: String = "",
+    onSettingsChanged: (XvoxSettings) -> Unit = {}
+) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val player = remember { PlayerState() }
@@ -301,10 +332,9 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                 )
                 Text(
                     Tabs[tab],
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.12).sp,
-                    color = TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.96).sp,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
@@ -329,7 +359,7 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                     .padding(top = headerHeight)
                     .offset { IntOffset(0, (66.dp.toPx() * grow.value).roundToInt()) }
                     .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
-                    .background(SheetColor)
+                    .background(LocalAppBg.current)
                     .drawWithContent {
                         drawRect(tint)
                         drawContent()
@@ -356,7 +386,7 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                         when (tab) {
                             HomeTab -> MusicLibraryHome()
                             LibraryTab -> MonochromeMusicLibraryScreen()
-                            SettingTab -> XvoxSettingsScreen()
+                            SettingTab -> XvoxSettingsScreen(onSettingsChanged = onSettingsChanged)
                             SearchTab -> SearchScreen()
                         }
                     }
@@ -466,7 +496,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modif
         modifier
             .fillMaxWidth()
             .height(46.dp)
-            .background(Subtle, CircleShape)
+            .background(Color.Transparent)
             .border(1.dp, Hairline, CircleShape)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -933,7 +963,7 @@ private fun NowPlaying(
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(58.dp).background(Subtle, CircleShape).border(1.dp, Hairline, CircleShape),
+                    Modifier.size(58.dp).background(Color.Transparent).border(1.dp, Hairline, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(14.dp).background(accent, CircleShape))

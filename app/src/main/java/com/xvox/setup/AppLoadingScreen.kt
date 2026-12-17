@@ -21,17 +21,17 @@ fun AppLoadingScreen(onDone: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(XvoxColors.BgPitch)
+            .background(Color(0xFF000000))
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { onDone() })
             },
         contentAlignment = Alignment.Center
     ) {
-        LogoLoader(size = 64.dp, color = XvoxColors.InkPrimary)
+        LogoLoader(size = 44.dp, color = Color(0xFFFDFDFD))
     }
     LaunchedEffect(Unit) {
-        delay(18000)
-        delay(Random.nextLong(0L, 4000L))
+        delay(7400L)
+        delay(Random.nextLong(0L, 1200L))
         onDone()
     }
 }

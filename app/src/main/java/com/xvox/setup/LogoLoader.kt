@@ -42,7 +42,7 @@ fun LogoLoader(
 
     LaunchedEffect(Unit) {
         val start = withFrameMillis { it }
-        while (true) withFrameMillis { time = it - start }
+        while (true) withFrameMillis { time = (it - start) * 5 / 2 }
     }
 
     Canvas(

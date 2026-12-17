@@ -425,7 +425,7 @@ private fun Modifier.tap(
 }
 
 @Composable
-private fun TopButton(
+internal fun TopButton(
     text: String,
     glyph: Glyph,
     active: Boolean,
@@ -496,7 +496,7 @@ private fun OpenAll(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ReorderBar(
+internal fun ReorderBar(
     handle: Modifier,
     canUp: Boolean,
     canDown: Boolean,
@@ -524,7 +524,7 @@ private fun ReorderBar(
 }
 
 @Composable
-private fun StepButton(glyph: Glyph, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepButton(glyph: Glyph, enabled: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
@@ -792,7 +792,7 @@ private fun FeedbackPill(message: String, visible: Boolean, modifier: Modifier) 
 }
 
 @Composable
-private fun Label(
+internal fun Label(
     text: String,
     family: FontFamily,
     size: TextUnit,
@@ -820,10 +820,10 @@ private fun Label(
     )
 }
 
-private enum class Glyph { Shuffle, Drag, Up, Down, Add, Disc, ArrowRight, Play, More }
+internal enum class Glyph { Shuffle, Drag, Up, Down, Add, Disc, ArrowRight, Play, More }
 
 @Composable
-private fun Icon(glyph: Glyph, color: Color, size: Dp = 15.dp) {
+internal fun Icon(glyph: Glyph, color: Color, size: Dp = 15.dp) {
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 24f, pivot = Offset.Zero) {
             val stroke = Stroke(1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)

@@ -161,7 +161,7 @@ fun SearchScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(LocalAppBg.current)
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -229,13 +229,14 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
 
+    val corners = LocalCorners.current
     Box(
         Modifier
             .fillMaxWidth()
             .drawBehind {
                 val pillW = if (pill.width > 0) pill.width.toFloat() else 68.dp.toPx()
                 val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
-                drawPath(recentPath(size, pillW, pillH), Dark1)
+                drawPath(recentPath(size, pillW, pillH, corners.toPx(), minOf(corners, 14.dp).toPx()), Dark1)
             }
     ) {
         Column(
@@ -250,11 +251,7 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
                 .onSizeChanged { pill = it }
                 .tap(source, 0.95f, onClear)
                 .height(36.dp)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 10.dp, topEnd = 26.dp, bottomEnd = 10.dp, bottomStart = 12.dp
-                    )
-                )
+                .clip(RoundedCornerShape(corners))
                 .background(if (pressed) Color.White else Dark2)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
@@ -267,13 +264,13 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
     }
 }
 
-private fun Density.recentPath(size: Size, pillW: Float, pillH: Float): Path {
+private fun Density.recentPath(size: Size, pillW: Float, pillH: Float, cornerR: Float, filletR: Float): Path {
     val w = size.width
     val h = size.height
     val gap = 7.dp.toPx()
-    val topLeft = 44.dp.toPx()
-    val other = 24.dp.toPx()
-    val r = 14.dp.toPx()
+    val topLeft = cornerR
+    val other = cornerR
+    val r = filletR
     val cw = minOf(w - topLeft - r - 8.dp.toPx(), pillW + gap)
     val ch = pillH + gap
 

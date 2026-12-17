@@ -55,16 +55,6 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 private val Display = FontFamily(Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold))
-private val Sans = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold)
-)
-private val Mono = FontFamily(
-    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
-    Font(R.font.jetbrains_mono_medium, FontWeight.Medium)
-)
-private val Serif = FontFamily(Font(R.font.inter_semibold, FontWeight.SemiBold))
 
 private val BgPitch = Color(0xFF070707)
 private val Surface1 = Color(0xFF111111)
@@ -76,14 +66,10 @@ private val Hairline = Color(0xFF242424)
 private val Accent = Color(0xFFE6E6E6)
 private val EaseSnappy = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-private val LocalBodyFont = compositionLocalOf { Sans }
-private val LocalCorners = compositionLocalOf { 24.dp }
-private val LocalRowPad = compositionLocalOf { 16.dp }
-private val LocalWide = compositionLocalOf { false }
-private val LocalTitleSize = compositionLocalOf { 22.sp }
 
 data class XvoxSettings(
-    val surface: String = "Pitch Dark",
+    val theme: String = "System",
+    val surface: String = "OLED Black",
     val corners: String = "Squircle",
     val density: String = "Balanced",
     val uiScale: Int = 100,
@@ -123,6 +109,7 @@ data class XvoxSettings(
     val lastBackup: String = "Never"
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
+        put("theme", theme)
         put("surface", surface)
         put("corners", corners)
         put("density", density)
@@ -166,7 +153,8 @@ data class XvoxSettings(
 
     companion object {
         fun fromJson(json: JSONObject): XvoxSettings = XvoxSettings(
-            surface = json.optString("surface", "Pitch Dark"),
+            theme = json.optString("theme", "System"),
+            surface = json.optString("surface", "OLED Black"),
             corners = json.optString("corners", "Squircle"),
             density = json.optString("density", "Balanced"),
             uiScale = json.optInt("uiScale", 100),
@@ -218,7 +206,7 @@ data class XvoxSettings(
     }
 }
 
-private class XvoxSettingsStore(context: android.content.Context) {
+internal class XvoxSettingsStore(context: android.content.Context) {
     private val prefs = context.getSharedPreferences("xvox_settings", android.content.Context.MODE_PRIVATE)
 
     fun load(): XvoxSettings {
@@ -264,7 +252,7 @@ private enum class XGlyph(val data: String) {
 }
 
 @Composable
-fun XvoxSettingsScreen() {
+fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { XvoxSettingsStore(context) }
     var settings by remember { mutableStateOf(store.load()) }
@@ -278,6 +266,7 @@ fun XvoxSettingsScreen() {
     fun update(next: XvoxSettings) {
         settings = next
         store.save(next)
+        onSettingsChanged(next)
     }
 
     fun notify(message: String) {
@@ -304,14 +293,17 @@ fun XvoxSettingsScreen() {
         "Sharp" -> 6.dp
         else -> 24.dp
     }
-    val bodyFont = when (settings.bodyFont) {
-        "mono" -> Mono
-        "serif" -> Serif
-        else -> Sans
-    }
+    val bodyFont = bodyFontOf(settings.bodyFont)
     val baseDensity = LocalDensity.current
     val scaledDensity = Density(baseDensity.density, baseDensity.fontScale * settings.uiScale / 100f)
     val titleSize = (screenWidth * 0.038f).coerceIn(23.2f, 29.6f).sp
+
+    val light = when (settings.theme) {
+        "Light" -> true
+        "Dark" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val appBg = appBgOf(settings.surface, light)
 
     CompositionLocalProvider(
         LocalBodyFont provides bodyFont,
@@ -319,9 +311,11 @@ fun XvoxSettingsScreen() {
         LocalRowPad provides rowPad,
         LocalWide provides wide,
         LocalTitleSize provides titleSize,
+        LocalAppLight provides light,
+        LocalAppBg provides appBg,
         LocalDensity provides scaledDensity
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().background(appBg)) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -583,12 +577,12 @@ private fun RowTitle(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun RowValue(text: String) {
-    XText(text, 11.4.sp, FontWeight.Medium, Muted, Mono)
+    XText(text, 11.4.sp, FontWeight.Medium, Muted, XvoxMono)
 }
 
 @Composable
 private fun SectionLabel(text: String) {
-    XText(text, 10.6.sp, FontWeight.SemiBold, Muted, Mono, spacing = 0.12.em)
+    XText(text, 10.6.sp, FontWeight.SemiBold, Muted, XvoxMono, spacing = 0.12.em)
 }
 
 private enum class ButtonKind { Primary, Secondary, Outline, Ghost }
@@ -650,30 +644,50 @@ private fun StepperBtn(icon: XGlyph, enabled: Boolean = true, onClick: () -> Uni
 
 @Composable
 private fun Seg3(options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Row(
+    val index = options.indexOf(selected).coerceAtLeast(0)
+    val fraction by animateFloatAsState(
+        targetValue = index.toFloat(),
+        animationSpec = tween(320, easing = EaseSnappy),
+        label = "segPill"
+    )
+    var innerWidth by remember { mutableStateOf(0) }
+    Box(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Surface2)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .padding(3.dp)
     ) {
-        options.forEach { option ->
-            val active = option == selected
+        Box(Modifier.matchParentSize().onSizeChanged { innerWidth = it.width })
+        if (innerWidth > 0) {
+            val segWidth = innerWidth / options.size
             Box(
                 Modifier
-                    .weight(1f)
+                    .align(Alignment.CenterStart)
+                    .offset { IntOffset((fraction * segWidth).roundToInt(), 0) }
+                    .width(with(LocalDensity.current) { segWidth.toDp() })
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (active) Accent else Color.Transparent)
-                    .xPress(onClick = { onSelect(option) })
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                XText(
-                    option, 11.6.sp,
-                    if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    if (active) Color(0xFF0A0A0A) else Muted
-                )
+                    .background(Accent)
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            options.forEach { option ->
+                val active = option == selected
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .xPress(onClick = { onSelect(option) })
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    XText(
+                        option, 11.6.sp,
+                        if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        if (active) Color(0xFF0A0A0A) else Muted
+                    )
+                }
             }
         }
     }
@@ -833,7 +847,7 @@ private fun DualRange(
     onChange: (ClosedFloatingPointRange<Float>) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        XText("${value.start.roundToInt()} dB .. ${value.endInclusive.roundToInt()} dB", 11.4.sp, FontWeight.Medium, Muted, Mono)
+        XText("${value.start.roundToInt()} dB .. ${value.endInclusive.roundToInt()} dB", 11.4.sp, FontWeight.Medium, Muted, XvoxMono)
         XRange(value.start, { onChange(it..value.endInclusive) }, -12f..12f)
         XRange(value.endInclusive, { onChange(value.start..it) }, -12f..12f)
     }
@@ -944,7 +958,7 @@ private fun Badge(text: String) {
             .background(Surface2)
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
-        XText(text, 9.8.sp, FontWeight.SemiBold, Muted, Mono, spacing = 0.06.em)
+        XText(text, 9.8.sp, FontWeight.SemiBold, Muted, XvoxMono, spacing = 0.06.em)
     }
 }
 
@@ -993,6 +1007,10 @@ private fun AppearanceCard(
     onTintPicker: () -> Unit
 ) {
     XCard("Appearance", XGlyph.Moon, topAppearance = true) {
+        SectionLabel("Theme")
+        Seg3(listOf("System", "Light", "Dark"), settings.theme) {
+            update(settings.copy(theme = it))
+        }
         SectionLabel("Surface")
         Seg3(listOf("OLED Black", "Pitch Dark", "Studio Grey"), settings.surface) {
             update(settings.copy(surface = it))
@@ -1147,7 +1165,7 @@ private fun ScannerCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        XText(folder, 10.8.sp, FontWeight.Medium, Muted, Mono)
+                        XText(folder, 10.8.sp, FontWeight.Medium, Muted, XvoxMono)
                         XIcon(XGlyph.Close, Muted, 10.dp)
                     }
                 }
@@ -1191,7 +1209,7 @@ private fun ScannerCard(
                 ) {
                     XText(
                         format, 10.4.sp, FontWeight.SemiBold,
-                        if (active) Color(0xFF0A0A0A) else Muted, Mono
+                        if (active) Color(0xFF0A0A0A) else Muted, XvoxMono
                     )
                 }
             }

@@ -1,6 +1,7 @@
 package com.xvox.music.prototype
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
@@ -18,6 +19,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -34,14 +36,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -50,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -149,6 +155,13 @@ private data class LibraryCategory(
     val cornerLabel: String,
     val rowGlyph: ImageVector
 )
+
+private class ReorderSession {
+    val order = mutableStateListOf("all-tracks", "liked", "artists", "folders", "playlists")
+    val heights = mutableStateMapOf<String, Int>()
+    var draggedKey by mutableStateOf<String?>(null)
+    var dragY by mutableFloatStateOf(0f)
+}
 
 @Composable
 fun MonochromeMusicLibraryScreen() {
@@ -258,7 +271,8 @@ fun MonochromeMusicLibraryScreen() {
         )
     }
 
-    val order = remember { mutableStateListOf("all-tracks", "liked", "artists", "folders", "playlists") }
+    val session = remember { ReorderSession() }
+    val order = session.order
 
     var isShufflePlay by remember { mutableStateOf(false) }
     var isReorderMode by remember { mutableStateOf(false) }
@@ -279,7 +293,7 @@ fun MonochromeMusicLibraryScreen() {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(BgCanvas)
+            .background(LocalAppBg.current)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -309,31 +323,23 @@ fun MonochromeMusicLibraryScreen() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TopUtilityButton(
-                    label = "Shuffle Play",
-                    icon = Icons.Outlined.Shuffle,
-                    isActive = isShufflePlay,
-                    topLeftRadius = 22.dp,
-                    topRightRadius = 10.dp,
-                    onClick = {
-                        isShufflePlay = !isShufflePlay
-                        if (isShufflePlay) {
-                            val tracks = itemsMap["all-tracks"].orEmpty()
-                            if (tracks.isNotEmpty()) {
-                                activeItemId = tracks[Random.nextInt(tracks.size)].id
-                            }
+                TopButton(
+                    "Shuffle Play", Glyph.Shuffle, isShufflePlay,
+                    RoundedCornerShape(22.dp, 10.dp, 10.dp, 10.dp)
+                ) {
+                    isShufflePlay = !isShufflePlay
+                    if (isShufflePlay) {
+                        val tracks = itemsMap["all-tracks"].orEmpty()
+                        if (tracks.isNotEmpty()) {
+                            activeItemId = tracks[Random.nextInt(tracks.size)].id
                         }
                     }
-                )
+                }
 
-                TopUtilityButton(
-                    label = "Reorder",
-                    icon = Icons.Outlined.DragHandle,
-                    isActive = isReorderMode,
-                    topLeftRadius = 10.dp,
-                    topRightRadius = 22.dp,
-                    onClick = { isReorderMode = !isReorderMode }
-                )
+                TopButton(
+                    "Reorder", Glyph.Drag, isReorderMode,
+                    RoundedCornerShape(10.dp, 22.dp, 10.dp, 10.dp)
+                ) { isReorderMode = !isReorderMode }
             }
 
             if (isWide) {
@@ -344,6 +350,7 @@ fun MonochromeMusicLibraryScreen() {
                         if (key == "playlists") {
                             LibraryCardUnit(
                                 category = categoriesMap.getValue(key),
+                                session = session,
                                 items = itemsMap[key].orEmpty(),
                                 isReorderMode = isReorderMode,
                                 canMoveUp = i > 0,
@@ -396,6 +403,7 @@ fun MonochromeMusicLibraryScreen() {
                                     val k = order[idx1]
                                     LibraryCardUnit(
                                         category = categoriesMap.getValue(k),
+                                        session = session,
                                         items = itemsMap[k].orEmpty(),
                                         isReorderMode = isReorderMode,
                                         canMoveUp = idx1 > 0,
@@ -459,6 +467,7 @@ fun MonochromeMusicLibraryScreen() {
                                     Box(modifier = Modifier.weight(1f)) {
                                         LibraryCardUnit(
                                             category = categoriesMap.getValue(nextKey),
+                                            session = session,
                                             items = itemsMap[nextKey].orEmpty(),
                                             isReorderMode = isReorderMode,
                                             canMoveUp = idx2 > 0,
@@ -531,6 +540,7 @@ fun MonochromeMusicLibraryScreen() {
                     order.forEachIndexed { idx, key ->
                         LibraryCardUnit(
                             category = categoriesMap.getValue(key),
+                            session = session,
                             items = itemsMap[key].orEmpty(),
                             isReorderMode = isReorderMode,
                             canMoveUp = idx > 0,
@@ -596,59 +606,9 @@ fun MonochromeMusicLibraryScreen() {
 }
 
 @Composable
-private fun TopUtilityButton(
-    label: String,
-    icon: ImageVector,
-    isActive: Boolean,
-    topLeftRadius: androidx.compose.ui.unit.Dp,
-    topRightRadius: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit
-) {
-    val bgColor by animateColorAsState(
-        targetValue = if (isActive) Color.White else SurfaceDark1,
-        animationSpec = tween(180, easing = EaseSpring),
-        label = "utilBg"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (isActive) Color.Black else InkLight,
-        animationSpec = tween(180, easing = EaseSpring),
-        label = "utilInk"
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(150, easing = EaseSpring), label = "utilScale")
-
-    Row(
-        modifier = Modifier
-            .scale(scale)
-            .height(34.dp)
-            .clip(
-                RoundedCornerShape(
-                    topStart = topLeftRadius,
-                    topEnd = topRightRadius,
-                    bottomStart = 10.dp,
-                    bottomEnd = 10.dp
-                )
-            )
-            .background(bgColor)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(15.dp))
-        Text(
-            text = label,
-            color = contentColor,
-            fontSize = 12.5.sp,
-            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
-        )
-    }
-}
-
-@Composable
 private fun LibraryCardUnit(
     category: LibraryCategory,
+    session: ReorderSession,
     items: List<LibraryItem>,
     isReorderMode: Boolean,
     canMoveUp: Boolean,
@@ -668,39 +628,61 @@ private fun LibraryCardUnit(
     onAddItem: (String, String) -> Unit
 ) {
     val density = LocalDensity.current
+    val corners = LocalCorners.current
     var cornerBtnSize by remember { mutableStateOf(IntSize(0, 0)) }
     var countPillSize by remember { mutableStateOf(IntSize(0, 0)) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { session.heights[category.key] = it.height }
+    ) {
         AnimatedVisibility(
             visible = isReorderMode,
             enter = expandVertically(tween(220, easing = EaseSpring)) + fadeIn(tween(180)),
             exit = shrinkVertically(tween(180, easing = EaseSpring)) + fadeOut(tween(150))
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp, start = 2.dp, end = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(Icons.Outlined.DragHandle, contentDescription = null, tint = InkMuted, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = "Move",
-                        color = InkMuted,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
+            val dragHandle = Modifier.pointerInput(category.key) {
+                fun end() {
+                    session.draggedKey = null
+                    session.dragY = 0f
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReorderStepButton(Icons.Outlined.KeyboardArrowUp, canMoveUp, onMoveUp)
-                    ReorderStepButton(Icons.Outlined.KeyboardArrowDown, canMoveDown, onMoveDown)
+                detectDragGestures(
+                    onDragStart = {
+                        session.draggedKey = category.key
+                        session.dragY = 0f
+                    },
+                    onDragEnd = { end() },
+                    onDragCancel = { end() }
+                ) { change, amount ->
+                    change.consume()
+                    session.dragY += amount.y
+                    val gapPx = 20.dp.toPx()
+                    val i = session.order.indexOf(category.key)
+                    if (i < session.order.lastIndex) {
+                        val step = (session.heights[session.order[i + 1]] ?: 0) + gapPx
+                        if (session.dragY > step / 2) {
+                            session.order.add(i, session.order.removeAt(i + 1))
+                            session.dragY -= step
+                        }
+                    }
+                    val j = session.order.indexOf(category.key)
+                    if (j > 0) {
+                        val step = (session.heights[session.order[j - 1]] ?: 0) + gapPx
+                        if (session.dragY < -step / 2) {
+                            session.order.add(j, session.order.removeAt(j - 1))
+                            session.dragY += step
+                        }
+                    }
                 }
             }
+            ReorderBar(
+                handle = dragHandle,
+                canUp = canMoveUp,
+                canDown = canMoveDown,
+                onUp = onMoveUp,
+                onDown = onMoveDown
+            )
         }
 
         val cardInteraction = remember { MutableInteractionSource() }
@@ -711,9 +693,19 @@ private fun LibraryCardUnit(
             label = "cardScale"
         )
 
+        val isDragged = session.draggedKey == category.key
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .zIndex(if (isDragged) 1f else 0f)
+                .graphicsLayer {
+                    if (isDragged) {
+                        translationY = session.dragY
+                        alpha = 0.5f
+                        scaleX = 0.988f
+                        scaleY = 0.988f
+                    }
+                }
                 .scale(cardScale)
                 .animateContentSize(tween(340, easing = EaseSpring))
                 .clickable(interactionSource = cardInteraction, indication = null, onClick = onCardClick)
@@ -722,6 +714,8 @@ private fun LibraryCardUnit(
                 val path = buildLibraryNotchedPath(
                     w = size.width,
                     h = size.height,
+                    cornerPx = corners.toPx(),
+                    filletPx = minOf(corners, 14.dp).toPx(),
                     btnW = if (category.hasCornerAction) cornerBtnSize.width.toFloat().coerceAtLeast(44f * density.density) else 0f,
                     btnH = if (category.hasCornerAction) cornerBtnSize.height.toFloat().coerceAtLeast(44f * density.density) else 0f,
                     pillW = countPillSize.width.toFloat().coerceAtLeast(86f * density.density),
@@ -755,9 +749,14 @@ private fun LibraryCardUnit(
                     enter = expandVertically(tween(340, easing = EaseSpring)) + fadeIn(tween(240, easing = EaseSpring)),
                     exit = shrinkVertically(tween(280, easing = EaseSpring)) + fadeOut(tween(180))
                 ) {
+                    val revealBlur by transition.animateFloat(
+                        transitionSpec = { tween(340, easing = EaseSpring) },
+                        label = "revealBlur"
+                    ) { state -> if (state == EnterExitState.Visible) 0f else 12f }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .blur(revealBlur.dp)
                             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 56.dp)
                     ) {
                         AnimatedVisibility(
@@ -767,6 +766,7 @@ private fun LibraryCardUnit(
                         ) {
                             InlineAddForm(
                                 theme = category.theme,
+                                corners = corners,
                                 titlePlaceholder = category.addPlaceholder,
                                 subPlaceholder = category.subPlaceholder,
                                 onSave = onAddItem
@@ -833,7 +833,7 @@ private fun LibraryCardUnit(
                         .height(44.dp)
                         .widthIn(min = 44.dp)
                         .onSizeChanged { cornerBtnSize = it }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(corners))
                         .background(btnBg)
                         .clickable(onClick = onCornerClick)
                         .padding(horizontal = if (isCornerGrown) 14.dp else 12.dp),
@@ -895,7 +895,7 @@ private fun LibraryCardUnit(
                     .align(if (category.variant == NotchVariant.TR_BL) Alignment.BottomStart else Alignment.BottomEnd)
                     .height(36.dp)
                     .onSizeChanged { countPillSize = it }
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(corners))
                     .background(pillBg)
                     .clickable(onClick = onCountPillClick)
                     .padding(horizontal = 13.dp),
@@ -926,27 +926,9 @@ private fun LibraryCardUnit(
 }
 
 @Composable
-private fun ReorderStepButton(icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceDark2)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (enabled) InkLight else InkLight.copy(alpha = 0.3f),
-            modifier = Modifier.size(16.dp)
-        )
-    }
-}
-
-@Composable
 private fun InlineAddForm(
     theme: LibraryCardTheme,
+    corners: androidx.compose.ui.unit.Dp,
     titlePlaceholder: String,
     subPlaceholder: String,
     onSave: (String, String) -> Unit
@@ -1017,7 +999,7 @@ private fun InlineAddForm(
         Box(
             modifier = Modifier
                 .height(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(corners))
                 .background(theme.submitBg)
                 .clickable {
                     if (title.isNotBlank()) onSave(title.trim(), sub.trim())
@@ -1186,6 +1168,8 @@ private fun EqualizerBars(color: Color) {
 private fun buildLibraryNotchedPath(
     w: Float,
     h: Float,
+    cornerPx: Float,
+    filletPx: Float,
     btnW: Float,
     btnH: Float,
     pillW: Float,
@@ -1196,8 +1180,8 @@ private fun buildLibraryNotchedPath(
     val width = w.coerceAtLeast(260f * density)
     val height = h.coerceAtLeast(164f * density)
     val gap = 7f * density
-    val R = 24f * density
-    val r = 14f * density
+    val R = cornerPx
+    val r = filletPx
 
     val c1W = if (btnW > 0f) (btnW + gap).coerceAtMost(width - R - r - 8f * density) else 0f
     val c1H = if (btnH > 0f) btnH + gap else 0f
