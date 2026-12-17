@@ -528,7 +528,7 @@ private fun LibraryCard(
                 maxLines = 2,
                 modifier = Modifier
                     .align(if (libKey.mirrored) Alignment.TopEnd else Alignment.TopStart)
-                    .padding(horizontal = 20.dp, top = 18.dp)
+                    .padding(start = 20.dp, top = 18.dp, end = 20.dp)
                     .widthIn(max = 220.dp)
             )
 
