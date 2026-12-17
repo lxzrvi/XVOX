@@ -329,17 +329,16 @@ fun ProfileCardScreen(
             .systemBarsPadding()
             .imePadding()
     ) {
-        Row(
-            Modifier
-                .matchParentSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = isOpen
-                ) { requestClose() }
-        ) {}
-
         if (isOpen || openProgress.value > 0.001f) {
+            Row(
+                Modifier
+                    .matchParentSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { requestClose() }
+            ) {}
+
             ProfileCard(
                 name = name,
                 photo = photo,
@@ -369,7 +368,6 @@ fun ProfileCardScreen(
                         field = TextFieldValue(name, selection = TextRange(name.length))
                         editing = true
                         showComposer = false
-                        focus.requestFocus()
                     }
                 },
                 onComposerToggle = {
@@ -522,6 +520,12 @@ private fun ProfileCard(
     val cardWidthPx = with(density) { width.toPx() }
     val cardHeightPx = with(density) { height.toPx() }
     val matrix = remember { avatarMatrix() }
+
+    LaunchedEffect(editing) {
+        if (editing) {
+            focus.requestFocus()
+        }
+    }
 
     Box(
         modifier
