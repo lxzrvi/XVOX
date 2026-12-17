@@ -72,7 +72,7 @@ private data class LibraryItem(
     val duration: String
 )
 
-private enum class CardTheme(
+private enum class LibraryCardTheme(
     val fill: Color,
     val ink: Color,
     val subInk: Color,
@@ -142,7 +142,7 @@ private data class LibraryCategory(
     val unitLabel: String,
     val addPlaceholder: String,
     val subPlaceholder: String,
-    val theme: CardTheme,
+    val theme: LibraryCardTheme,
     val variant: NotchVariant,
     val hasCornerAction: Boolean,
     val cornerIcon: ImageVector?,
@@ -160,7 +160,7 @@ fun MonochromeMusicLibraryScreen() {
                 unitLabel = "Tracks",
                 addPlaceholder = "Track title...",
                 subPlaceholder = "Artist",
-                theme = CardTheme.LIGHT,
+                theme = LibraryCardTheme.LIGHT,
                 variant = NotchVariant.TR_BL,
                 hasCornerAction = true,
                 cornerIcon = Icons.Outlined.Shuffle,
@@ -173,7 +173,7 @@ fun MonochromeMusicLibraryScreen() {
                 unitLabel = "Liked",
                 addPlaceholder = "New favorite track...",
                 subPlaceholder = "Artist",
-                theme = CardTheme.DARK_1,
+                theme = LibraryCardTheme.DARK_1,
                 variant = NotchVariant.TL_BR,
                 hasCornerAction = true,
                 cornerIcon = Icons.Outlined.FavoriteBorder,
@@ -186,7 +186,7 @@ fun MonochromeMusicLibraryScreen() {
                 unitLabel = "Artists",
                 addPlaceholder = "Artist name...",
                 subPlaceholder = "Albums",
-                theme = CardTheme.DARK_2,
+                theme = LibraryCardTheme.DARK_2,
                 variant = NotchVariant.TL_BR,
                 hasCornerAction = false,
                 cornerIcon = null,
@@ -199,7 +199,7 @@ fun MonochromeMusicLibraryScreen() {
                 unitLabel = "Folders",
                 addPlaceholder = "Folder path (/Name)...",
                 subPlaceholder = "Size",
-                theme = CardTheme.DARK_1,
+                theme = LibraryCardTheme.DARK_1,
                 variant = NotchVariant.TR_BL,
                 hasCornerAction = true,
                 cornerIcon = Icons.Outlined.Folder,
@@ -212,7 +212,7 @@ fun MonochromeMusicLibraryScreen() {
                 unitLabel = "Playlists",
                 addPlaceholder = "Playlist title...",
                 subPlaceholder = "Tracks",
-                theme = CardTheme.LIGHT,
+                theme = LibraryCardTheme.LIGHT,
                 variant = NotchVariant.TR_BL,
                 hasCornerAction = true,
                 cornerIcon = Icons.Outlined.PlaylistAdd,
@@ -946,7 +946,7 @@ private fun ReorderStepButton(icon: ImageVector, enabled: Boolean, onClick: () -
 
 @Composable
 private fun InlineAddForm(
-    theme: CardTheme,
+    theme: LibraryCardTheme,
     titlePlaceholder: String,
     subPlaceholder: String,
     onSave: (String, String) -> Unit
@@ -1036,7 +1036,7 @@ private fun CleanLibraryRow(
     item: LibraryItem,
     glyph: ImageVector,
     isPlaying: Boolean,
-    theme: CardTheme,
+    theme: LibraryCardTheme,
     onClick: () -> Unit
 ) {
     Row(
@@ -1102,7 +1102,7 @@ private fun CleanLibraryRow(
 private fun ArtistSquareCard(
     artist: LibraryItem,
     isPlaying: Boolean,
-    theme: CardTheme,
+    theme: LibraryCardTheme,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
