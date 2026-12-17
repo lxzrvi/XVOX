@@ -1,0 +1,881 @@
+package com.xvox.music.prototype
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.zIndex
+import com.xvox.setup.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val Canvas0 = Color(0xFF000000)
+private val Dark1 = Color(0xFF121212)
+private val Dark2 = Color(0xFF181818)
+private val InkLight = Color(0xFFF4F4F4)
+private val InkDark = Color(0xFF0A0A0A)
+private val Muted = Color(0xFF8A8A8A)
+private val EaseSpring = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+private val Display = FontFamily(
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+    Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold)
+)
+private val Sans = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold)
+)
+private val Mono = FontFamily(
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+    Font(R.font.jetbrains_mono_medium, FontWeight.Medium)
+)
+
+private data class CardTheme(val fill: Color, val ink: Color, val sub: Color)
+
+private val Themes = listOf(
+    CardTheme(Color(0xFFE6E6E6), InkDark, InkDark.copy(alpha = 0.62f)),
+    CardTheme(Dark1, InkLight, Color(0xFF848484)),
+    CardTheme(Dark2, InkLight, Muted)
+)
+
+private val Palettes = listOf(
+    Color(0xFFE6E6E6) to InkDark,
+    Color(0xFF1A1A1A) to InkLight,
+    Color(0xFF242424) to Color(0xFFE8E8E8),
+    Color(0xFFD4D4D4) to InkDark
+)
+
+private val Durations = listOf(
+    "03:24", "02:58", "04:05", "03:41", "02:49",
+    "03:52", "04:19", "03:12", "02:57", "04:10"
+)
+
+private enum class SectionId(val title: String) {
+    TopPicks("TOP PICKS"), QuickPicks("QUICK PICKS"),
+    Folders("YOURS FOLDERS"), AllSongs("ALL SONGS")
+}
+
+private fun pad(n: Int) = n.toString().padStart(2, '0')
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MusicLibraryHome() {
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val wide = screenWidth >= 720
+    val sectionGap = if (wide) 34.dp else 28.dp
+    val sidePad = if (wide) 28.dp else 16.dp
+    val gapPx = with(LocalDensity.current) { sectionGap.toPx() }
+    val scope = rememberCoroutineScope()
+
+    val order = remember { mutableStateListOf(*SectionId.values()) }
+    val heights = remember { mutableStateMapOf<SectionId, Int>() }
+    var reordering by remember { mutableStateOf(false) }
+    var dragged by remember { mutableStateOf<SectionId?>(null) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+
+    var shuffleActive by remember { mutableStateOf(false) }
+    val topPicks = remember { mutableStateListOf(1, 2, 3, 4, 5, 6) }
+    val shuffleScale = remember { Animatable(1f) }
+    var folderCount by remember { mutableIntStateOf(6) }
+    val activePills = remember { mutableStateListOf<String>() }
+
+    var playingSong by remember { mutableStateOf<Int?>(null) }
+    var playingQuick by remember { mutableStateOf<Int?>(null) }
+    var songMore by remember { mutableStateOf<Int?>(null) }
+    var quickMore by remember { mutableStateOf<Int?>(null) }
+
+    var toast by remember { mutableStateOf("") }
+    var toastTick by remember { mutableIntStateOf(0) }
+    var toastVisible by remember { mutableStateOf(false) }
+
+    val topState = rememberLazyListState()
+    val quickState = rememberLazyListState()
+    val folderState = rememberLazyListState()
+    val firstSong = remember { BringIntoViewRequester() }
+
+    fun feedback(message: String) {
+        toast = message
+        toastTick++
+    }
+
+    LaunchedEffect(toastTick) {
+        if (toastTick > 0) {
+            toastVisible = true
+            delay(1600)
+            toastVisible = false
+        }
+    }
+
+    LaunchedEffect(folderCount) {
+        if (folderCount > 6) folderState.animateScrollToItem(folderCount - 1)
+    }
+
+    fun shuffleTopPicks() {
+        val next = topPicks.shuffled()
+        topPicks.clear()
+        topPicks.addAll(next)
+        scope.launch { topState.animateScrollToItem(0) }
+        scope.launch {
+            shuffleScale.snapTo(0.97f)
+            shuffleScale.animateTo(1f, tween(200, easing = EaseSpring))
+        }
+        feedback("Shuffled TOP PICKS")
+    }
+
+    fun togglePill(key: String, message: String) {
+        if (!activePills.remove(key)) activePills.add(key)
+        feedback(message)
+    }
+
+    fun move(id: SectionId, step: Int) {
+        val from = order.indexOf(id)
+        val to = from + step
+        if (to in order.indices) order.add(to, order.removeAt(from))
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 920.dp)
+                    .fillMaxWidth()
+                    .padding(start = sidePad, end = sidePad, top = 12.dp, bottom = 192.dp),
+                verticalArrangement = Arrangement.spacedBy(sectionGap)
+            ) {
+                Label("Home", Sans, 30.sp, FontWeight.Bold, InkLight, spacing = (-1.05).sp, lineHeight = 35.sp)
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TopButton(
+                        "Shuffle Play", Glyph.Shuffle, shuffleActive,
+                        RoundedCornerShape(22.dp, 10.dp, 10.dp, 10.dp)
+                    ) {
+                        shuffleActive = !shuffleActive
+                        shuffleTopPicks()
+                    }
+                    TopButton(
+                        "Reorder", Glyph.Drag, reordering,
+                        RoundedCornerShape(10.dp, 22.dp, 10.dp, 10.dp)
+                    ) { reordering = !reordering }
+                }
+
+                order.forEach { id ->
+                    key(id) {
+                        val isDragged = dragged == id
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragged) 1f else 0f)
+                                .onSizeChanged { heights[id] = it.height }
+                                .graphicsLayer {
+                                    if (isDragged) {
+                                        translationY = dragY
+                                        alpha = 0.5f
+                                        scaleX = 0.988f
+                                        scaleY = 0.988f
+                                    }
+                                }
+                        ) {
+                            if (reordering) {
+                                val handle = Modifier.pointerInput(id) {
+                                    fun end() {
+                                        dragged = null
+                                        dragY = 0f
+                                    }
+                                    detectDragGestures(
+                                        onDragStart = { dragged = id; dragY = 0f },
+                                        onDragEnd = { end() },
+                                        onDragCancel = { end() }
+                                    ) { change, amount ->
+                                        change.consume()
+                                        dragY += amount.y
+                                        val i = order.indexOf(id)
+                                        if (i < order.lastIndex) {
+                                            val step = (heights[order[i + 1]] ?: 0) + gapPx
+                                            if (dragY > step / 2) {
+                                                order.add(i, order.removeAt(i + 1))
+                                                dragY -= step
+                                            }
+                                        }
+                                        val j = order.indexOf(id)
+                                        if (j > 0) {
+                                            val step = (heights[order[j - 1]] ?: 0) + gapPx
+                                            if (dragY < -step / 2) {
+                                                order.add(j, order.removeAt(j - 1))
+                                                dragY += step
+                                            }
+                                        }
+                                    }
+                                }
+                                ReorderBar(
+                                    handle = handle,
+                                    canUp = order.first() != id,
+                                    canDown = order.last() != id,
+                                    onUp = { move(id, -1) },
+                                    onDown = { move(id, 1) }
+                                )
+                            }
+
+                            Row(
+                                Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                val size = (screenWidth * 0.038f).coerceIn(23.2f, 29.6f)
+                                Label(
+                                    id.title, Display, size.sp, FontWeight.ExtraBold,
+                                    InkLight, spacing = 0.03.em, lineHeight = 0.96.em
+                                )
+                                when (id) {
+                                    SectionId.TopPicks ->
+                                        HeaderAction("Shuffle", Glyph.Shuffle) { shuffleTopPicks() }
+                                    SectionId.Folders ->
+                                        HeaderAction("Add", Glyph.Add) {
+                                            folderCount++
+                                            feedback("Added FOLDER $folderCount")
+                                        }
+                                    else -> Unit
+                                }
+                            }
+
+                            when (id) {
+                                SectionId.TopPicks -> LazyRow(
+                                    state = topState,
+                                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                                ) {
+                                    items(topPicks, key = { it }) { n ->
+                                        val title = "SAMPLE $n"
+                                        val sub = "Artist $n"
+                                        NotchedCard(
+                                            title = title,
+                                            sub = sub,
+                                            theme = Themes[(n - 1) % 3],
+                                            topRight = false,
+                                            pillText = pad(n),
+                                            pillActive = "top$n" in activePills,
+                                            extraScale = { shuffleScale.value },
+                                            onPill = { togglePill("top$n", "Queued $title") },
+                                            onClick = { feedback("$title · $sub") }
+                                        )
+                                    }
+                                }
+
+                                SectionId.QuickPicks -> {
+                                    val columnWidth = minOf(312f, screenWidth * 0.85f).dp
+                                    LazyRow(
+                                        state = quickState,
+                                        horizontalArrangement = Arrangement.spacedBy(20.dp)
+                                    ) {
+                                        items((1..16).chunked(4)) { group ->
+                                            Column(
+                                                Modifier.width(columnWidth),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                group.forEach { n ->
+                                                    QuickPickRow(
+                                                        n = n,
+                                                        duration = Durations[(n - 1) % 10],
+                                                        playing = playingQuick == n,
+                                                        moreActive = quickMore == n,
+                                                        onMore = {
+                                                            quickMore = if (quickMore == n) null else n
+                                                            feedback("Song $n · Artist $n")
+                                                        },
+                                                        onClick = {
+                                                            playingSong = null
+                                                            playingQuick = if (playingQuick == n) null else n
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SectionId.Folders -> LazyRow(
+                                    state = folderState,
+                                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                                ) {
+                                    items((1..folderCount).toList(), key = { it }) { n ->
+                                        val title = "FOLDER $n"
+                                        val sub = "${n * 24} tracks"
+                                        NotchedCard(
+                                            title = title,
+                                            sub = sub,
+                                            theme = Themes[(n - 1) % 3],
+                                            topRight = true,
+                                            pillText = "Open",
+                                            pillActive = "folder$n" in activePills,
+                                            onPill = { togglePill("folder$n", "Opened $title") },
+                                            onClick = { feedback("$title · $sub") }
+                                        )
+                                    }
+                                }
+
+                                SectionId.AllSongs -> Column {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        for (n in 1..10) {
+                                            SongRow(
+                                                n = n,
+                                                duration = Durations[n - 1],
+                                                playing = playingSong == n,
+                                                moreActive = songMore == n,
+                                                modifier = if (n == 1) {
+                                                    Modifier.bringIntoViewRequester(firstSong)
+                                                } else Modifier,
+                                                onMore = {
+                                                    songMore = if (songMore == n) null else n
+                                                    quickMore = null
+                                                    feedback("Name $n · Artist $n")
+                                                },
+                                                onClick = {
+                                                    playingQuick = null
+                                                    playingSong = if (playingSong == n) null else n
+                                                }
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(top = 14.dp),
+                                        contentAlignment = Alignment.CenterEnd
+                                    ) {
+                                        OpenAll {
+                                            playingQuick = null
+                                            playingSong = 1
+                                            scope.launch { firstSong.bringIntoView() }
+                                            feedback("Playing all 10 songs")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        FeedbackPill(
+            toast, toastVisible,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 152.dp)
+        )
+    }
+}
+
+@Composable
+private fun Modifier.tap(
+    source: MutableInteractionSource = remember { MutableInteractionSource() },
+    pressedScale: Float = 1f,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) pressedScale else 1f,
+        tween(150, easing = EaseSpring), label = "press"
+    )
+    return this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(
+            interactionSource = source,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick
+        )
+}
+
+@Composable
+private fun TopButton(
+    text: String,
+    glyph: Glyph,
+    active: Boolean,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit
+) {
+    val bg by animateColorAsState(
+        if (active) Color.White else Dark1, tween(180, easing = EaseSpring), label = "bg"
+    )
+    val ink by animateColorAsState(
+        if (active) Color.Black else InkLight, tween(180, easing = EaseSpring), label = "ink"
+    )
+    Row(
+        Modifier
+            .tap(pressedScale = 0.96f, onClick = onClick)
+            .height(34.dp)
+            .clip(shape)
+            .background(bg)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(glyph, ink)
+        Label(
+            text, Sans, 12.48.sp,
+            if (active) FontWeight.SemiBold else FontWeight.Medium,
+            ink, spacing = (-0.01).em
+        )
+    }
+}
+
+@Composable
+private fun HeaderAction(text: String, glyph: Glyph, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .tap(pressedScale = 0.95f, onClick = onClick)
+            .height(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(Dark1)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(glyph, InkLight)
+        Label(text, Sans, 12.sp, FontWeight.Medium, InkLight)
+    }
+}
+
+@Composable
+private fun OpenAll(onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val bg by animateColorAsState(if (pressed) Color.White else Dark1, tween(160), label = "bg")
+    val ink by animateColorAsState(if (pressed) Color.Black else InkLight, tween(160), label = "ink")
+    Row(
+        Modifier
+            .tap(source, 0.96f, onClick = onClick)
+            .height(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Label("OPEN ALL", Display, 16.8.sp, FontWeight.Bold, ink, spacing = 0.04.em)
+        Icon(Glyph.ArrowRight, ink)
+    }
+}
+
+@Composable
+private fun ReorderBar(
+    handle: Modifier,
+    canUp: Boolean,
+    canDown: Boolean,
+    onUp: () -> Unit,
+    onDown: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            handle.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Glyph.Drag, Muted)
+            Label("Drag section", Mono, 10.88.sp, FontWeight.Normal, Muted)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StepButton(Glyph.Up, canUp, onUp)
+            StepButton(Glyph.Down, canDown, onDown)
+        }
+    }
+}
+
+@Composable
+private fun StepButton(glyph: Glyph, enabled: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier
+            .tap(source, enabled = enabled, onClick = onClick)
+            .size(28.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.3f }
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (pressed) Color.White else Dark2),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(glyph, if (pressed) Color.Black else InkLight)
+    }
+}
+
+@Composable
+private fun NotchedCard(
+    title: String,
+    sub: String,
+    theme: CardTheme,
+    topRight: Boolean,
+    pillText: String,
+    pillActive: Boolean,
+    onPill: () -> Unit,
+    onClick: () -> Unit,
+    extraScale: () -> Float = { 1f }
+) {
+    val source = remember { MutableInteractionSource() }
+    var pill by remember { mutableStateOf(IntSize.Zero) }
+    val pillBg by animateColorAsState(
+        if (pillActive) Color.White else theme.fill, tween(180, easing = EaseSpring), label = "pill"
+    )
+    val pillInk = if (pillActive) Color.Black else theme.ink
+
+    Box(
+        Modifier
+            .graphicsLayer { scaleX = extraScale(); scaleY = extraScale() }
+            .tap(source, 0.985f, onClick = onClick)
+            .size(if (topRight) 236.dp else 220.dp, if (topRight) 146.dp else 296.dp)
+    ) {
+        Box(
+            Modifier.matchParentSize().drawBehind {
+                val pillW = if (pill.width > 0) pill.width.toFloat() else 68.dp.toPx()
+                val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
+                drawPath(notchedPath(size, pillW, pillH, topRight), theme.fill)
+            }
+        )
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)
+        ) {
+            Label(
+                title, Display, if (topRight) 24.8.sp else 29.6.sp, FontWeight.ExtraBold,
+                theme.ink, spacing = 0.02.em, lineHeight = 0.95.em
+            )
+            Label(sub, Mono, 11.52.sp, FontWeight.Normal, theme.sub)
+        }
+        Box(
+            Modifier
+                .align(if (topRight) Alignment.TopEnd else Alignment.BottomEnd)
+                .onSizeChanged { pill = it }
+                .tap(pressedScale = 0.95f, onClick = onPill)
+                .height(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(pillBg)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Label(
+                pillText, Mono, 11.2.sp,
+                if (pillActive) FontWeight.SemiBold else FontWeight.Medium,
+                pillInk, spacing = 0.02.em
+            )
+        }
+    }
+}
+
+private fun Density.notchedPath(size: Size, pillW: Float, pillH: Float, topRight: Boolean): Path {
+    val w = size.width
+    val h = size.height
+    val gap = 7.dp.toPx()
+    val big = 24.dp.toPx()
+    val r = 14.dp.toPx()
+    val cw = minOf(w - big - r - 8.dp.toPx(), pillW + gap)
+    val ch = pillH + gap
+
+    return Path().apply {
+        moveTo(big, 0f)
+        if (topRight) {
+            lineTo(w - cw - r, 0f)
+            quadraticTo(w - cw, 0f, w - cw, r)
+            lineTo(w - cw, ch - r)
+            quadraticTo(w - cw, ch, w - cw + r, ch)
+            lineTo(w - r, ch)
+            quadraticTo(w, ch, w, ch + r)
+            lineTo(w, h - big)
+            quadraticTo(w, h, w - big, h)
+        } else {
+            lineTo(w - big, 0f)
+            quadraticTo(w, 0f, w, big)
+            lineTo(w, h - ch - r)
+            quadraticTo(w, h - ch, w - r, h - ch)
+            lineTo(w - cw + r, h - ch)
+            quadraticTo(w - cw, h - ch, w - cw, h - ch + r)
+            lineTo(w - cw, h - r)
+            quadraticTo(w - cw, h, w - cw - r, h)
+        }
+        lineTo(big, h)
+        quadraticTo(0f, h, 0f, h - big)
+        lineTo(0f, big)
+        quadraticTo(0f, 0f, big, 0f)
+        close()
+    }
+}
+
+@Composable
+private fun QuickPickRow(
+    n: Int,
+    duration: String,
+    playing: Boolean,
+    moreActive: Boolean,
+    onMore: () -> Unit,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(11.dp))
+            .tap(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            Cover(n, playing) { ink ->
+                if (playing) EqBars(ink) else Icon(Glyph.Play, ink, 16.dp)
+            }
+            SongInfo("Song $n", "Artist $n", playing, Modifier.weight(1f))
+        }
+        SongActions(duration, playing, moreActive, onMore)
+    }
+}
+
+@Composable
+private fun SongRow(
+    n: Int,
+    duration: String,
+    playing: Boolean,
+    moreActive: Boolean,
+    modifier: Modifier,
+    onMore: () -> Unit,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .tap(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(Modifier.width(22.dp)) {
+            if (playing) EqBars(Color.White)
+            else Label(pad(n), Mono, 11.52.sp, FontWeight.Medium, Muted)
+        }
+        Cover(n + 1, playing) { ink -> if (!playing) Icon(Glyph.Disc, ink, 16.dp) }
+        SongInfo("Name $n", "Artist $n", playing, Modifier.weight(1f))
+        SongActions(duration, playing, moreActive, onMore)
+    }
+}
+
+@Composable
+private fun Cover(seed: Int, playing: Boolean, content: @Composable (Color) -> Unit) {
+    val (paletteBg, paletteInk) = Palettes[seed % Palettes.size]
+    val bg by animateColorAsState(
+        if (playing) Color.White else paletteBg, tween(200, easing = EaseSpring), label = "cover"
+    )
+    Box(
+        Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        content(if (playing) Color.Black else paletteInk)
+    }
+}
+
+@Composable
+private fun SongInfo(name: String, artist: String, playing: Boolean, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Label(
+            name, Sans, 13.76.sp,
+            if (playing) FontWeight.Bold else FontWeight.Medium,
+            if (playing) Color.White else InkLight, lineHeight = 1.25.em
+        )
+        Label(artist, Sans, 11.52.sp, FontWeight.Normal, Muted, lineHeight = 1.25.em)
+    }
+}
+
+@Composable
+private fun SongActions(duration: String, playing: Boolean, moreActive: Boolean, onMore: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Label(
+            duration, Mono, 11.52.sp,
+            if (playing) FontWeight.SemiBold else FontWeight.Normal,
+            if (playing) Color.White else Muted
+        )
+        Box(Modifier.tap(pressedScale = 0.92f, onClick = onMore).padding(4.dp)) {
+            Icon(Glyph.More, if (moreActive) Color.White else Muted)
+        }
+    }
+}
+
+@Composable
+private fun EqBars(color: Color) {
+    val transition = rememberInfiniteTransition(label = "eq")
+    val heights = listOf(0, 220, 420).map { offset ->
+        transition.animateFloat(
+            initialValue = 3f,
+            targetValue = 12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(780, easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(offset)
+            ),
+            label = "bar"
+        )
+    }
+    Canvas(Modifier.size(11.dp)) {
+        heights.forEachIndexed { i, height ->
+            val barHeight = height.value.dp.toPx()
+            drawRoundRect(
+                color = color,
+                topLeft = Offset((i * 4).dp.toPx(), size.height - barHeight),
+                size = Size(2.dp.toPx(), barHeight),
+                cornerRadius = CornerRadius(1.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeedbackPill(message: String, visible: Boolean, modifier: Modifier) {
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(180), label = "alpha")
+    val shift by animateDpAsState(
+        if (visible) 0.dp else 10.dp, tween(200, easing = EaseSpring), label = "shift"
+    )
+    Box(
+        modifier
+            .graphicsLayer { this.alpha = alpha; translationY = shift.toPx() }
+            .clip(RoundedCornerShape(50))
+            .background(Dark2)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Label(message, Mono, 11.52.sp, FontWeight.Normal, InkLight)
+    }
+}
+
+@Composable
+private fun Label(
+    text: String,
+    family: FontFamily,
+    size: TextUnit,
+    weight: FontWeight,
+    color: Color,
+    spacing: TextUnit = TextUnit.Unspecified,
+    lineHeight: TextUnit = TextUnit.Unspecified
+) {
+    BasicText(
+        text = text,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            fontFamily = family,
+            fontSize = size,
+            fontWeight = weight,
+            color = color,
+            letterSpacing = spacing,
+            lineHeight = lineHeight,
+            lineHeightStyle = LineHeightStyle(
+                LineHeightStyle.Alignment.Center,
+                LineHeightStyle.Trim.None
+            )
+        )
+    )
+}
+
+private enum class Glyph { Shuffle, Drag, Up, Down, Add, Disc, ArrowRight, Play, More }
+
+@Composable
+private fun Icon(glyph: Glyph, color: Color, size: Dp = 15.dp) {
+    Canvas(Modifier.size(size)) {
+        scale(this.size.width / 24f, pivot = Offset.Zero) {
+            val stroke = Stroke(1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            fun line(vararg p: Float) {
+                val path = Path().apply {
+                    moveTo(p[0], p[1])
+                    for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1])
+                }
+                drawPath(path, color, style = stroke)
+            }
+            when (glyph) {
+                Glyph.Shuffle -> {
+                    line(16f, 3f, 21f, 3f, 21f, 8f)
+                    line(4f, 20f, 21f, 3f)
+                    line(21f, 16f, 21f, 21f, 16f, 21f)
+                    line(15f, 15f, 21f, 21f)
+                    line(4f, 4f, 9f, 9f)
+                }
+                Glyph.Drag -> {
+                    line(4f, 7f, 20f, 7f)
+                    line(4f, 12f, 20f, 12f)
+                    line(4f, 17f, 20f, 17f)
+                }
+                Glyph.Up -> line(18f, 15f, 12f, 9f, 6f, 15f)
+                Glyph.Down -> line(6f, 9f, 12f, 15f, 18f, 9f)
+                Glyph.Add -> {
+                    line(12f, 5f, 12f, 19f)
+                    line(5f, 12f, 19f, 12f)
+                }
+                Glyph.Disc -> {
+                    drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
+                    drawCircle(color, 2.5f, Offset(12f, 12f), style = stroke)
+                }
+                Glyph.ArrowRight -> {
+                    line(5f, 12f, 19f, 12f)
+                    line(12f, 5f, 19f, 12f, 12f, 19f)
+                }
+                Glyph.Play -> {
+                    val path = Path().apply {
+                        moveTo(7f, 4f)
+                        lineTo(20f, 12f)
+                        lineTo(7f, 20f)
+                        close()
+                    }
+                    drawPath(path, color)
+                }
+                Glyph.More -> listOf(5f, 12f, 19f).forEach { y ->
+                    drawCircle(color, 2f, Offset(12f, y))
+                }
+            }
+        }
+    }
+}

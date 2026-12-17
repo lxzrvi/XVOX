@@ -359,20 +359,26 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                     },
             ) {
                 key(tab) {
-                    TabPage(
-                        title = Tabs[tab],
-                        direction = direction,
-                        lift = { 66.dp.toPx() * (growTarget - grow.value) },
-                    ) {
-                        if (tab == SettingTab) {
-                            SettingPanel(
-                                enabled = materialYou,
-                                selected = swatch,
-                                accent = accent,
-                                contrast = contrast,
-                                onToggle = { materialYou = !materialYou },
-                                onSelect = { swatch = it },
-                            )
+                    if (tab == HomeTab) {
+                        TabScaffold(direction = direction, lift = { 66.dp.toPx() * (growTarget - grow.value) }) {
+                            MusicLibraryHome()
+                        }
+                    } else {
+                        TabPage(
+                            title = Tabs[tab],
+                            direction = direction,
+                            lift = { 66.dp.toPx() * (growTarget - grow.value) },
+                        ) {
+                            if (tab == SettingTab) {
+                                SettingPanel(
+                                    enabled = materialYou,
+                                    selected = swatch,
+                                    accent = accent,
+                                    contrast = contrast,
+                                    onToggle = { materialYou = !materialYou },
+                                    onSelect = { swatch = it },
+                                )
+                            }
                         }
                     }
                 }
@@ -451,34 +457,49 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
 }
 
 @Composable
-private fun TabPage(
-    title: String,
+private fun TabScaffold(
     direction: Int,
     lift: Density.() -> Float,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val enter = remember { Animatable(if (direction == 0) 1f else 0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(TabMs, easing = Smooth)) }
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
                 translationY = lift()
                 translationX = direction * 22.dp.toPx() * (1f - enter.value)
                 alpha = enter.value
-            }
-            .verticalScroll(rememberScrollState())
-            .padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 192.dp),
-    ) {
-        Text(
-            title,
-            fontSize = 30.sp,
-            lineHeight = 35.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-1.05).sp,
-            modifier = Modifier.padding(bottom = 24.dp),
-        )
-        content()
+            },
+        content = content,
+    )
+}
+
+@Composable
+private fun TabPage(
+    title: String,
+    direction: Int,
+    lift: Density.() -> Float,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    TabScaffold(direction = direction, lift = lift) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 192.dp),
+        ) {
+            Text(
+                title,
+                fontSize = 30.sp,
+                lineHeight = 35.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-1.05).sp,
+                modifier = Modifier.padding(bottom = 24.dp),
+            )
+            content()
+        }
     }
 }
 
