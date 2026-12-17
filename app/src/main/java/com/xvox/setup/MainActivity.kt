@@ -1,15 +1,14 @@
 package com.xvox.setup
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,9 +19,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.LocalTextStyle
 import com.xvox.music.prototype.XvoxPrototypeScreen
 
-private val InterFamily = FontFamily(
+val InterFamily = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
     Font(R.font.inter_medium, FontWeight.Medium),
     Font(R.font.inter_semibold, FontWeight.SemiBold),
@@ -31,26 +31,50 @@ private val InterFamily = FontFamily(
 )
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.attributes = window.attributes.apply { preferredRefreshRate = 120f }
+
+        window.attributes = window.attributes.apply {
+            preferredRefreshRate = 120f
+        }
+
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                var setupComplete by remember { mutableStateOf(false) }
-                var setupState by remember { mutableStateOf<XvoxSetupState?>(null) }
-                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = InterFamily, color = Color.White)) {
-                    if (setupComplete) {
-                        XvoxPrototypeScreen(
+                val prefs = remember { getSharedPreferences("xvox_launch", MODE_PRIVATE) }
+                var loadingDone by remember { mutableStateOf(false) }
+                var setupComplete by remember { mutableStateOf(prefs.getBoolean("setup_done", false)) }
+                var savedName by remember { mutableStateOf(prefs.getString("profile_name", "") ?: "") }
+                var savedPhoto by remember { mutableStateOf(prefs.getString("profile_photo", null)) }
+
+                CompositionLocalProvider(
+                    LocalTextStyle provides TextStyle(
+                        fontFamily = InterFamily,
+                        color = Color.White
+                    )
+                ) {
+                    when {
+                        !loadingDone -> AppLoadingScreen(onDone = { loadingDone = true })
+
+                        setupComplete -> XvoxPrototypeScreen(
                             fontFamily = InterFamily,
-                            profilePhotoUri = setupState?.photoUri,
-                            profileName = setupState?.name ?: ""
+                            profilePhotoUri = savedPhoto?.let { Uri.parse(it) },
+                            profileName = savedName
                         )
-                    } else {
-                        XvoxSetupFlow(
-                            modifier = Modifier.fillMaxSize().background(Color.Black),
+
+                        else -> XvoxSetupFlow(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black),
                             githubUrl = "https://github.com/lxzrvi/XVOX",
                             onFinished = {
-                                setupState = it
+                                prefs.edit()
+                                    .putBoolean("setup_done", true)
+                                    .putString("profile_name", it.name)
+                                    .putString("profile_photo", it.photoUri?.toString())
+                                    .apply()
+                                savedName = it.name
+                                savedPhoto = it.photoUri?.toString()
                                 setupComplete = true
                             }
                         )

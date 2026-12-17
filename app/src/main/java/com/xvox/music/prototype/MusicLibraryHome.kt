@@ -185,8 +185,6 @@ fun MusicLibraryHome() {
                     .padding(start = sidePad, end = sidePad, top = 12.dp, bottom = 192.dp),
                 verticalArrangement = Arrangement.spacedBy(sectionGap)
             ) {
-                Label("Home", Sans, 30.sp, FontWeight.Bold, InkLight, spacing = (-1.05).sp, lineHeight = 35.sp)
-
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TopButton(
                         "Shuffle Play", Glyph.Shuffle, shuffleActive,

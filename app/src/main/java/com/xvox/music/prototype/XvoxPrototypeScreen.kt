@@ -64,7 +64,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import coil.compose.AsyncImage
 
 private val Black = Color(0xFF000000)
 private val SheetColor = Color(0xFF141414)
@@ -100,6 +99,7 @@ private val Tracks = listOf(
 
 private val Tabs = listOf("Home", "Library", "Setting", "Search")
 private const val HomeTab = 0
+private const val LibraryTab = 1
 private const val SettingTab = 2
 private const val SearchTab = 3
 
@@ -289,31 +289,24 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                 transformOrigin = TransformOrigin(0.5f, 0f)
             },
         ) {
-            Row(
+            Box(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = statusTop + 16.dp).height(40.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("xvox", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.96).sp)
-                PressButton("Profile", onClick = {}, size = 40.dp, background = Subtle, border = Hairline) {
-                    when {
-                        profilePhotoUri != null -> AsyncImage(
-                            model = profilePhotoUri,
-                            contentDescription = "Profile photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        profileName.isNotBlank() -> Text(
-                            profileName.trim().first().uppercaseChar().toString(),
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        else -> Glyph(Icons.Profile, TextPrimary, 21.dp)
-                    }
-                }
+                Text(
+                    "xvox",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.96).sp,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+                Text(
+                    Tabs[tab],
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.12).sp,
+                    color = TextPrimary,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
 
             if (tab == SearchTab || searchVisible) {
@@ -359,26 +352,12 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                     },
             ) {
                 key(tab) {
-                    if (tab == HomeTab) {
-                        TabScaffold(direction = direction, lift = { 66.dp.toPx() * (growTarget - grow.value) }) {
-                            MusicLibraryHome()
-                        }
-                    } else {
-                        TabPage(
-                            title = Tabs[tab],
-                            direction = direction,
-                            lift = { 66.dp.toPx() * (growTarget - grow.value) },
-                        ) {
-                            if (tab == SettingTab) {
-                                SettingPanel(
-                                    enabled = materialYou,
-                                    selected = swatch,
-                                    accent = accent,
-                                    contrast = contrast,
-                                    onToggle = { materialYou = !materialYou },
-                                    onSelect = { swatch = it },
-                                )
-                            }
+                    TabScaffold(direction = direction, lift = { 66.dp.toPx() * (growTarget - grow.value) }) {
+                        when (tab) {
+                            HomeTab -> MusicLibraryHome()
+                            LibraryTab -> LibraryScreen()
+                            SettingTab -> XvoxSettingsScreen()
+                            SearchTab -> SearchScreen()
                         }
                     }
                 }
@@ -405,6 +384,11 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
             statusTop = statusTop,
             navBottom = navBottom,
             onSettle = ::settle,
+        )
+
+        ProfileCardScreen(
+            initialName = profileName.ifBlank { "Alex Rivera" },
+            initialPhotoUri = profilePhotoUri,
         )
     }
 
@@ -477,33 +461,6 @@ private fun TabScaffold(
 }
 
 @Composable
-private fun TabPage(
-    title: String,
-    direction: Int,
-    lift: Density.() -> Float,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    TabScaffold(direction = direction, lift = lift) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 192.dp),
-        ) {
-            Text(
-                title,
-                fontSize = 30.sp,
-                lineHeight = 35.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1.05).sp,
-                modifier = Modifier.padding(bottom = 24.dp),
-            )
-            content()
-        }
-    }
-}
-
-@Composable
 private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
@@ -535,87 +492,6 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modif
         if (query.isNotEmpty()) {
             PressButton("Clear search", onClick = { onQuery("") }, size = 24.dp, background = Hairline) {
                 Glyph(Icons.Close, TextPrimary, 14.dp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingPanel(
-    enabled: Boolean,
-    selected: Int,
-    accent: Color,
-    contrast: Color,
-    onToggle: () -> Unit,
-    onSelect: (Int) -> Unit,
-) {
-    val knob by animateFloatAsState(if (enabled) 1f else 0f, spring(0.7f, 420f), label = "knob")
-    val track by animateColorAsState(if (enabled) accent else Color(0xFF2E2E2E), tween(260), label = "track")
-    val swatchAlpha by animateFloatAsState(if (enabled) 1f else 0.38f, tween(260), label = "lock")
-    val shape = RoundedCornerShape(22.dp)
-
-    Column(Modifier.fillMaxWidth().background(Subtle, shape).border(1.dp, Hairline, shape).padding(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Material You Dynamic Color", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Tint highlights and subtle surfaces while keeping monochrome clarity",
-                    fontSize = 13.sp, lineHeight = 18.sp, color = TextSecondary,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            Box(
-                Modifier
-                    .size(52.dp, 30.dp)
-                    .clip(CircleShape)
-                    .background(track)
-                    .border(1.dp, if (enabled) accent else Hairline, CircleShape)
-                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Switch, onClick = onToggle)
-                    .semantics { contentDescription = "Material You Dynamic Color" }
-                    .padding(3.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Box(
-                    Modifier
-                        .graphicsLayer { translationX = 22.dp.toPx() * knob }
-                        .size(22.dp)
-                        .background(if (enabled) contrast else TextPrimary, CircleShape),
-                )
-            }
-        }
-
-        Column(Modifier.graphicsLayer { alpha = swatchAlpha }) {
-            Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(1.dp).background(Hairline))
-            Text(
-                "ACCENT SWATCHES",
-                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp, color = TextMuted,
-                modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Swatches.forEachIndexed { index, item ->
-                    val active = index == selected
-                    val ring by animateColorAsState(if (active) Color.White else Color.Transparent, tween(220), label = "ring")
-                    val dot by animateFloatAsState(if (active) 1f else 0f, spring(0.6f, 500f), label = "dot")
-                    val chip = RoundedCornerShape(14.dp)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .clip(chip)
-                            .background(item.accent)
-                            .border(2.dp, ring, chip)
-                            .clickable(enabled = enabled) { onSelect(index) }
-                            .semantics { contentDescription = item.name },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(9.dp)
-                                .graphicsLayer { scaleX = dot; scaleY = dot; alpha = dot.coerceIn(0f, 1f) }
-                                .background(item.contrast, CircleShape),
-                        )
-                    }
-                }
             }
         }
     }
@@ -757,31 +633,6 @@ private fun NavBar(
                 }
             }
 
-            val labelAlpha by animateFloatAsState(if (dragging) 1f else 0f, tween(180), label = "label")
-            if (labelAlpha > 0.01f) {
-                val name = Tabs[position.value.roundToInt().coerceIn(0, Tabs.lastIndex)]
-                Box(
-                    Modifier
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                            val centre = (position.value + 0.5f) * slotWidth.toPx() +
-                                (position.value - 1.5f) * NavBarIconSpacing.toPx()
-                            layout(0, 0) {
-                                placeable.placeRelative(
-                                    (centre - placeable.width / 2f).roundToInt(), -28.dp.roundToPx(),
-                                )
-                            }
-                        }
-                        .graphicsLayer { alpha = labelAlpha }
-                        .height(24.dp)
-                        .background(Elevated, CircleShape)
-                        .border(1.dp, Hairline, CircleShape)
-                        .padding(horizontal = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(name, fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
         }
     }
 }

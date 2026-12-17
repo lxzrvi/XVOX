@@ -93,13 +93,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.random.Random
 
 
 
 
 
-private const val TOTAL_STEPS = 8
+private const val TOTAL_STEPS = 7
 private const val STEP_TRANSITION_MS = 600
 
 private val EaseIos = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -189,8 +188,7 @@ private val STEP_META: Map<Int, StepMeta> = mapOf(
     3 to StepMeta(showSkip = true, allowSkip = true, permKey = "backgroundPlayback", nextLabel = "Next"),
     4 to StepMeta(showSkip = true, allowSkip = true, permKey = null, nextLabel = "Next"),
     5 to StepMeta(showSkip = true, allowSkip = true, permKey = null, nextLabel = "Next"),
-    6 to StepMeta(showSkip = false, allowSkip = false, permKey = null, nextLabel = "Start Listening"),
-    7 to StepMeta(showSkip = false, allowSkip = false, permKey = null, nextLabel = "Next")
+    6 to StepMeta(showSkip = false, allowSkip = false, permKey = null, nextLabel = "Start Listening")
 )
 
 private fun formatStepCounter(stepIndex: Int): String {
@@ -224,7 +222,10 @@ fun XvoxSetupFlow(
     }
 
     fun triggerNextStep() {
-        if (state.step >= TOTAL_STEPS - 1) return
+        if (state.step >= TOTAL_STEPS - 1) {
+            onFinished(state)
+            return
+        }
         val currentStep = state.step
         val meta = STEP_META[currentStep] ?: return
         bgWaveSignal++
@@ -264,25 +265,11 @@ fun XvoxSetupFlow(
         goToStep(state.step + 1, NavDirection.FORWARD)
     }
 
-    fun resetToStepZero() {
-        grantedFlashStep = -1
-        state = XvoxSetupState()
-        goToStep(0, NavDirection.BACKWARD)
-    }
-
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
             state = state.copy(photoUri = uri)
-        }
-    }
-
-    LaunchedEffect(state.step) {
-        if (state.step == TOTAL_STEPS - 1) {
-            delay(18000)
-            delay(Random.nextLong(0L, 4000L))
-            onFinished(state)
         }
     }
 
@@ -419,31 +406,25 @@ fun XvoxSetupFlow(
                             runCatching { uriHandler.openUri(githubUrl) }
                         }
                     )
-
-                    7 -> LoadingLogoStep(
-                        onResetToStart = { resetToStepZero() }
-                    )
                 }
             }
         }
 
-        if (state.step != 7) {
-            val meta = STEP_META[state.step] ?: StepMeta(false, false, null, "Next")
-            BottomNavigationDock(
-                stepIndex = state.step,
-                meta = meta,
-                onBack = {
-                    if (state.step > 0 && state.step < TOTAL_STEPS - 1) {
-                        goToStep(state.step - 1, NavDirection.BACKWARD)
-                    }
-                },
-                onSkip = { triggerSkipStep() },
-                onNext = { triggerNextStep() },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-            )
-        }
+        val meta = STEP_META[state.step] ?: StepMeta(false, false, null, "Next")
+        BottomNavigationDock(
+            stepIndex = state.step,
+            meta = meta,
+            onBack = {
+                if (state.step > 0) {
+                    goToStep(state.step - 1, NavDirection.BACKWARD)
+                }
+            },
+            onSkip = { triggerSkipStep() },
+            onNext = { triggerNextStep() },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+        )
     }
 }
 
@@ -1109,22 +1090,6 @@ private fun CreatorNoteStep(
                 letterSpacing = (-0.01 * 13.5).sp
             )
         }
-    }
-}
-
-@Composable
-private fun LoadingLogoStep(
-    onResetToStart: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { onResetToStart() })
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        LogoLoader(size = 160.dp, color = XvoxColors.InkPrimary)
     }
 }
 
