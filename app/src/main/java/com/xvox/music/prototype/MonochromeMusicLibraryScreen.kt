@@ -1,0 +1,1282 @@
+package com.xvox.music.prototype
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+
+private val BgCanvas = Color(0xFF000000)
+private val SurfaceDark1 = Color(0xFF121212)
+private val SurfaceDark2 = Color(0xFF181818)
+private val SurfaceLight = Color(0xFFE6E6E6)
+private val InkLight = Color(0xFFF4F4F4)
+private val InkDark = Color(0xFF0A0A0A)
+private val InkMuted = Color(0xFF8A8A8A)
+
+private val EaseSpring = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+private data class LibraryItem(
+    val id: String,
+    val title: String,
+    val sub: String,
+    val duration: String
+)
+
+private enum class CardTheme(
+    val fill: Color,
+    val ink: Color,
+    val subInk: Color,
+    val rowHover: Color,
+    val squircleBg: Color,
+    val squircleInk: Color,
+    val squircleActiveBg: Color,
+    val squircleActiveInk: Color,
+    val inputBg: Color,
+    val inputInk: Color,
+    val inputPlaceholder: Color,
+    val submitBg: Color,
+    val submitInk: Color
+) {
+    LIGHT(
+        fill = SurfaceLight,
+        ink = InkDark,
+        subInk = Color(0x9E0A0A0A),
+        rowHover = Color(0x0C0A0A0A),
+        squircleBg = Color(0x140A0A0A),
+        squircleInk = InkDark,
+        squircleActiveBg = InkDark,
+        squircleActiveInk = InkLight,
+        inputBg = Color(0x0F0A0A0A),
+        inputInk = InkDark,
+        inputPlaceholder = Color(0x730A0A0A),
+        submitBg = InkDark,
+        submitInk = Color.White
+    ),
+    DARK_1(
+        fill = SurfaceDark1,
+        ink = InkLight,
+        subInk = Color(0xFF848484),
+        rowHover = Color(0x09FFFFFF),
+        squircleBg = Color(0xFF1C1C1C),
+        squircleInk = Color(0xFFE4E4E4),
+        squircleActiveBg = Color.White,
+        squircleActiveInk = Color.Black,
+        inputBg = Color(0xFF1A1A1A),
+        inputInk = Color.White,
+        inputPlaceholder = Color(0xFF6C6C6C),
+        submitBg = Color.White,
+        submitInk = Color.Black
+    ),
+    DARK_2(
+        fill = SurfaceDark2,
+        ink = InkLight,
+        subInk = Color(0xFF8A8A8A),
+        rowHover = Color(0x0AFFFFFF),
+        squircleBg = Color(0xFF242424),
+        squircleInk = Color(0xFFEAEAEA),
+        squircleActiveBg = Color.White,
+        squircleActiveInk = Color.Black,
+        inputBg = Color(0xFF222222),
+        inputInk = Color.White,
+        inputPlaceholder = Color(0xFF737373),
+        submitBg = Color.White,
+        submitInk = Color.Black
+    )
+}
+
+private enum class NotchVariant { TR_BL, TL_BR }
+
+private data class LibraryCategory(
+    val key: String,
+    val title: String,
+    val unitLabel: String,
+    val addPlaceholder: String,
+    val subPlaceholder: String,
+    val theme: CardTheme,
+    val variant: NotchVariant,
+    val hasCornerAction: Boolean,
+    val cornerIcon: ImageVector?,
+    val cornerLabel: String,
+    val rowGlyph: ImageVector
+)
+
+@Composable
+fun MonochromeMusicLibraryScreen() {
+    val categoriesMap = remember {
+        mapOf(
+            "all-tracks" to LibraryCategory(
+                key = "all-tracks",
+                title = "ALL TRACKS",
+                unitLabel = "Tracks",
+                addPlaceholder = "Track title...",
+                subPlaceholder = "Artist",
+                theme = CardTheme.LIGHT,
+                variant = NotchVariant.TR_BL,
+                hasCornerAction = true,
+                cornerIcon = Icons.Outlined.Shuffle,
+                cornerLabel = "Shuffle All",
+                rowGlyph = Icons.Outlined.Album
+            ),
+            "liked" to LibraryCategory(
+                key = "liked",
+                title = "LIKED",
+                unitLabel = "Liked",
+                addPlaceholder = "New favorite track...",
+                subPlaceholder = "Artist",
+                theme = CardTheme.DARK_1,
+                variant = NotchVariant.TL_BR,
+                hasCornerAction = true,
+                cornerIcon = Icons.Outlined.FavoriteBorder,
+                cornerLabel = "New Fav",
+                rowGlyph = Icons.Outlined.FavoriteBorder
+            ),
+            "artists" to LibraryCategory(
+                key = "artists",
+                title = "ARTISTS",
+                unitLabel = "Artists",
+                addPlaceholder = "Artist name...",
+                subPlaceholder = "Albums",
+                theme = CardTheme.DARK_2,
+                variant = NotchVariant.TL_BR,
+                hasCornerAction = false,
+                cornerIcon = null,
+                cornerLabel = "",
+                rowGlyph = Icons.Outlined.Person
+            ),
+            "folders" to LibraryCategory(
+                key = "folders",
+                title = "FOLDERS",
+                unitLabel = "Folders",
+                addPlaceholder = "Folder path (/Name)...",
+                subPlaceholder = "Size",
+                theme = CardTheme.DARK_1,
+                variant = NotchVariant.TR_BL,
+                hasCornerAction = true,
+                cornerIcon = Icons.Outlined.Folder,
+                cornerLabel = "+ Folder",
+                rowGlyph = Icons.Outlined.Folder
+            ),
+            "playlists" to LibraryCategory(
+                key = "playlists",
+                title = "PLAYLISTS",
+                unitLabel = "Playlists",
+                addPlaceholder = "Playlist title...",
+                subPlaceholder = "Tracks",
+                theme = CardTheme.LIGHT,
+                variant = NotchVariant.TR_BL,
+                hasCornerAction = true,
+                cornerIcon = Icons.Outlined.PlaylistAdd,
+                cornerLabel = "Create",
+                rowGlyph = Icons.Outlined.QueueMusic
+            )
+        )
+    }
+
+    val itemsMap = remember {
+        mutableStateMapOf(
+            "all-tracks" to listOf(
+                LibraryItem("t1", "Aqua", "Ryuichi Sakamoto", "04:18"),
+                LibraryItem("t2", "Says", "Nils Frahm", "08:06"),
+                LibraryItem("t3", "Falaise", "Floating Points", "06:42"),
+                LibraryItem("t4", "Anenome", "Brian Eno", "04:17"),
+                LibraryItem("t5", "Avril 14th", "Aphex Twin", "02:05")
+            ),
+            "liked" to listOf(
+                LibraryItem("l1", "Merry Christmas Mr. Lawrence", "Ryuichi Sakamoto", "04:49"),
+                LibraryItem("l2", "All Melody", "Nils Frahm", "09:34"),
+                LibraryItem("l3", "Solitude", "Ryuichi Sakamoto", "05:12"),
+                LibraryItem("l4", "Subterraneans", "David Bowie", "05:39")
+            ),
+            "artists" to listOf(
+                LibraryItem("a1", "Ryuichi Sakamoto", "14 Albums", "06:14:20"),
+                LibraryItem("a2", "Nils Frahm", "9 Albums", "04:42:10"),
+                LibraryItem("a3", "Floating Points", "6 Albums", "03:18:45"),
+                LibraryItem("a4", "Brian Eno", "18 Albums", "08:05:12")
+            ),
+            "folders" to listOf(
+                LibraryItem("f1", "/Lossless_Masters", "984 FLAC files", "51.2 GB"),
+                LibraryItem("f2", "/Film_Scores", "312 WAV files", "12.8 GB"),
+                LibraryItem("f3", "/Piano_Works", "186 FLAC files", "04.4 GB"),
+                LibraryItem("f4", "/Ambient_Tapes", "94 AIFF files", "03.1 GB")
+            ),
+            "playlists" to listOf(
+                LibraryItem("p1", "Night Tape", "64 tracks", "04:12:00"),
+                LibraryItem("p2", "Still Room", "92 tracks", "07:45:18"),
+                LibraryItem("p3", "Raw Acoustics", "38 tracks", "02:56:40"),
+                LibraryItem("p4", "Late Focus", "51 tracks", "03:34:12")
+            )
+        )
+    }
+
+    val order = remember { mutableStateListOf("all-tracks", "liked", "artists", "folders", "playlists") }
+
+    var isShufflePlay by remember { mutableStateOf(false) }
+    var isReorderMode by remember { mutableStateOf(false) }
+    var grownCornerKey by remember { mutableStateOf<String?>(null) }
+    var isShufflingCorner by remember { mutableStateOf(false) }
+    var expandedCardKey by remember { mutableStateOf<String?>(null) }
+    var openAddKey by remember { mutableStateOf<String?>(null) }
+    var shareActiveKey by remember { mutableStateOf<String?>(null) }
+    var activeItemId by remember { mutableStateOf("t1") }
+
+    fun moveCard(index: Int, dir: Int) {
+        val target = index + dir
+        if (target !in order.indices) return
+        val item = order.removeAt(index)
+        order.add(target, item)
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgCanvas)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                if (grownCornerKey != null) grownCornerKey = null
+            }
+    ) {
+        val isWide = maxWidth >= 720.dp
+        val scrollState = rememberScrollState()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(
+                    horizontal = if (isWide) 28.dp else 16.dp,
+                    vertical = if (isWide) 32.dp else 20.dp
+                )
+                .padding(bottom = 192.dp)
+                .widthIn(max = 920.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TopUtilityButton(
+                    label = "Shuffle Play",
+                    icon = Icons.Outlined.Shuffle,
+                    isActive = isShufflePlay,
+                    topLeftRadius = 22.dp,
+                    topRightRadius = 10.dp,
+                    onClick = {
+                        isShufflePlay = !isShufflePlay
+                        if (isShufflePlay) {
+                            val tracks = itemsMap["all-tracks"].orEmpty()
+                            if (tracks.isNotEmpty()) {
+                                activeItemId = tracks[Random.nextInt(tracks.size)].id
+                            }
+                        }
+                    }
+                )
+
+                TopUtilityButton(
+                    label = "Reorder",
+                    icon = Icons.Outlined.DragHandle,
+                    isActive = isReorderMode,
+                    topLeftRadius = 10.dp,
+                    topRightRadius = 22.dp,
+                    onClick = { isReorderMode = !isReorderMode }
+                )
+            }
+
+            if (isWide) {
+                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    var i = 0
+                    while (i < order.size) {
+                        val key = order[i]
+                        if (key == "playlists") {
+                            LibraryCardUnit(
+                                category = categoriesMap.getValue(key),
+                                items = itemsMap[key].orEmpty(),
+                                isReorderMode = isReorderMode,
+                                canMoveUp = i > 0,
+                                canMoveDown = i < order.lastIndex,
+                                isExpanded = expandedCardKey == key,
+                                isAddOpen = openAddKey == key,
+                                isCornerGrown = grownCornerKey == key,
+                                isShufflingCorner = isShufflingCorner,
+                                isShareMode = shareActiveKey == key,
+                                activeItemId = activeItemId,
+                                onMoveUp = { moveCard(i, -1) },
+                                onMoveDown = { moveCard(i, 1) },
+                                onCardClick = {
+                                    if (!isReorderMode) {
+                                        if (grownCornerKey != null) grownCornerKey = null
+                                        expandedCardKey = if (expandedCardKey == key) null else key
+                                        if (expandedCardKey != key) openAddKey = null
+                                    }
+                                },
+                                onCornerClick = {
+                                    if (grownCornerKey != key) {
+                                        grownCornerKey = key
+                                    } else {
+                                        expandedCardKey = key
+                                        openAddKey = key
+                                    }
+                                },
+                                onCountPillClick = {
+                                    shareActiveKey = if (shareActiveKey == key) null else key
+                                },
+                                onSelectItem = { activeItemId = it },
+                                onAddItem = { title, sub ->
+                                    val newId = "$key-${System.currentTimeMillis()}"
+                                    val defDur = "00:42:10"
+                                    val current = itemsMap[key].orEmpty()
+                                    itemsMap[key] = listOf(LibraryItem(newId, title, sub.ifBlank { "Offline Library" }, defDur)) + current
+                                    openAddKey = null
+                                }
+                            )
+                            i++
+                        } else {
+                            val nextKey = if (i + 1 < order.size && order[i + 1] != "playlists") order[i + 1] else null
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                val idx1 = i
+                                Box(modifier = Modifier.weight(1f)) {
+                                    val k = order[idx1]
+                                    LibraryCardUnit(
+                                        category = categoriesMap.getValue(k),
+                                        items = itemsMap[k].orEmpty(),
+                                        isReorderMode = isReorderMode,
+                                        canMoveUp = idx1 > 0,
+                                        canMoveDown = idx1 < order.lastIndex,
+                                        isExpanded = expandedCardKey == k,
+                                        isAddOpen = openAddKey == k,
+                                        isCornerGrown = grownCornerKey == k,
+                                        isShufflingCorner = isShufflingCorner,
+                                        isShareMode = shareActiveKey == k,
+                                        activeItemId = activeItemId,
+                                        onMoveUp = { moveCard(idx1, -1) },
+                                        onMoveDown = { moveCard(idx1, 1) },
+                                        onCardClick = {
+                                            if (!isReorderMode) {
+                                                if (grownCornerKey != null) grownCornerKey = null
+                                                expandedCardKey = if (expandedCardKey == k) null else k
+                                                if (expandedCardKey != k) openAddKey = null
+                                            }
+                                        },
+                                        onCornerClick = {
+                                            when (k) {
+                                                "all-tracks" -> {
+                                                    if (grownCornerKey != k) grownCornerKey = k
+                                                    else isShufflingCorner = !isShufflingCorner
+                                                }
+                                                "liked", "playlists" -> {
+                                                    if (grownCornerKey != k) grownCornerKey = k
+                                                    else {
+                                                        expandedCardKey = k
+                                                        openAddKey = k
+                                                    }
+                                                }
+                                                else -> {
+                                                    if (grownCornerKey != k) grownCornerKey = k
+                                                    else {
+                                                        expandedCardKey = k
+                                                        openAddKey = if (k == "folders") k else null
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onCountPillClick = {
+                                            shareActiveKey = if (shareActiveKey == k) null else k
+                                        },
+                                        onSelectItem = { activeItemId = it },
+                                        onAddItem = { title, sub ->
+                                            val newId = "$k-${System.currentTimeMillis()}"
+                                            val defDur = when (k) {
+                                                "folders" -> "01.2 GB"
+                                                "playlists", "artists" -> "00:42:10"
+                                                else -> "03:48"
+                                            }
+                                            val current = itemsMap[k].orEmpty()
+                                            itemsMap[k] = listOf(LibraryItem(newId, title, sub.ifBlank { "Offline Library" }, defDur)) + current
+                                            openAddKey = null
+                                        }
+                                    )
+                                }
+                                if (nextKey != null) {
+                                    val idx2 = i + 1
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        LibraryCardUnit(
+                                            category = categoriesMap.getValue(nextKey),
+                                            items = itemsMap[nextKey].orEmpty(),
+                                            isReorderMode = isReorderMode,
+                                            canMoveUp = idx2 > 0,
+                                            canMoveDown = idx2 < order.lastIndex,
+                                            isExpanded = expandedCardKey == nextKey,
+                                            isAddOpen = openAddKey == nextKey,
+                                            isCornerGrown = grownCornerKey == nextKey,
+                                            isShufflingCorner = isShufflingCorner,
+                                            isShareMode = shareActiveKey == nextKey,
+                                            activeItemId = activeItemId,
+                                            onMoveUp = { moveCard(idx2, -1) },
+                                            onMoveDown = { moveCard(idx2, 1) },
+                                            onCardClick = {
+                                                if (!isReorderMode) {
+                                                    if (grownCornerKey != null) grownCornerKey = null
+                                                    expandedCardKey = if (expandedCardKey == nextKey) null else nextKey
+                                                    if (expandedCardKey != nextKey) openAddKey = null
+                                                }
+                                            },
+                                            onCornerClick = {
+                                                when (nextKey) {
+                                                    "all-tracks" -> {
+                                                        if (grownCornerKey != nextKey) grownCornerKey = nextKey
+                                                        else isShufflingCorner = !isShufflingCorner
+                                                    }
+                                                    "liked", "playlists" -> {
+                                                        if (grownCornerKey != nextKey) grownCornerKey = nextKey
+                                                        else {
+                                                            expandedCardKey = nextKey
+                                                            openAddKey = nextKey
+                                                        }
+                                                    }
+                                                    else -> {
+                                                        if (grownCornerKey != nextKey) grownCornerKey = nextKey
+                                                        else {
+                                                            expandedCardKey = nextKey
+                                                            openAddKey = if (nextKey == "folders") nextKey else null
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            onCountPillClick = {
+                                                shareActiveKey = if (shareActiveKey == nextKey) null else nextKey
+                                            },
+                                            onSelectItem = { activeItemId = it },
+                                            onAddItem = { title, sub ->
+                                                val newId = "$nextKey-${System.currentTimeMillis()}"
+                                                val defDur = when (nextKey) {
+                                                    "folders" -> "01.2 GB"
+                                                    "playlists", "artists" -> "00:42:10"
+                                                    else -> "03:48"
+                                                }
+                                                val current = itemsMap[nextKey].orEmpty()
+                                                itemsMap[nextKey] = listOf(LibraryItem(newId, title, sub.ifBlank { "Offline Library" }, defDur)) + current
+                                                openAddKey = null
+                                            }
+                                        )
+                                    }
+                                    i += 2
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    i++
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    order.forEachIndexed { idx, key ->
+                        LibraryCardUnit(
+                            category = categoriesMap.getValue(key),
+                            items = itemsMap[key].orEmpty(),
+                            isReorderMode = isReorderMode,
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < order.lastIndex,
+                            isExpanded = expandedCardKey == key,
+                            isAddOpen = openAddKey == key,
+                            isCornerGrown = grownCornerKey == key,
+                            isShufflingCorner = isShufflingCorner,
+                            isShareMode = shareActiveKey == key,
+                            activeItemId = activeItemId,
+                            onMoveUp = { moveCard(idx, -1) },
+                            onMoveDown = { moveCard(idx, 1) },
+                            onCardClick = {
+                                if (!isReorderMode) {
+                                    if (grownCornerKey != null) grownCornerKey = null
+                                    expandedCardKey = if (expandedCardKey == key) null else key
+                                    if (expandedCardKey != key) openAddKey = null
+                                }
+                            },
+                            onCornerClick = {
+                                when (key) {
+                                    "all-tracks" -> {
+                                        if (grownCornerKey != key) grownCornerKey = key
+                                        else isShufflingCorner = !isShufflingCorner
+                                    }
+                                    "liked", "playlists" -> {
+                                        if (grownCornerKey != key) grownCornerKey = key
+                                        else {
+                                            expandedCardKey = key
+                                            openAddKey = key
+                                        }
+                                    }
+                                    else -> {
+                                        if (grownCornerKey != key) grownCornerKey = key
+                                        else {
+                                            expandedCardKey = key
+                                            openAddKey = if (key == "folders") key else null
+                                        }
+                                    }
+                                }
+                            },
+                            onCountPillClick = {
+                                shareActiveKey = if (shareActiveKey == key) null else key
+                            },
+                            onSelectItem = { activeItemId = it },
+                            onAddItem = { title, sub ->
+                                val newId = "$key-${System.currentTimeMillis()}"
+                                val defDur = when (key) {
+                                    "folders" -> "01.2 GB"
+                                    "playlists", "artists" -> "00:42:10"
+                                    else -> "03:48"
+                                }
+                                val current = itemsMap[key].orEmpty()
+                                itemsMap[key] = listOf(LibraryItem(newId, title, sub.ifBlank { "Offline Library" }, defDur)) + current
+                                openAddKey = null
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopUtilityButton(
+    label: String,
+    icon: ImageVector,
+    isActive: Boolean,
+    topLeftRadius: androidx.compose.ui.unit.Dp,
+    topRightRadius: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) Color.White else SurfaceDark1,
+        animationSpec = tween(180, easing = EaseSpring),
+        label = "utilBg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isActive) Color.Black else InkLight,
+        animationSpec = tween(180, easing = EaseSpring),
+        label = "utilInk"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(150, easing = EaseSpring), label = "utilScale")
+
+    Row(
+        modifier = Modifier
+            .scale(scale)
+            .height(34.dp)
+            .clip(
+                RoundedCornerShape(
+                    topStart = topLeftRadius,
+                    topEnd = topRightRadius,
+                    bottomStart = 10.dp,
+                    bottomEnd = 10.dp
+                )
+            )
+            .background(bgColor)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(15.dp))
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 12.5.sp,
+            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun LibraryCardUnit(
+    category: LibraryCategory,
+    items: List<LibraryItem>,
+    isReorderMode: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    isExpanded: Boolean,
+    isAddOpen: Boolean,
+    isCornerGrown: Boolean,
+    isShufflingCorner: Boolean,
+    isShareMode: Boolean,
+    activeItemId: String,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onCardClick: () -> Unit,
+    onCornerClick: () -> Unit,
+    onCountPillClick: () -> Unit,
+    onSelectItem: (String) -> Unit,
+    onAddItem: (String, String) -> Unit
+) {
+    val density = LocalDensity.current
+    var cornerBtnSize by remember { mutableStateOf(IntSize(0, 0)) }
+    var countPillSize by remember { mutableStateOf(IntSize(0, 0)) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = isReorderMode,
+            enter = expandVertically(tween(220, easing = EaseSpring)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180, easing = EaseSpring)) + fadeOut(tween(150))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp, start = 2.dp, end = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Outlined.DragHandle, contentDescription = null, tint = InkMuted, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = "Move",
+                        color = InkMuted,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReorderStepButton(Icons.Outlined.KeyboardArrowUp, canMoveUp, onMoveUp)
+                    ReorderStepButton(Icons.Outlined.KeyboardArrowDown, canMoveDown, onMoveDown)
+                }
+            }
+        }
+
+        val cardInteraction = remember { MutableInteractionSource() }
+        val cardPressed by cardInteraction.collectIsPressedAsState()
+        val cardScale by animateFloatAsState(
+            targetValue = if (cardPressed) 0.988f else 1f,
+            animationSpec = tween(200, easing = EaseSpring),
+            label = "cardScale"
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .scale(cardScale)
+                .animateContentSize(tween(340, easing = EaseSpring))
+                .clickable(interactionSource = cardInteraction, indication = null, onClick = onCardClick)
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val path = buildLibraryNotchedPath(
+                    w = size.width,
+                    h = size.height,
+                    btnW = if (category.hasCornerAction) cornerBtnSize.width.toFloat().coerceAtLeast(44f * density.density) else 0f,
+                    btnH = if (category.hasCornerAction) cornerBtnSize.height.toFloat().coerceAtLeast(44f * density.density) else 0f,
+                    pillW = countPillSize.width.toFloat().coerceAtLeast(86f * density.density),
+                    pillH = countPillSize.height.toFloat().coerceAtLeast(36f * density.density),
+                    variant = category.variant,
+                    density = density.density
+                )
+                drawPath(path = path, color = category.theme.fill)
+            }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(164.dp)
+                        .padding(start = 24.dp, end = 24.dp, top = 46.dp, bottom = 42.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = category.title,
+                        color = category.theme.ink,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp,
+                        maxLines = 1
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = expandVertically(tween(340, easing = EaseSpring)) + fadeIn(tween(240, easing = EaseSpring)),
+                    exit = shrinkVertically(tween(280, easing = EaseSpring)) + fadeOut(tween(180))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 56.dp)
+                    ) {
+                        AnimatedVisibility(
+                            visible = isAddOpen,
+                            enter = expandVertically(tween(260, easing = EaseSpring)) + fadeIn(tween(200)),
+                            exit = shrinkVertically(tween(220, easing = EaseSpring)) + fadeOut(tween(150))
+                        ) {
+                            InlineAddForm(
+                                theme = category.theme,
+                                titlePlaceholder = category.addPlaceholder,
+                                subPlaceholder = category.subPlaceholder,
+                                onSave = onAddItem
+                            )
+                        }
+
+                        if (category.key == "artists") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        pair.forEach { artist ->
+                                            ArtistSquareCard(
+                                                artist = artist,
+                                                isPlaying = artist.id == activeItemId,
+                                                theme = category.theme,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f),
+                                                onClick = { onSelectItem(artist.id) }
+                                            )
+                                        }
+                                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(modifier = Modifier.padding(top = 4.dp)) {
+                                items.forEachIndexed { idx, item ->
+                                    CleanLibraryRow(
+                                        index = idx + 1,
+                                        item = item,
+                                        glyph = category.rowGlyph,
+                                        isPlaying = item.id == activeItemId,
+                                        theme = category.theme,
+                                        onClick = { onSelectItem(item.id) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (category.hasCornerAction && category.cornerIcon != null) {
+                val isBtnActiveWhite = isCornerGrown || (category.key == "all-tracks" && isShufflingCorner)
+                val btnBg by animateColorAsState(
+                    if (isBtnActiveWhite) Color.White else category.theme.fill,
+                    tween(220, easing = EaseSpring),
+                    label = "cornerBg"
+                )
+                val btnInk by animateColorAsState(
+                    if (isBtnActiveWhite) Color.Black else category.theme.ink,
+                    tween(220, easing = EaseSpring),
+                    label = "cornerInk"
+                )
+                val displayLabel = if (category.key == "all-tracks" && isShufflingCorner) "Shuffling" else category.cornerLabel
+
+                Row(
+                    modifier = Modifier
+                        .align(if (category.variant == NotchVariant.TR_BL) Alignment.TopEnd else Alignment.TopStart)
+                        .height(44.dp)
+                        .widthIn(min = 44.dp)
+                        .onSizeChanged { cornerBtnSize = it }
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(btnBg)
+                        .clickable(onClick = onCornerClick)
+                        .padding(horizontal = if (isCornerGrown) 14.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isCornerGrown) 7.dp else 0.dp)
+                ) {
+                    Icon(category.cornerIcon, contentDescription = displayLabel, tint = btnInk, modifier = Modifier.size(16.dp))
+                    AnimatedVisibility(visible = isCornerGrown) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = displayLabel,
+                                color = btnInk,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            if (category.key == "liked") {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(Color.Black.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("+", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else if (category.key == "playlists") {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(Color.Black),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Z", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val pillBg by animateColorAsState(
+                if (isShareMode) Color.White else category.theme.fill,
+                tween(190, easing = EaseSpring),
+                label = "pillBg"
+            )
+            val pillInk by animateColorAsState(
+                if (isShareMode) Color.Black else category.theme.ink,
+                tween(190, easing = EaseSpring),
+                label = "pillInk"
+            )
+
+            Row(
+                modifier = Modifier
+                    .align(if (category.variant == NotchVariant.TR_BL) Alignment.BottomStart else Alignment.BottomEnd)
+                    .height(36.dp)
+                    .onSizeChanged { countPillSize = it }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(pillBg)
+                    .clickable(onClick = onCountPillClick)
+                    .padding(horizontal = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                if (isShareMode) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, tint = pillInk, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = "Share",
+                        color = pillInk,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                } else {
+                    Text(
+                        text = "${items.size} ${category.unitLabel}",
+                        color = pillInk,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReorderStepButton(icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(SurfaceDark2)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (enabled) InkLight else InkLight.copy(alpha = 0.3f),
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun InlineAddForm(
+    theme: CardTheme,
+    titlePlaceholder: String,
+    subPlaceholder: String,
+    onSave: (String, String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var sub by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        delay(120)
+        focusRequester.requestFocus()
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(theme.inputBg)
+                .padding(horizontal = 11.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (title.isEmpty()) Text(titlePlaceholder, color = theme.inputPlaceholder, fontSize = 12.5.sp)
+            BasicTextField(
+                value = title,
+                onValueChange = { title = it },
+                singleLine = true,
+                textStyle = TextStyle(color = theme.inputInk, fontSize = 12.5.sp),
+                cursorBrush = SolidColor(theme.inputInk),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .width(104.dp)
+                .height(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(theme.inputBg)
+                .padding(horizontal = 11.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (sub.isEmpty()) Text(subPlaceholder, color = theme.inputPlaceholder, fontSize = 12.5.sp)
+            BasicTextField(
+                value = sub,
+                onValueChange = { sub = it },
+                singleLine = true,
+                textStyle = TextStyle(color = theme.inputInk, fontSize = 12.5.sp),
+                cursorBrush = SolidColor(theme.inputInk),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    if (title.isNotBlank()) onSave(title.trim(), sub.trim())
+                }),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .height(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(theme.submitBg)
+                .clickable {
+                    if (title.isNotBlank()) onSave(title.trim(), sub.trim())
+                }
+                .padding(horizontal = 13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Save", color = theme.submitInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun CleanLibraryRow(
+    index: Int,
+    item: LibraryItem,
+    glyph: ImageVector,
+    isPlaying: Boolean,
+    theme: CardTheme,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = index.toString().padStart(2, '0'),
+            color = if (isPlaying) theme.ink else theme.subInk,
+            fontSize = 11.sp,
+            fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.width(22.dp)
+        )
+
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(if (isPlaying) theme.squircleActiveBg else theme.squircleBg),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isPlaying) {
+                EqualizerBars(color = theme.squircleActiveInk)
+            } else {
+                Icon(glyph, contentDescription = null, tint = theme.squircleInk, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                color = theme.ink,
+                fontSize = 13.5.sp,
+                fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = item.sub,
+                color = theme.subInk,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Text(
+            text = item.duration,
+            color = if (isPlaying) theme.ink else theme.subInk,
+            fontSize = 11.5.sp,
+            fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Normal,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+@Composable
+private fun ArtistSquareCard(
+    artist: LibraryItem,
+    isPlaying: Boolean,
+    theme: CardTheme,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isPlaying) theme.rowHover else theme.squircleBg)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        if (isPlaying) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(theme.rowHover),
+                contentAlignment = Alignment.Center
+            ) {
+                EqualizerBars(color = theme.ink)
+            }
+        } else {
+            Spacer(modifier = Modifier.height(1.dp))
+        }
+
+        Column {
+            Text(
+                text = artist.title,
+                color = theme.ink,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${artist.sub} · ${artist.duration}",
+                color = theme.subInk,
+                fontSize = 10.5.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun EqualizerBars(color: Color) {
+    val infiniteTransition = rememberInfiniteTransition(label = "eq")
+    val h1 by infiniteTransition.animateFloat(
+        initialValue = 3f, targetValue = 11f,
+        animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
+        label = "h1"
+    )
+    val h2 by infiniteTransition.animateFloat(
+        initialValue = 11f, targetValue = 4f,
+        animationSpec = infiniteRepeatable(tween(680), RepeatMode.Reverse),
+        label = "h2"
+    )
+    val h3 by infiniteTransition.animateFloat(
+        initialValue = 6f, targetValue = 12f,
+        animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
+        label = "h3"
+    )
+
+    Row(
+        modifier = Modifier
+            .width(11.dp)
+            .height(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Box(Modifier.width(2.dp).height(h1.dp).clip(RoundedCornerShape(1.dp)).background(color))
+        Box(Modifier.width(2.dp).height(h2.dp).clip(RoundedCornerShape(1.dp)).background(color))
+        Box(Modifier.width(2.dp).height(h3.dp).clip(RoundedCornerShape(1.dp)).background(color))
+    }
+}
+
+private fun buildLibraryNotchedPath(
+    w: Float,
+    h: Float,
+    btnW: Float,
+    btnH: Float,
+    pillW: Float,
+    pillH: Float,
+    variant: NotchVariant,
+    density: Float
+): Path {
+    val width = w.coerceAtLeast(260f * density)
+    val height = h.coerceAtLeast(164f * density)
+    val gap = 7f * density
+    val R = 24f * density
+    val r = 14f * density
+
+    val c1W = if (btnW > 0f) (btnW + gap).coerceAtMost(width - R - r - 8f * density) else 0f
+    val c1H = if (btnH > 0f) btnH + gap else 0f
+    val c2W = (pillW + gap).coerceAtMost(width - R - r - 8f * density)
+    val c2H = pillH + gap
+
+    return Path().apply {
+        if (variant == NotchVariant.TR_BL) {
+            if (btnW > 0f) {
+                moveTo(R, 0f)
+                lineTo(width - c1W - r, 0f)
+                quadraticTo(width - c1W, 0f, width - c1W, r)
+                lineTo(width - c1W, c1H - r)
+                quadraticTo(width - c1W, c1H, width - c1W + r, c1H)
+                lineTo(width - r, c1H)
+                quadraticTo(width, c1H, width, c1H + r)
+                lineTo(width, height - R)
+                quadraticTo(width, height, width - R, height)
+                lineTo(c2W + r, height)
+                quadraticTo(c2W, height, c2W, height - r)
+                lineTo(c2W, height - c2H + r)
+                quadraticTo(c2W, height - c2H, c2W - r, height - c2H)
+                lineTo(r, height - c2H)
+                quadraticTo(0f, height - c2H, 0f, height - c2H - r)
+                lineTo(0f, R)
+                quadraticTo(0f, 0f, R, 0f)
+                close()
+            } else {
+                moveTo(R, 0f)
+                lineTo(width - R, 0f)
+                quadraticTo(width, 0f, width, R)
+                lineTo(width, height - R)
+                quadraticTo(width, height, width - R, height)
+                lineTo(c2W + r, height)
+                quadraticTo(c2W, height, c2W, height - r)
+                lineTo(c2W, height - c2H + r)
+                quadraticTo(c2W, height - c2H, c2W - r, height - c2H)
+                lineTo(r, height - c2H)
+                quadraticTo(0f, height - c2H, 0f, height - c2H - r)
+                lineTo(0f, R)
+                quadraticTo(0f, 0f, R, 0f)
+                close()
+            }
+        } else {
+            if (btnW > 0f) {
+                moveTo(c1W + r, 0f)
+                lineTo(width - R, 0f)
+                quadraticTo(width, 0f, width, R)
+                lineTo(width, height - c2H - r)
+                quadraticTo(width, height - c2H, width - r, height - c2H)
+                lineTo(width - c2W + r, height - c2H)
+                quadraticTo(width - c2W, height - c2H, width - c2W, height - c2H + r)
+                lineTo(width - c2W, height - r)
+                quadraticTo(width - c2W, height, width - c2W - r, height)
+                lineTo(R, height)
+                quadraticTo(0f, height, 0f, height - R)
+                lineTo(0f, c1H + r)
+                quadraticTo(0f, c1H, r, c1H)
+                lineTo(c1W - r, c1H)
+                quadraticTo(c1W, c1H, c1W, c1H - r)
+                lineTo(c1W, r)
+                quadraticTo(c1W, 0f, c1W + r, 0f)
+                close()
+            } else {
+                moveTo(R, 0f)
+                lineTo(width - R, 0f)
+                quadraticTo(width, 0f, width, R)
+                lineTo(width, height - c2H - r)
+                quadraticTo(width, height - c2H, width - r, height - c2H)
+                lineTo(width - c2W + r, height - c2H)
+                quadraticTo(width - c2W, height - c2H, width - c2W, height - c2H + r)
+                lineTo(width - c2W, height - r)
+                quadraticTo(width - c2W, height, width - c2W - r, height)
+                lineTo(R, height)
+                quadraticTo(0f, height, 0f, height - R)
+                lineTo(0f, R)
+                quadraticTo(0f, 0f, R, 0f)
+                close()
+            }
+        }
+    }
+}

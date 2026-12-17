@@ -355,7 +355,7 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
                     TabScaffold(direction = direction, lift = { 66.dp.toPx() * (growTarget - grow.value) }) {
                         when (tab) {
                             HomeTab -> MusicLibraryHome()
-                            LibraryTab -> LibraryScreen()
+                            LibraryTab -> MonochromeMusicLibraryScreen()
                             SettingTab -> XvoxSettingsScreen()
                             SearchTab -> SearchScreen()
                         }
@@ -386,7 +386,7 @@ private fun XvoxScreenContent(profilePhotoUri: Uri? = null, profileName: String 
             onSettle = ::settle,
         )
 
-        ProfileCardScreen(
+        XvoxProfileMorphScreen(
             initialName = profileName.ifBlank { "Alex Rivera" },
             initialPhotoUri = profilePhotoUri,
         )
