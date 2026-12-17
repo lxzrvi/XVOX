@@ -63,12 +63,15 @@ private val SurfaceHover = Color(0xFF222222)
 private val Ink = Color(0xFFF4F4F4)
 private val Muted = Color(0xFF8A8A8A)
 private val Hairline = Color(0xFF242424)
-private val Accent = Color(0xFFE6E6E6)
+private val AccentFallback = Color(0xFFE6E6E6)
+private val Accent: Color
+    @Composable get() = LocalAccent.current
 private val EaseSnappy = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 
 data class XvoxSettings(
     val theme: String = "System",
+    val accent: String = "Frost",
     val surface: String = "OLED Black",
     val corners: String = "Squircle",
     val density: String = "Balanced",
@@ -110,6 +113,7 @@ data class XvoxSettings(
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("theme", theme)
+        put("accent", accent)
         put("surface", surface)
         put("corners", corners)
         put("density", density)
@@ -154,6 +158,7 @@ data class XvoxSettings(
     companion object {
         fun fromJson(json: JSONObject): XvoxSettings = XvoxSettings(
             theme = json.optString("theme", "System"),
+            accent = json.optString("accent", "Frost"),
             surface = json.optString("surface", "OLED Black"),
             corners = json.optString("corners", "Squircle"),
             density = json.optString("density", "Balanced"),
@@ -303,7 +308,7 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
         "Dark" -> false
         else -> isSystemInDarkTheme()
     }
-    val appBg = appBgOf(settings.surface, light)
+    val appBg = appBgOf(settings.surface)
 
     CompositionLocalProvider(
         LocalBodyFont provides bodyFont,
@@ -313,6 +318,7 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
         LocalTitleSize provides titleSize,
         LocalAppLight provides light,
         LocalAppBg provides appBg,
+        LocalAccent provides accentOf(settings.accent),
         LocalDensity provides scaledDensity
     ) {
         Box(Modifier.fillMaxSize().background(appBg)) {
@@ -789,6 +795,7 @@ private fun XRange(
     range: ClosedFloatingPointRange<Float>,
     steps: Int = 0
 ) {
+    val accent = Accent
     val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
     val animated by animateFloatAsState(fraction, tween(120), label = "range")
     var width by remember { mutableStateOf(0) }
@@ -821,7 +828,7 @@ private fun XRange(
                         cornerRadius = CornerRadius(2.dp.toPx())
                     )
                     drawRoundRect(
-                        Accent,
+                        accent,
                         topLeft = Offset(0f, trackY - 2.dp.toPx()),
                         size = Size(size.width * animated, 4.dp.toPx()),
                         cornerRadius = CornerRadius(2.dp.toPx())
@@ -1014,6 +1021,10 @@ private fun AppearanceCard(
         SectionLabel("Surface")
         Seg3(listOf("OLED Black", "Pitch Dark", "Studio Grey"), settings.surface) {
             update(settings.copy(surface = it))
+        }
+        SectionLabel("Accent")
+        Pill3(listOf("Frost", "Pure", "Silver"), settings.accent) {
+            update(settings.copy(accent = it))
         }
         SectionLabel("Corners")
         Pill3(listOf("Squircle", "Soft", "Sharp"), settings.corners) {
@@ -1515,10 +1526,10 @@ private fun AlertSheet(
 
 private fun parseHex(hex: String): Color {
     val cleaned = hex.removePrefix("#")
-    val value = cleaned.toLongOrNull(16) ?: return Accent
+    val value = cleaned.toLongOrNull(16) ?: return AccentFallback
     return when (cleaned.length) {
         6 -> Color(0xFF000000 or value)
         8 -> Color(value)
-        else -> Accent
+        else -> AccentFallback
     }
 }

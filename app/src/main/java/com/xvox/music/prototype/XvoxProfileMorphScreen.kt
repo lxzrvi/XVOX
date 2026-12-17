@@ -134,9 +134,9 @@ fun XvoxProfileMorphScreen(
         label = "cardHeight"
     )
 
-    val anchorTop = 18.dp
+    val anchorTop = 15.dp
     val anchorRight = 20.dp
-    val circleSize = 36.dp
+    val circleSize = 42.dp
     val screenWidthDp = configuration.screenWidthDp.dp
     val cardWidth = minOf(316.dp, screenWidthDp - 40.dp)
 
@@ -223,6 +223,20 @@ fun XvoxProfileMorphScreen(
 
     val nameFocusRequester = remember { FocusRequester() }
     val feedbackFocusRequester = remember { FocusRequester() }
+    val avatarFilter = if (LocalAppLight.current) {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    -0.2126f, -0.7152f, -0.0722f, 0f, 1f,
+                    -0.2126f, -0.7152f, -0.0722f, 0f, 1f,
+                    -0.2126f, -0.7152f, -0.0722f, 0f, 1f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    } else {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
 
     LaunchedEffect(isEditing) {
         if (isEditing) {
@@ -290,7 +304,9 @@ fun XvoxProfileMorphScreen(
                 val path = buildNotchedCardPath(
                     width = size.width,
                     height = size.height,
-                    density = density.density
+                    density = density.density,
+                    circleHalf = (circleSize / 2).toPx(),
+                    gap = 4.dp.toPx()
                 )
                 drawPath(path = path, color = SurfaceDark1)
                 drawPath(
@@ -337,7 +353,8 @@ fun XvoxProfileMorphScreen(
                                 textStyle = TextStyle(
                                     color = InkLight,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
                                 ),
                                 cursorBrush = SolidColor(InkLight),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -428,7 +445,7 @@ fun XvoxProfileMorphScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 36.dp, max = 112.dp)
+                                    .heightIn(min = 36.dp, max = 300.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(SurfaceDark2)
                                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
@@ -451,7 +468,7 @@ fun XvoxProfileMorphScreen(
                                         lineHeight = 17.sp
                                     ),
                                     cursorBrush = SolidColor(InkLight),
-                                    maxLines = 5,
+                                    maxLines = 16,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     keyboardActions = KeyboardActions(
                                         onSend = {
@@ -528,7 +545,7 @@ fun XvoxProfileMorphScreen(
                         bitmap = avatarBitmap!!,
                         contentDescription = "Profile",
                         contentScale = ContentScale.Crop,
-                        colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+                        colorFilter = avatarFilter,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -536,7 +553,7 @@ fun XvoxProfileMorphScreen(
                         imageVector = Icons.Outlined.Person,
                         contentDescription = "Toggle Profile Menu",
                         tint = InkLight,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -545,7 +562,7 @@ fun XvoxProfileMorphScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 2.dp, y = 2.dp)
-                    .size(16.dp)
+                    .size(18.dp)
                     .scale(badgeScale)
                     .alpha(badgeAlpha)
                     .blur(badgeBlur)
@@ -563,7 +580,7 @@ fun XvoxProfileMorphScreen(
                     imageVector = Icons.Outlined.Edit,
                     contentDescription = "Edit Profile Photo",
                     tint = Color.Black,
-                    modifier = Modifier.size(9.dp)
+                    modifier = Modifier.size(10.dp)
                 )
             }
         }
@@ -705,14 +722,14 @@ private fun ProfileMenuItem(
     }
 }
 
-private fun buildNotchedCardPath(width: Float, height: Float, density: Float): Path {
+private fun buildNotchedCardPath(width: Float, height: Float, density: Float, circleHalf: Float, gap: Float): Path {
     val w = maxOf(180f * density, width)
     val h = maxOf(140f * density, height)
 
     val r = 34f * density
-    val cx = w - 24f * density
-    val cy = 24f * density
-    val R = 31f * density
+    val cx = w - circleHalf
+    val cy = circleHalf
+    val R = circleHalf + gap
     val lip = 16f * density
 
     val dyTop = cy - lip

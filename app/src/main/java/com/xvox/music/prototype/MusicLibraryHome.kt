@@ -432,8 +432,9 @@ internal fun TopButton(
     shape: RoundedCornerShape,
     onClick: () -> Unit
 ) {
+    val accent = LocalAccent.current
     val bg by animateColorAsState(
-        if (active) Color.White else Dark1, tween(180, easing = EaseSpring), label = "bg"
+        if (active) accent else Dark1, tween(180, easing = EaseSpring), label = "bg"
     )
     val ink by animateColorAsState(
         if (active) Color.Black else InkLight, tween(180, easing = EaseSpring), label = "ink"

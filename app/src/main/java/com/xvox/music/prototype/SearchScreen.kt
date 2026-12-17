@@ -304,8 +304,9 @@ private fun ItemRow(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val accent = LocalAccent.current
     val rowBg = when {
-        active -> Light
+        active -> accent
         pressed -> DarkHover
         inCard -> Dark2
         else -> Dark1

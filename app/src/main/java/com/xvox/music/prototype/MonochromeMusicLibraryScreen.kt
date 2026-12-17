@@ -348,6 +348,7 @@ fun MonochromeMusicLibraryScreen() {
                     while (i < order.size) {
                         val key = order[i]
                         if (key == "playlists") {
+                            androidx.compose.runtime.key(key) {
                             LibraryCardUnit(
                                 category = categoriesMap.getValue(key),
                                 session = session,
@@ -390,6 +391,7 @@ fun MonochromeMusicLibraryScreen() {
                                     openAddKey = null
                                 }
                             )
+                            }
                             i++
                         } else {
                             val nextKey = if (i + 1 < order.size && order[i + 1] != "playlists") order[i + 1] else null
@@ -401,6 +403,7 @@ fun MonochromeMusicLibraryScreen() {
                                 val idx1 = i
                                 Box(modifier = Modifier.weight(1f)) {
                                     val k = order[idx1]
+                                    androidx.compose.runtime.key(k) {
                                     LibraryCardUnit(
                                         category = categoriesMap.getValue(k),
                                         session = session,
@@ -461,10 +464,12 @@ fun MonochromeMusicLibraryScreen() {
                                             openAddKey = null
                                         }
                                     )
+                                    }
                                 }
                                 if (nextKey != null) {
                                     val idx2 = i + 1
                                     Box(modifier = Modifier.weight(1f)) {
+                                        androidx.compose.runtime.key(nextKey) {
                                         LibraryCardUnit(
                                             category = categoriesMap.getValue(nextKey),
                                             session = session,
@@ -525,6 +530,7 @@ fun MonochromeMusicLibraryScreen() {
                                                 openAddKey = null
                                             }
                                         )
+                                        }
                                     }
                                     i += 2
                                 } else {
@@ -538,6 +544,7 @@ fun MonochromeMusicLibraryScreen() {
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     order.forEachIndexed { idx, key ->
+                        androidx.compose.runtime.key(key) {
                         LibraryCardUnit(
                             category = categoriesMap.getValue(key),
                             session = session,
@@ -598,6 +605,7 @@ fun MonochromeMusicLibraryScreen() {
                                 openAddKey = null
                             }
                         )
+                        }
                     }
                 }
             }
@@ -628,13 +636,26 @@ private fun LibraryCardUnit(
     onAddItem: (String, String) -> Unit
 ) {
     val density = LocalDensity.current
-    val corners = LocalCorners.current
+    val corners = minOf(LocalCorners.current, 22.dp)
+    val accent = LocalAccent.current
+    var itemsVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(isExpanded) { itemsVisible = isExpanded }
     var cornerBtnSize by remember { mutableStateOf(IntSize(0, 0)) }
     var countPillSize by remember { mutableStateOf(IntSize(0, 0)) }
 
+    val isDragged = session.draggedKey == category.key
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .zIndex(if (isDragged) 1f else 0f)
+            .graphicsLayer {
+                if (isDragged) {
+                    translationY = session.dragY
+                    alpha = 0.5f
+                    scaleX = 0.988f
+                    scaleY = 0.988f
+                }
+            }
             .onSizeChanged { session.heights[category.key] = it.height }
     ) {
         AnimatedVisibility(
@@ -693,19 +714,9 @@ private fun LibraryCardUnit(
             label = "cardScale"
         )
 
-        val isDragged = session.draggedKey == category.key
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .zIndex(if (isDragged) 1f else 0f)
-                .graphicsLayer {
-                    if (isDragged) {
-                        translationY = session.dragY
-                        alpha = 0.5f
-                        scaleX = 0.988f
-                        scaleY = 0.988f
-                    }
-                }
                 .scale(cardScale)
                 .animateContentSize(tween(340, easing = EaseSpring))
                 .clickable(interactionSource = cardInteraction, indication = null, onClick = onCardClick)
@@ -715,11 +726,11 @@ private fun LibraryCardUnit(
                     w = size.width,
                     h = size.height,
                     cornerPx = corners.toPx(),
-                    filletPx = minOf(corners, 14.dp).toPx(),
+                    filletPx = corners.toPx(),
                     btnW = if (category.hasCornerAction) cornerBtnSize.width.toFloat().coerceAtLeast(44f * density.density) else 0f,
                     btnH = if (category.hasCornerAction) cornerBtnSize.height.toFloat().coerceAtLeast(44f * density.density) else 0f,
                     pillW = countPillSize.width.toFloat().coerceAtLeast(86f * density.density),
-                    pillH = countPillSize.height.toFloat().coerceAtLeast(36f * density.density),
+                    pillH = countPillSize.height.toFloat().coerceAtLeast(44f * density.density),
                     variant = category.variant,
                     density = density.density
                 )
@@ -749,14 +760,9 @@ private fun LibraryCardUnit(
                     enter = expandVertically(tween(340, easing = EaseSpring)) + fadeIn(tween(240, easing = EaseSpring)),
                     exit = shrinkVertically(tween(280, easing = EaseSpring)) + fadeOut(tween(180))
                 ) {
-                    val revealBlur by transition.animateFloat(
-                        transitionSpec = { tween(340, easing = EaseSpring) },
-                        label = "revealBlur"
-                    ) { state -> if (state == EnterExitState.Visible) 0f else 12f }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .blur(revealBlur.dp)
                             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 56.dp)
                     ) {
                         AnimatedVisibility(
@@ -781,15 +787,21 @@ private fun LibraryCardUnit(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         pair.forEach { artist ->
-                                            ArtistSquareCard(
-                                                artist = artist,
-                                                isPlaying = artist.id == activeItemId,
-                                                theme = category.theme,
+                                            RevealItem(
+                                                visible = itemsVisible,
+                                                index = items.indexOf(artist) + 1,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .aspectRatio(1f),
-                                                onClick = { onSelectItem(artist.id) }
-                                            )
+                                                    .aspectRatio(1f)
+                                            ) {
+                                                ArtistSquareCard(
+                                                    artist = artist,
+                                                    isPlaying = artist.id == activeItemId,
+                                                    theme = category.theme,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    onClick = { onSelectItem(artist.id) }
+                                                )
+                                            }
                                         }
                                         if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                                     }
@@ -798,14 +810,16 @@ private fun LibraryCardUnit(
                         } else {
                             Column(modifier = Modifier.padding(top = 4.dp)) {
                                 items.forEachIndexed { idx, item ->
-                                    CleanLibraryRow(
-                                        index = idx + 1,
-                                        item = item,
-                                        glyph = category.rowGlyph,
-                                        isPlaying = item.id == activeItemId,
-                                        theme = category.theme,
-                                        onClick = { onSelectItem(item.id) }
-                                    )
+                                    RevealItem(visible = itemsVisible, index = idx + 1) {
+                                        CleanLibraryRow(
+                                            index = idx + 1,
+                                            item = item,
+                                            glyph = category.rowGlyph,
+                                            isPlaying = item.id == activeItemId,
+                                            theme = category.theme,
+                                            onClick = { onSelectItem(item.id) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -816,7 +830,7 @@ private fun LibraryCardUnit(
             if (category.hasCornerAction && category.cornerIcon != null) {
                 val isBtnActiveWhite = isCornerGrown || (category.key == "all-tracks" && isShufflingCorner)
                 val btnBg by animateColorAsState(
-                    if (isBtnActiveWhite) Color.White else category.theme.fill,
+                    if (isBtnActiveWhite) accent else category.theme.fill,
                     tween(220, easing = EaseSpring),
                     label = "cornerBg"
                 )
@@ -880,7 +894,7 @@ private fun LibraryCardUnit(
             }
 
             val pillBg by animateColorAsState(
-                if (isShareMode) Color.White else category.theme.fill,
+                if (isShareMode) accent else category.theme.fill,
                 tween(190, easing = EaseSpring),
                 label = "pillBg"
             )
@@ -893,7 +907,7 @@ private fun LibraryCardUnit(
             Row(
                 modifier = Modifier
                     .align(if (category.variant == NotchVariant.TR_BL) Alignment.BottomStart else Alignment.BottomEnd)
-                    .height(36.dp)
+                    .height(44.dp)
                     .onSizeChanged { countPillSize = it }
                     .clip(RoundedCornerShape(corners))
                     .background(pillBg)
@@ -1009,6 +1023,38 @@ private fun InlineAddForm(
         ) {
             Text("Save", color = theme.submitInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+@Composable
+private fun RevealItem(
+    visible: Boolean,
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            shown = false
+            delay(30L + index * 28L)
+            shown = true
+        } else {
+            shown = false
+        }
+    }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(280, easing = EaseSpring), label = "revealAlpha")
+    val blur by animateFloatAsState(if (shown) 0f else 10f, tween(320, easing = EaseSpring), label = "revealBlur")
+    val shift by animateFloatAsState(if (shown) 0f else 8f, tween(300, easing = EaseSpring), label = "revealShift")
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                this.alpha = alpha
+                translationY = shift
+            }
+            .blur(blur.dp)
+    ) {
+        content()
     }
 }
 

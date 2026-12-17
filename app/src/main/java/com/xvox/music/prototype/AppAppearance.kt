@@ -23,6 +23,7 @@ internal val XvoxMono = FontFamily(
 internal val XvoxSerif = FontFamily(Font(R.font.inter_semibold, FontWeight.SemiBold))
 
 internal val LocalAppBg = compositionLocalOf { Color(0xFF000000) }
+internal val LocalAccent = compositionLocalOf { Color(0xFFE6E6E6) }
 internal val LocalAppLight = compositionLocalOf { false }
 internal val LocalBodyFont = compositionLocalOf { XvoxSans }
 internal val LocalCorners = compositionLocalOf { 24.dp }
@@ -48,16 +49,14 @@ internal fun rowPadOf(key: String) = when (key) {
     else -> 16.dp
 }
 
-internal fun appBgOf(surface: String, light: Boolean): Color = if (light) {
-    when (surface) {
-        "Pitch Dark" -> Color(0xFFECECEC)
-        "Studio Grey" -> Color(0xFFE2E2E2)
-        else -> Color(0xFFF4F4F4)
-    }
-} else {
-    when (surface) {
-        "Pitch Dark" -> Color(0xFF070707)
-        "Studio Grey" -> Color(0xFF121212)
-        else -> Color(0xFF000000)
-    }
+internal fun appBgOf(surface: String): Color = when (surface) {
+    "Pitch Dark" -> Color(0xFF070707)
+    "Studio Grey" -> Color(0xFF121212)
+    else -> Color(0xFF000000)
+}
+
+internal fun accentOf(key: String): Color = when (key) {
+    "Pure" -> Color(0xFFFFFFFF)
+    "Silver" -> Color(0xFFBDBDBD)
+    else -> Color(0xFFE6E6E6)
 }

@@ -23,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.drawWithContent
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -33,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -97,7 +100,7 @@ private val Tracks = listOf(
     Track("Void Horizon", "Mono Archive", 242),
 )
 
-private val Tabs = listOf("Home", "Library", "Setting", "Search")
+private val Tabs = listOf("Home", "Library", "Settings", "Search")
 private const val HomeTab = 0
 private const val LibraryTab = 1
 private const val SettingTab = 2
@@ -207,6 +210,25 @@ private fun PressButton(
     ) { content() }
 }
 
+private val InvertColorMatrix = floatArrayOf(
+    -1f, 0f, 0f, 0f, 1f,
+    0f, -1f, 0f, 0f, 1f,
+    0f, 0f, -1f, 0f, 1f,
+    0f, 0f, 0f, 1f, 0f
+)
+
+private fun Modifier.themeInvert(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawIntoCanvas { canvas ->
+            val paint = Paint()
+            paint.colorFilter = ColorFilter.colorMatrix(ColorMatrix(InvertColorMatrix))
+            canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        }
+        drawContent()
+        drawIntoCanvas { it.restore() }
+    }
+
 private fun smooth(x: Float): Float {
     val c = x.coerceIn(0f, 1f)
     return c * c * (3 - 2 * c)
@@ -239,10 +261,22 @@ fun XvoxPrototypeScreen(
         "serif" -> XvoxSerif
         else -> fontFamily
     }
+    val activity = appContext as? Activity
+    LaunchedEffect(appLight) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val barColor = if (appLight) 0xFFF4F4F4.toInt() else 0xFF000000.toInt()
+        window.statusBarColor = barColor
+        window.navigationBarColor = barColor
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = appLight
+            isAppearanceLightNavigationBars = appLight
+        }
+    }
     CompositionLocalProvider(
-        LocalTextStyle provides TextStyle(fontFamily = bodyFont, color = if (appLight) Color(0xFF0A0A0A) else TextPrimary),
+        LocalTextStyle provides TextStyle(fontFamily = bodyFont, color = TextPrimary),
+        LocalAccent provides accentOf(settingsState.accent),
         LocalBodyFont provides bodyFont,
-        LocalAppBg provides appBgOf(settingsState.surface, appLight),
+        LocalAppBg provides appBgOf(settingsState.surface),
         LocalAppLight provides appLight,
         LocalCorners provides cornersOf(settingsState.corners),
         LocalRowPad provides rowPadOf(settingsState.density),
@@ -304,7 +338,12 @@ private fun XvoxScreenContent(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Black)) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(Black)
+            .then(if (LocalAppLight.current) Modifier.themeInvert() else Modifier)
+    ) {
         val screenWidth = maxWidth
         val screenHeight = maxHeight
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -323,18 +362,20 @@ private fun XvoxScreenContent(
             Box(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = statusTop + 16.dp).height(40.dp),
             ) {
-                Text(
-                    "xvox",
+                val headerStyle = LocalTextStyle.current.copy(
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.96).sp,
+                    lineHeight = 26.sp
+                )
+                Text(
+                    "xvox",
+                    style = headerStyle,
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
                 Text(
                     Tabs[tab],
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.96).sp,
+                    style = headerStyle,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
@@ -424,18 +465,22 @@ private fun XvoxScreenContent(
 
     if (showExitDialog) {
         val context = LocalContext.current
+        val dialogLight = LocalAppLight.current
+        val dialogBg = if (dialogLight) Color(0xFFF4F4F4) else Black
+        val dialogInk = if (dialogLight) Color(0xFF0A0A0A) else TextPrimary
+        val dialogLine = if (dialogLight) Color(0x24000000) else Hairline
         Dialog(onDismissRequest = { showExitDialog = false }) {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(30.dp))
-                    .background(Black)
-                    .border(0.5.dp, Hairline, RoundedCornerShape(30.dp))
+                    .background(dialogBg)
+                    .border(0.5.dp, dialogLine, RoundedCornerShape(30.dp))
                     .padding(horizontal = 26.dp, vertical = 28.dp)
             ) {
                 Text(
                     "Leave XVOX?",
-                    color = TextPrimary,
+                    color = dialogInk,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.01 * 21).sp
@@ -447,22 +492,22 @@ private fun XvoxScreenContent(
                             .weight(1f)
                             .height(50.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFFF3B30))
+                            .background(Color.White)
                             .clickable { (context as? Activity)?.finish() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Leave", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Leave", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Box(
                         Modifier
                             .weight(1f)
                             .height(50.dp)
                             .clip(RoundedCornerShape(50))
-                            .border(0.5.dp, Hairline, RoundedCornerShape(50))
+                            .border(0.5.dp, dialogLine, RoundedCornerShape(50))
                             .clickable { showExitDialog = false },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Stay", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Stay", color = dialogInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
