@@ -1154,10 +1154,10 @@ private fun Label(
 }
 
 @Composable
-private fun LibIcon(glyph: LibGlyph, color: Color, size: Dp = 15.dp) {
+private fun LibIcon(glyph: LibGlyph, color: Color, iconSize: Dp = 15.dp) {
     val path = remember(glyph) { PathParser().parsePathString(glyph.data).toPath() }
-    Canvas(Modifier.size(size)) {
-        scale(size.width / 24f, pivot = Offset.Zero) {
+    Canvas(Modifier.size(iconSize)) {
+        scale(iconSize.toPx() / 24f, pivot = Offset.Zero) {
             drawPath(path, color, style = Stroke(1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }

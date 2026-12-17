@@ -104,7 +104,7 @@ private const val STEP_TRANSITION_MS = 600
 private val EaseIos = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private val EaseLetter = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
-private object XvoxColors {
+internal object XvoxColors {
     private val light get() = SetupTheme.isLight.value
 
     val BgPitch get() = if (light) Color(0xFFFFFFFF) else Color(0xFF000000)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -486,7 +489,7 @@ private fun ProfileCircle(
                     .background(Ink),
                 contentAlignment = Alignment.Center
             ) {
-                ProfileIcon(ProfileGlyph.Pencil, Color.Black, size = 11.dp)
+                ProfileIcon(ProfileGlyph.Pencil, Color.Black, iconSize = 11.dp)
             }
         }
     }
@@ -671,7 +674,7 @@ private fun MenuRow(
                 color = Muted
             )
         }
-        ProfileIcon(ProfileGlyph.Chevron, Muted, size = 12.dp)
+        ProfileIcon(ProfileGlyph.Chevron, Muted, iconSize = 12.dp)
     }
 }
 
@@ -721,7 +724,7 @@ private fun FeedbackComposer(
                 .clickable(onClick = onSend),
             contentAlignment = Alignment.Center
         ) {
-            ProfileIcon(ProfileGlyph.Send, Color.Black, size = 15.dp)
+            ProfileIcon(ProfileGlyph.Send, Color.Black, iconSize = 15.dp)
         }
     }
 }
@@ -811,10 +814,10 @@ private fun Label(
 }
 
 @Composable
-private fun ProfileIcon(glyph: ProfileGlyph, color: Color, size: Dp = 14.dp) {
+private fun ProfileIcon(glyph: ProfileGlyph, color: Color, iconSize: Dp = 14.dp) {
     val path = remember(glyph) { PathParser().parsePathString(glyph.data).toPath() }
-    Canvas(Modifier.size(size)) {
-        scale(size.width / 24f, pivot = Offset.Zero) {
+    Canvas(Modifier.size(iconSize)) {
+        scale(iconSize.toPx() / 24f, pivot = Offset.Zero) {
             drawPath(path, color, style = Stroke(1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }

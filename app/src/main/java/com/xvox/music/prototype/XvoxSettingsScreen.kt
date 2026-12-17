@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -973,10 +974,10 @@ private fun ToggleTile(
 }
 
 @Composable
-private fun XIcon(glyph: XGlyph, tint: Color, size: Dp = 16.dp) {
+private fun XIcon(glyph: XGlyph, tint: Color, iconSize: Dp = 16.dp) {
     val iconPath = remember(glyph) { PathParser().parsePathString(glyph.data).toPath() }
-    Canvas(Modifier.size(size)) {
-        scale(size.width / 24f, pivot = Offset.Zero) {
+    Canvas(Modifier.size(iconSize)) {
+        scale(iconSize.toPx() / 24f, pivot = Offset.Zero) {
             drawPath(
                 iconPath, tint,
                 style = Stroke(1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
