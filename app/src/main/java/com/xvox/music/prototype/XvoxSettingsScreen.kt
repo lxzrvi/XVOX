@@ -2,17 +2,20 @@
 
 package com.xvox.music.prototype
 
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -48,8 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import com.xvox.setup.R
 import kotlinx.coroutines.delay
@@ -308,7 +309,7 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
     val light = when (settings.theme) {
         "Light" -> true
         "Dark" -> false
-        else -> isSystemInDarkTheme()
+        else -> !isSystemInDarkTheme()
     }
     val appBg = appBgOf(settings.surface)
 
@@ -543,18 +544,16 @@ private fun XCard(
     Column(
         Modifier
             .fillMaxWidth()
+            .clip(shape)
+            .background(Surface1)
             .drawBehind {
                 if (topAppearance) {
-                    drawRoundRect(
+                    drawRect(
                         color = Color.White.copy(alpha = 0.04f),
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, 44.dp.toPx()),
-                        cornerRadius = CornerRadius(shape.topStart.toPx(size, this), 0f)
+                        size = Size(size.width, 44.dp.toPx())
                     )
                 }
             }
-            .clip(shape)
-            .background(Surface1)
             .border(1.dp, Hairline, shape)
     ) {
         RowTop(icon, title)
@@ -809,21 +808,32 @@ private fun XRange(
     steps: Int = 0
 ) {
     val accent = Accent
-    val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-    val animated by animateFloatAsState(fraction, tween(120), label = "range")
-    var width by remember { mutableStateOf(0) }
+    val span = range.endInclusive - range.start
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val shown = drag ?: ((value - range.start) / span).coerceIn(0f, 1f)
+    val latest by rememberUpdatedState(onChange)
+    val latestValue by rememberUpdatedState(value)
 
     Box(
         Modifier
             .fillMaxWidth()
             .height(28.dp)
-            .onSizeChanged { width = it.width }
             .pointerInput(range, steps) {
-                detectTapGestures { pos -> seekValue(pos.x, width, range, steps, onChange) }
-            }
-            .pointerInput(range, steps) {
-                detectHorizontalDragGestures { change, _ ->
-                    seekValue(change.position.x, width, range, steps, onChange)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    var x = down.position.x
+                    while (true) {
+                        val f = (x / size.width).coerceIn(0f, 1f)
+                        drag = f
+                        val v = snapValue(f, range, steps)
+                        if (v != latestValue) latest(v)
+                        val change = awaitPointerEvent().changes.firstOrNull() ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        x = change.position.x
+                    }
+                    drag = null
                 }
             }
             .drawWithCache {
@@ -838,35 +848,26 @@ private fun XRange(
                     drawRoundRect(
                         accent,
                         topLeft = Offset(0f, trackY - 2.dp.toPx()),
-                        size = Size(size.width * animated, 4.dp.toPx()),
+                        size = Size(size.width * shown, 4.dp.toPx()),
                         cornerRadius = CornerRadius(2.dp.toPx())
                     )
                     drawCircle(
                         Ink,
                         radius = 8.dp.toPx(),
-                        center = Offset(size.width * animated, trackY)
+                        center = Offset(size.width * shown, trackY)
                     )
                 }
             }
     )
 }
 
-private fun seekValue(
-    x: Float,
-    width: Int,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    onChange: (Float) -> Unit
-) {
-    val f = (x / width).coerceIn(0f, 1f)
+private fun snapValue(f: Float, range: ClosedFloatingPointRange<Float>, steps: Int): Float {
     val raw = range.start + f * (range.endInclusive - range.start)
     val stepped = if (steps > 0) {
         val stepSize = (range.endInclusive - range.start) / steps
         range.start + ((raw - range.start) / stepSize).roundToInt() * stepSize
-    } else {
-        raw
-    }
-    onChange(stepped.coerceIn(range.start, range.endInclusive))
+    } else raw
+    return stepped.coerceIn(range.start, range.endInclusive)
 }
 
 @Composable
@@ -921,48 +922,41 @@ private fun XInput(
 @Composable
 private fun XSelect(options: List<String>, selected: String, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Surface2)
+            .animateContentSize(tween(180))
+    ) {
         Row(
             Modifier
-                .xPress { open = true }
-                .clip(RoundedCornerShape(11.dp))
-                .background(Surface2)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .xPress { open = !open }
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            XText(selected, 11.8.sp, FontWeight.Medium, if (open) onAccent(Accent) else Ink)
+            XText(selected, 12.sp, FontWeight.Medium, Ink, modifier = Modifier.weight(1f))
             XIcon(XGlyph.Chevron, Muted, 12.dp)
         }
         if (open) {
-            Popup(
-                onDismissRequest = { open = false },
-                properties = PopupProperties(focusable = true)
-            ) {
-                Column(
+            XDivider()
+            options.forEach { option ->
+                Row(
                     Modifier
-                        .xvoxTheme(LocalAppLight.current, "OLED Black")
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Surface2)
-                        .border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                        .padding(6.dp)
-                ) {
-                    options.forEach { option ->
-                        Row(
-                            Modifier
-                                .xPress {
-                                    onSelect(option)
-                                    open = false
-                                }
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            XText(option, 12.sp, FontWeight.Medium, if (option == selected) Accent else Ink)
-                            if (option == selected) XIcon(XGlyph.CHECK, Accent, 12.dp)
+                        .xPress {
+                            onSelect(option)
+                            open = false
                         }
-                    }
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    XText(option, 12.sp, FontWeight.Medium, if (option == selected) Accent else Ink, modifier = Modifier.weight(1f))
+                    if (option == selected) XIcon(XGlyph.CHECK, Accent, 12.dp)
                 }
             }
         }
@@ -970,11 +964,15 @@ private fun XSelect(options: List<String>, selected: String, onSelect: (String) 
 }
 
 @Composable
-private fun Squircle(color: Color, selected: Boolean, onClick: () -> Unit) {
+private fun Squircle(
+    color: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier.size(38.dp),
+    onClick: () -> Unit
+) {
     Box(
-        Modifier
+        modifier
             .xPress(0.9f, onClick)
-            .size(38.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(color)
             .then(
@@ -1047,23 +1045,42 @@ private fun AppearanceCard(
             update(settings.copy(theme = it))
         }
         SectionLabel("Surface")
-        Seg3(listOf("OLED Black", "Pitch Dark", "Studio Grey"), settings.surface) {
+        val lightNow = LocalAppLight.current
+        Seg3(surfaceOptions(lightNow), surfaceFor(settings.surface, lightNow)) {
             update(settings.copy(surface = it))
         }
         SectionLabel("Accent")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AccentPresets.forEach { (name, color) ->
                 Squircle(
                     color,
                     selected = settings.accent == name,
-                    onClick = { update(settings.copy(accent = name)) }
-                )
+                    modifier = Modifier.weight(1f).aspectRatio(1f)
+                ) { update(settings.copy(accent = name)) }
             }
-        }
-        Box(Modifier.fillMaxWidth().xPress(onClick = onPickAccent)) {
-            XRow {
-                RowTitle("Custom color", Modifier.weight(1f))
-                RowValue("Pick karo")
+            val custom = settings.accent.startsWith("#")
+            val customShape = RoundedCornerShape(12.dp)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+                    .xPress(0.9f, onPickAccent)
+                    .clip(customShape)
+                    .background(
+                        Brush.sweepGradient(
+                            listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                        )
+                    )
+                    .border(if (custom) 2.dp else 1.dp, if (custom) Ink else Hairline, customShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize(0.46f)
+                        .clip(CircleShape)
+                        .background(if (custom) parseHex(settings.accent) else Color(0xFF111111))
+                        .border(1.5.dp, Color.White, CircleShape)
+                )
             }
         }
         SectionLabel("Corners")
@@ -1519,12 +1536,14 @@ private fun AccentPickerSheet(current: String, onApply: (String) -> Unit, onClos
         FloatArray(3).also { android.graphics.Color.colorToHSV(parseHex(current).toArgb(), it) }
     }
     var hue by remember(current) { mutableFloatStateOf(startHsv[0]) }
-    var sat by remember(current) { mutableFloatStateOf(startHsv[1] * 100f) }
-    var bright by remember(current) { mutableFloatStateOf(startHsv[2] * 100f) }
+    var sat by remember(current) { mutableFloatStateOf(startHsv[1]) }
+    var bright by remember(current) { mutableFloatStateOf(if (startHsv[2] < 0.15f) 1f else startHsv[2]) }
     var hexField by remember(current) { mutableStateOf(current.removePrefix("#").uppercase()) }
+    var typing by remember { mutableStateOf(false) }
 
-    val picked = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat / 100f, bright / 100f)))
+    val picked = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bright)))
     val pickedHex = "#" + String.format("%06X", picked.toArgb() and 0xFFFFFF)
+    val shownHex = if (typing) hexField else pickedHex.removePrefix("#")
 
     Column(
         Modifier
@@ -1533,47 +1552,44 @@ private fun AccentPickerSheet(current: String, onApply: (String) -> Unit, onClos
             .background(Surface1)
             .border(1.dp, Hairline, shape)
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        XText("ACCENT", 17.sp, FontWeight.ExtraBold, Ink, Display, spacing = 0.04.em)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(picked)
-                .border(1.dp, Hairline, RoundedCornerShape(12.dp))
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(12.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red
-                        )
-                    )
-                )
-        )
-        XRange(hue, { hue = it }, 0f..360f)
-        XRange(sat, { sat = it }, 0f..100f)
-        XRange(bright, { bright = it }, 0f..100f)
         XRow {
-            RowTitle("Hex", Modifier.weight(1f))
-            RowValue(pickedHex)
+            XText("ACCENT", 17.sp, FontWeight.ExtraBold, Ink, Display, spacing = 0.04.em, modifier = Modifier.weight(1f))
+            Box(
+                Modifier
+                    .size(width = 64.dp, height = 28.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(picked)
+                    .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+            )
         }
+        ColorWheel(
+            hue = hue,
+            sat = sat,
+            bright = bright,
+            picked = picked,
+            onChange = { h, s -> typing = false; hue = h; sat = s },
+            modifier = Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.82f).aspectRatio(1f)
+        )
+        BrightnessBar(
+            value = bright,
+            full = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, 1f))),
+            onChange = { typing = false; bright = it }
+        )
         XInput(
-            hexField,
+            shownHex,
             {
+                typing = true
                 hexField = it.uppercase().filter { c -> c.isDigit() || c in 'A'..'F' }.take(6)
-                hexField.toLongOrNull(16)?.let { value ->
-                    val hsv = FloatArray(3)
-                    android.graphics.Color.colorToHSV(0xFF000000.toInt() or value.toInt(), hsv)
-                    hue = hsv[0]
-                    sat = hsv[1] * 100f
-                    bright = hsv[2] * 100f
+                if (hexField.length == 6) {
+                    hexField.toLongOrNull(16)?.let { value ->
+                        val hsv = FloatArray(3)
+                        android.graphics.Color.colorToHSV(0xFF000000.toInt() or value.toInt(), hsv)
+                        hue = hsv[0]
+                        sat = hsv[1]
+                        bright = hsv[2]
+                    }
                 }
             },
             "RRGGBB"
@@ -1582,6 +1598,94 @@ private fun AccentPickerSheet(current: String, onApply: (String) -> Unit, onClos
             XButton("Cancel", ButtonKind.Outline, Modifier.weight(1f), onClick = onClose)
             XButton("Apply", ButtonKind.Primary, Modifier.weight(1f)) { onApply(pickedHex) }
         }
+    }
+}
+
+private fun Modifier.dragPoint(onPoint: (Offset, IntSize) -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            onPoint(down.position, size)
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull() ?: break
+                if (!change.pressed) break
+                change.consume()
+                onPoint(change.position, size)
+            }
+        }
+    }
+
+@Composable
+private fun ColorWheel(
+    hue: Float,
+    sat: Float,
+    bright: Float,
+    picked: Color,
+    onChange: (Float, Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val latest by rememberUpdatedState(onChange)
+    Canvas(
+        modifier.dragPoint { pos, size ->
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val dx = pos.x - cx
+            val dy = pos.y - cy
+            val radius = minOf(cx, cy)
+            val s = (kotlin.math.sqrt(dx * dx + dy * dy) / radius).coerceIn(0f, 1f)
+            val h = ((Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()).toFloat()) + 360f) % 360f
+            latest(h, s)
+        }
+    ) {
+        val radius = size.minDimension / 2f
+        val c = center
+        drawCircle(
+            brush = Brush.sweepGradient(
+                listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red),
+                c
+            ),
+            radius = radius, center = c
+        )
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), c, radius),
+            radius = radius, center = c
+        )
+        drawCircle(Color.Black.copy(alpha = 1f - bright), radius = radius, center = c)
+        drawCircle(Color.White.copy(alpha = 0.18f), radius = radius, center = c, style = Stroke(1.dp.toPx()))
+        val a = Math.toRadians(hue.toDouble())
+        val t = Offset(c.x + (kotlin.math.cos(a) * sat * radius).toFloat(), c.y + (kotlin.math.sin(a) * sat * radius).toFloat())
+        drawCircle(Color.Black.copy(alpha = 0.35f), radius = 13.dp.toPx(), center = t)
+        drawCircle(Color.White, radius = 12.dp.toPx(), center = t)
+        drawCircle(picked, radius = 9.dp.toPx(), center = t)
+    }
+}
+
+@Composable
+private fun BrightnessBar(value: Float, full: Color, onChange: (Float) -> Unit) {
+    val latest by rememberUpdatedState(onChange)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .dragPoint { pos, size -> latest((pos.x / size.width).coerceIn(0f, 1f)) }
+    ) {
+        val h = 14.dp.toPx()
+        val top = (size.height - h) / 2f
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(Color.Black, full)),
+            topLeft = Offset(0f, top), size = Size(size.width, h),
+            cornerRadius = CornerRadius(h / 2f)
+        )
+        drawRoundRect(
+            Color.White.copy(alpha = 0.18f), Offset(0f, top), Size(size.width, h),
+            CornerRadius(h / 2f), style = Stroke(1.dp.toPx())
+        )
+        val x = (size.width * value).coerceIn(h / 2f, size.width - h / 2f)
+        drawCircle(Color.Black.copy(alpha = 0.35f), radius = 13.dp.toPx(), center = Offset(x, size.height / 2f))
+        drawCircle(Color.White, radius = 12.dp.toPx(), center = Offset(x, size.height / 2f))
+        drawCircle(Color.Black.copy(alpha = value), radius = 9.dp.toPx(), center = Offset(x, size.height / 2f))
+        drawCircle(full.copy(alpha = value), radius = 9.dp.toPx(), center = Offset(x, size.height / 2f))
     }
 }
 

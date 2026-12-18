@@ -236,7 +236,7 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
             .drawBehind {
                 val pillW = if (pill.width > 0) pill.width.toFloat() else 68.dp.toPx()
                 val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
-                drawPath(notchedCardPath(size, corners, mapOf(NotchCorner.TopEnd to Size(pillW, pillH))), Dark1)
+                drawPath(notchedCardPath(size, corners, mapOf(NotchCorner.TopEnd to NotchSpec(Size(pillW, pillH)))), Dark1)
             }
     ) {
         Column(
@@ -251,14 +251,14 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
                 .onSizeChanged { pill = it }
                 .tap(source, 0.95f, onClear)
                 .height(36.dp)
-                .clip(NotchButtonShape)
-                .background(if (pressed) Color.White else Dark2)
+                .clip(NotchButtonShape(NotchCorner.TopEnd, corners))
+                .background(if (pressed) LocalAccent.current else Dark2)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
         ) {
             Label(
                 "Clear", Mono, 11.2.sp, FontWeight.Medium,
-                if (pressed) Color.Black else InkLight, spacing = 0.02.em
+                if (pressed) onAccent(LocalAccent.current) else InkLight, spacing = 0.02.em
             )
         }
     }
@@ -289,7 +289,7 @@ private fun ItemRow(
         inCard -> Dark1
         else -> Dark2
     }
-    val thumbInk = if (active) Color.White else InkLight
+    val thumbInk = if (active) accent else InkLight
 
     Row(
         Modifier
@@ -335,7 +335,7 @@ private fun Heading(text: String, size: TextUnit) {
 private fun SectionHeader(title: String, size: TextUnit, link: String?, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val ink = if (pressed) Color.White else Muted
+    val ink = if (pressed) LocalAccent.current else Muted
 
     Row(
         Modifier.fillMaxWidth(),
@@ -360,7 +360,7 @@ private fun SectionHeader(title: String, size: TextUnit, link: String?, onClick:
 private fun JumpButton(onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val ink = if (pressed) Color.White else InkLight
+    val ink = if (pressed) LocalAccent.current else InkLight
 
     Row(
         Modifier

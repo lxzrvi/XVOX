@@ -489,8 +489,9 @@ private fun HeaderAction(text: String, glyph: Glyph, onClick: () -> Unit) {
 private fun OpenAll(onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val bg by animateColorAsState(if (pressed) Color.White else Dark1, tween(160), label = "bg")
-    val ink by animateColorAsState(if (pressed) Color.Black else InkLight, tween(160), label = "ink")
+    val accent = LocalAccent.current
+    val bg by animateColorAsState(if (pressed) accent else Dark1, tween(160), label = "bg")
+    val ink by animateColorAsState(if (pressed) onAccent(accent) else InkLight, tween(160), label = "ink")
     Row(
         Modifier
             .tap(source, 0.96f, onClick = onClick)
@@ -544,10 +545,10 @@ internal fun StepButton(glyph: Glyph, enabled: Boolean, onClick: () -> Unit) {
             .size(28.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.3f }
             .clip(RoundedCornerShape(8.dp))
-            .background(if (pressed) Color.White else Dark2),
+            .background(if (pressed) LocalAccent.current else Dark2),
         contentAlignment = Alignment.Center
     ) {
-        Icon(glyph, if (pressed) Color.Black else InkLight)
+        Icon(glyph, if (pressed) onAccent(LocalAccent.current) else InkLight)
     }
 }
 
@@ -568,9 +569,9 @@ private fun NotchedCard(
     val cardRadius = 24.dp
     val corner = if (topRight) NotchCorner.TopEnd else NotchCorner.BottomEnd
     val pillBg by animateColorAsState(
-        if (pillActive) Color.White else theme.fill, tween(180, easing = EaseSpring), label = "pill"
+        if (pillActive) LocalAccent.current else theme.fill, tween(180, easing = EaseSpring), label = "pill"
     )
-    val pillInk = if (pillActive) Color.Black else theme.ink
+    val pillInk = if (pillActive) onAccent(LocalAccent.current) else theme.ink
 
     Box(
         Modifier
@@ -582,7 +583,7 @@ private fun NotchedCard(
             Modifier.matchParentSize().drawBehind {
                 val pillW = if (pill.width > 0) pill.width.toFloat() else 68.dp.toPx()
                 val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
-                drawPath(notchedCardPath(size, cardRadius, mapOf(corner to Size(pillW, pillH))), theme.fill)
+                drawPath(notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH)))), theme.fill)
             }
         )
         Column(
@@ -604,7 +605,7 @@ private fun NotchedCard(
                 .tap(pressedScale = 0.95f, onClick = onPill)
                 .height(36.dp)
                 .widthIn(min = 36.dp)
-                .clip(NotchButtonShape)
+                .clip(NotchButtonShape(corner, cardRadius))
                 .background(pillBg)
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center
@@ -670,7 +671,7 @@ private fun SongRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(Modifier.width(22.dp)) {
-            if (playing) EqBars(Color.White)
+            if (playing) EqBars(LocalAccent.current)
             else Label(pad(n), Mono, 11.52.sp, FontWeight.Medium, Muted)
         }
         Cover(n + 1, playing) { ink -> if (!playing) Icon(Glyph.Disc, ink, 16.dp) }
@@ -682,14 +683,15 @@ private fun SongRow(
 @Composable
 private fun Cover(seed: Int, playing: Boolean, content: @Composable (Color) -> Unit) {
     val (paletteBg, paletteInk) = Palettes[seed % Palettes.size]
+    val accent = LocalAccent.current
     val bg by animateColorAsState(
-        if (playing) Color.White else paletteBg, tween(200, easing = EaseSpring), label = "cover"
+        if (playing) accent else paletteBg, tween(200, easing = EaseSpring), label = "cover"
     )
     Box(
         Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(bg),
         contentAlignment = Alignment.Center
     ) {
-        content(if (playing) Color.Black else paletteInk)
+        content(if (playing) onAccent(accent) else paletteInk)
     }
 }
 
@@ -699,7 +701,7 @@ private fun SongInfo(name: String, artist: String, playing: Boolean, modifier: M
         Label(
             name, Sans, 13.76.sp,
             if (playing) FontWeight.Bold else FontWeight.Medium,
-            if (playing) Color.White else InkLight, lineHeight = 1.25.em
+            if (playing) LocalAccent.current else InkLight, lineHeight = 1.25.em
         )
         Label(artist, Sans, 11.52.sp, FontWeight.Normal, Muted, lineHeight = 1.25.em)
     }
@@ -714,10 +716,10 @@ private fun SongActions(duration: String, playing: Boolean, moreActive: Boolean,
         Label(
             duration, Mono, 11.52.sp,
             if (playing) FontWeight.SemiBold else FontWeight.Normal,
-            if (playing) Color.White else Muted
+            if (playing) LocalAccent.current else Muted
         )
         Box(Modifier.tap(pressedScale = 0.92f, onClick = onMore).padding(4.dp)) {
-            Icon(Glyph.More, if (moreActive) Color.White else Muted)
+            Icon(Glyph.More, if (moreActive) LocalAccent.current else Muted)
         }
     }
 }

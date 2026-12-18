@@ -51,23 +51,47 @@ internal fun rowPadOf(key: String) = when (key) {
 
 internal fun appBgOf(surface: String): Color = Color(0xFF000000)
 
+internal val SurfacesDark = listOf("OLED Black", "Pitch Dark", "Studio Grey")
+internal val SurfacesLight = listOf("Pure White", "Soft White", "Paper Grey")
+
+internal fun surfaceOptions(light: Boolean) = if (light) SurfacesLight else SurfacesDark
+
+private fun surfaceIndex(name: String): Int =
+    SurfacesDark.indexOf(name).takeIf { it >= 0 } ?: SurfacesLight.indexOf(name).coerceAtLeast(0)
+
+internal fun surfaceFor(name: String, light: Boolean): String = surfaceOptions(light)[surfaceIndex(name)]
+
+internal fun surfaceLevel(name: String, light: Boolean): Float =
+    (if (light) listOf(0f, 9f, 20f) else listOf(0f, 10f, 22f))[surfaceIndex(name)]
+
+internal fun surfaceColor(name: String, light: Boolean): Color {
+    val level = surfaceLevel(name, light) / 255f
+    val v = if (light) 1f - level else level
+    return Color(v, v, v)
+}
+
 internal val AccentPresets = listOf(
     "Frost" to Color(0xFFE6E6E6),
-    "Pure" to Color(0xFFFFFFFF),
-    "Silver" to Color(0xFFBDBDBD),
     "Blue" to Color(0xFF60A5FA),
     "Violet" to Color(0xFFA78BFA),
     "Pink" to Color(0xFFF472B6),
-    "Red" to Color(0xFFF87171),
     "Orange" to Color(0xFFFB923C),
-    "Amber" to Color(0xFFFBBF24),
     "Green" to Color(0xFF4ADE80),
     "Teal" to Color(0xFF2DD4BF)
+)
+
+private val LegacyAccents = mapOf(
+    "Pure" to Color(0xFFFFFFFF),
+    "Silver" to Color(0xFFBDBDBD),
+    "Red" to Color(0xFFF87171),
+    "Amber" to Color(0xFFFBBF24)
 )
 
 internal fun accentOf(key: String): Color {
     if (key.startsWith("#")) {
         key.drop(1).toLongOrNull(16)?.let { return Color(0xFF000000 or it) }
     }
-    return AccentPresets.firstOrNull { it.first == key }?.second ?: Color(0xFFE6E6E6)
+    return AccentPresets.firstOrNull { it.first == key }?.second
+        ?: LegacyAccents[key]
+        ?: Color(0xFFE6E6E6)
 }

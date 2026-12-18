@@ -1,5 +1,10 @@
 package com.xvox.music.prototype
 
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.ui.draw.clipToBounds
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
@@ -653,8 +658,7 @@ private fun LibraryCardUnit(
     val density = LocalDensity.current
     val corners = minOf(LocalCorners.current, 22.dp)
     val accent = LocalAccent.current
-    var itemsVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(isExpanded) { itemsVisible = isExpanded }
+    val itemsVisible = isExpanded
     val buttonCorner = if (category.variant == NotchVariant.TR_BL) NotchCorner.TopEnd else NotchCorner.TopStart
     val pillCorner = if (category.variant == NotchVariant.TR_BL) NotchCorner.BottomStart else NotchCorner.BottomEnd
     var cornerBtnSize by remember { mutableStateOf(IntSize(0, 0)) }
@@ -748,23 +752,29 @@ private fun LibraryCardUnit(
                     else Modifier
                 )
                 .clickable(interactionSource = cardInteraction, indication = null, onClick = onCardClick)
+                .clipToBounds()
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val corner = corners
                 val notches = buildMap {
                     put(
                         pillCorner,
-                        Size(
-                            countPillSize.width.toFloat().coerceAtLeast(86.dp.toPx()),
-                            countPillSize.height.toFloat().coerceAtLeast(44.dp.toPx())
+                        NotchSpec(
+                            Size(
+                                countPillSize.width.toFloat().coerceAtLeast(86.dp.toPx()),
+                                countPillSize.height.toFloat().coerceAtLeast(44.dp.toPx())
+                            ),
+                            roundInner = isShareMode
                         )
                     )
                     if (category.hasCornerAction) {
                         put(
                             buttonCorner,
-                            Size(
-                                cornerBtnSize.width.toFloat().coerceAtLeast(44.dp.toPx()),
-                                cornerBtnSize.height.toFloat().coerceAtLeast(44.dp.toPx())
+                            NotchSpec(
+                                Size(
+                                    cornerBtnSize.width.toFloat().coerceAtLeast(44.dp.toPx()),
+                                    cornerBtnSize.height.toFloat().coerceAtLeast(44.dp.toPx())
+                                )
                             )
                         )
                     }
@@ -798,8 +808,8 @@ private fun LibraryCardUnit(
 
                 AnimatedVisibility(
                     visible = isExpanded,
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(160))
+                    enter = fadeIn(tween(240)),
+                    exit = fadeOut(tween(140))
                 ) {
                     Column(
                         modifier = Modifier
@@ -888,7 +898,7 @@ private fun LibraryCardUnit(
                         .height(44.dp)
                         .widthIn(min = 44.dp)
                         .onSizeChanged { cornerBtnSize = it }
-                        .clip(NotchButtonShape)
+                        .clip(NotchButtonShape(buttonCorner, corners))
                         .background(btnBg)
                         .clickable(onClick = onCornerClick)
                         .padding(horizontal = 14.dp),
@@ -970,36 +980,69 @@ private fun LibraryCardUnit(
                 label = "pillInk"
             )
 
+            val pillAtStart = category.variant == NotchVariant.TR_BL
+            val closeBtn: @Composable () -> Unit = {
+                AnimatedVisibility(
+                    visible = isShareMode,
+                    enter = fadeIn(tween(200)) + expandHorizontally(tween(260, easing = EaseSpring)),
+                    exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200, easing = EaseSpring))
+                ) {
+                    Box(
+                        modifier = Modifier.padding(
+                            start = if (pillAtStart) NotchGap else 0.dp,
+                            end = if (pillAtStart) 0.dp else NotchGap
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(category.theme.fill)
+                                .clickable(onClick = onCountPillClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Close share", tint = category.theme.ink, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
-                    .align(if (category.variant == NotchVariant.TR_BL) Alignment.BottomStart else Alignment.BottomEnd)
-                    .height(44.dp)
-                    .onSizeChanged { countPillSize = it }
-                    .clip(NotchButtonShape)
-                    .background(pillBg)
-                    .clickable(onClick = onCountPillClick)
-                    .padding(horizontal = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    .align(if (pillAtStart) Alignment.BottomStart else Alignment.BottomEnd)
+                    .onSizeChanged { countPillSize = it },
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isShareMode) {
-                    Icon(Icons.Outlined.Share, contentDescription = null, tint = pillInk, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = "Share",
-                        color = pillInk,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                } else {
-                    Text(
-                        text = "${items.size} ${category.unitLabel}",
-                        color = pillInk,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace
-                    )
+                if (!pillAtStart) closeBtn()
+                Row(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(NotchButtonShape(pillCorner, corners))
+                        .background(pillBg)
+                        .clickable(onClick = onCountPillClick)
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    if (isShareMode) {
+                        Icon(Icons.Outlined.Share, contentDescription = null, tint = pillInk, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = "Share",
+                            color = pillInk,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    } else {
+                        Text(
+                            text = "${items.size} ${category.unitLabel}",
+                            color = pillInk,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
+                if (pillAtStart) closeBtn()
             }
         }
     }
@@ -1080,14 +1123,14 @@ private fun InlineAddForm(
             modifier = Modifier
                 .height(34.dp)
                 .clip(RoundedCornerShape(corners))
-                .background(theme.submitBg)
+                .background(LocalAccent.current)
                 .clickable {
                     if (title.isNotBlank()) onSave(title.trim(), sub.trim())
                 }
                 .padding(horizontal = 13.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text("Save", color = theme.submitInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Save", color = onAccent(LocalAccent.current), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -1099,16 +1142,7 @@ private fun RevealItem(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(visible) {
-        if (visible) {
-            shown = false
-            delay(90L + index * 40L)
-            shown = true
-        } else {
-            shown = false
-        }
-    }
+    val shown = visible
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(280, easing = EaseSpring), label = "revealAlpha")
     val blur by animateFloatAsState(if (shown) 0f else 10f, tween(320, easing = EaseSpring), label = "revealBlur")
     val shift by animateFloatAsState(if (shown) 0f else 8f, tween(300, easing = EaseSpring), label = "revealShift")
@@ -1154,11 +1188,11 @@ private fun CleanLibraryRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .background(if (isPlaying) theme.squircleActiveBg else theme.squircleBg),
+                .background(if (isPlaying) LocalAccent.current else theme.squircleBg),
             contentAlignment = Alignment.Center
         ) {
             if (isPlaying) {
-                EqualizerBars(color = theme.squircleActiveInk)
+                EqualizerBars(color = onAccent(LocalAccent.current))
             } else {
                 Icon(glyph, contentDescription = null, tint = theme.squircleInk, modifier = Modifier.size(16.dp))
             }

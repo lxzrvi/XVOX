@@ -1,5 +1,11 @@
 package com.xvox.music.prototype
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.ui.text.font.Font
+import com.xvox.setup.R
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,7 +77,8 @@ private val SurfaceDark2 = Color(0xFF181818)
 private val SurfaceDarkHover = Color(0xFF222222)
 private val InkLight = Color(0xFFF4F4F4)
 private val InkMuted = Color(0xFF8A8A8A)
-private val CardStroke = Color(0xFF2C2C2C)
+private val CardFill = Color(0xFF161616)
+private val Display = FontFamily(Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold))
 
 private val EaseSpring = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private val EaseSnappy = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -79,7 +86,8 @@ private val EaseSnappy = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 @Composable
 fun XvoxProfileMorphScreen(
     initialName: String = "Alex Rivera",
-    initialPhotoUri: Uri? = null
+    initialPhotoUri: Uri? = null,
+    hidden: Boolean = false
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -122,17 +130,13 @@ fun XvoxProfileMorphScreen(
     }
 
     val baseCardHeight = 174.dp
-    var innerContentHeightPx by remember { mutableStateOf(0) }
-    val targetCardHeight = if (isFeedbackOpen && innerContentHeightPx > 0) {
-        maxOf(baseCardHeight, with(density) { innerContentHeightPx.toDp() })
-    } else {
-        baseCardHeight
-    }
-    val animatedCardHeight by animateDpAsState(
-        targetValue = targetCardHeight,
-        animationSpec = tween(durationMillis = 280, easing = EaseSpring),
-        label = "cardHeight"
+    val cardRadius = LocalCorners.current
+    val hideAlpha by animateFloatAsState(
+        targetValue = if (hidden) 0f else 1f,
+        animationSpec = tween(180),
+        label = "profileHide"
     )
+    val bodyFont = LocalBodyFont.current
 
     val anchorTop = 15.dp
     val anchorRight = 20.dp
@@ -256,11 +260,16 @@ fun XvoxProfileMorphScreen(
         }
     }
 
+    LaunchedEffect(hidden) {
+        if (hidden) setCardOpenState(false)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding()
             .imePadding()
+            .graphicsLayer { alpha = hideAlpha }
     ) {
         if (isOpen) {
             Box(
@@ -280,7 +289,7 @@ fun XvoxProfileMorphScreen(
                 .align(Alignment.TopEnd)
                 .padding(top = anchorTop, end = anchorRight)
                 .width(cardWidth)
-                .height(animatedCardHeight)
+                .heightIn(min = baseCardHeight)
                 .graphicsLayer {
                     val widthPx = size.width
                     val circleHalfPx = (circleSize / 2).toPx()
@@ -300,27 +309,18 @@ fun XvoxProfileMorphScreen(
                     } else Modifier
                 )
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val path = buildNotchedCardPath(
-                    width = size.width,
-                    height = size.height,
-                    density = density.density,
-                    circleHalf = (circleSize / 2).toPx(),
-                    gap = 4.dp.toPx()
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val path = notchedCardPath(
+                    size,
+                    cardRadius,
+                    mapOf(NotchCorner.TopEnd to NotchSpec(Size(circleSize.toPx(), circleSize.toPx())))
                 )
-                drawPath(path = path, color = SurfaceDark1)
-                drawPath(
-                    path = path,
-                    color = CardStroke,
-                    style = Stroke(width = 1.25.dp.toPx(), join = StrokeJoin.Round)
-                )
+                drawPath(path = path, color = CardFill)
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .wrapContentHeight(Alignment.Top, unbounded = true)
-                    .onSizeChanged { innerContentHeightPx = it.height }
                     .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -335,13 +335,13 @@ fun XvoxProfileMorphScreen(
                             Text(
                                 text = userName.uppercase(),
                                 color = InkLight,
-                                fontSize = 22.sp,
+                                fontSize = 27.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontFamily = FontFamily.SansSerif,
-                                letterSpacing = 0.5.sp,
+                                fontFamily = Display,
+                                letterSpacing = 0.81.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                lineHeight = 23.sp
+                                lineHeight = 28.sp
                             )
                         } else {
                             BasicTextField(
@@ -354,7 +354,7 @@ fun XvoxProfileMorphScreen(
                                     color = InkLight,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
-                                    fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
+                                    fontFamily = bodyFont
                                 ),
                                 cursorBrush = SolidColor(InkLight),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -363,8 +363,7 @@ fun XvoxProfileMorphScreen(
                                     .fillMaxWidth()
                                     .focusRequester(nameFocusRequester)
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(SurfaceDark2)
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(9.dp))
+                                    .background(Color.White.copy(alpha = 0.07f))
                                     .padding(horizontal = 8.dp, vertical = 5.dp)
                             )
                         }
@@ -432,8 +431,10 @@ fun XvoxProfileMorphScreen(
 
                     AnimatedVisibility(
                         visible = isFeedbackOpen,
-                        enter = fadeIn(tween(240, easing = EaseSpring)),
-                        exit = fadeOut(tween(180, easing = FastOutSlowInEasing))
+                        enter = expandVertically(tween(300, easing = EaseSpring), Alignment.Top) +
+                            fadeIn(tween(300, easing = EaseSpring)),
+                        exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing), Alignment.Top) +
+                            fadeOut(tween(200, easing = FastOutSlowInEasing))
                     ) {
                         Row(
                             modifier = Modifier
@@ -447,8 +448,8 @@ fun XvoxProfileMorphScreen(
                                     .weight(1f)
                                     .heightIn(min = 36.dp, max = 300.dp)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(SurfaceDark2)
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                    .background(Color.White.copy(alpha = 0.07f))
+                                    .animateContentSize(tween(160))
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
@@ -456,7 +457,8 @@ fun XvoxProfileMorphScreen(
                                     Text(
                                         text = "Write feedback...",
                                         color = InkMuted,
-                                        fontSize = 13.sp
+                                        fontSize = 13.sp,
+                                        fontFamily = bodyFont
                                     )
                                 }
                                 BasicTextField(
@@ -465,7 +467,8 @@ fun XvoxProfileMorphScreen(
                                     textStyle = TextStyle(
                                         color = InkLight,
                                         fontSize = 13.sp,
-                                        lineHeight = 17.sp
+                                        lineHeight = 17.sp,
+                                        fontFamily = bodyFont
                                     ),
                                     cursorBrush = SolidColor(InkLight),
                                     maxLines = 8,
@@ -511,16 +514,14 @@ fun XvoxProfileMorphScreen(
                 .padding(top = anchorTop, end = anchorRight)
                 .size(circleSize)
         ) {
-            val borderColor = if (isEditing) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f)
-            val bgColor = if (isEditing) SurfaceDarkHover else SurfaceDark2
+            val bgColor = CardFill
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
                     .background(bgColor)
-                    .border(1.dp, borderColor, CircleShape)
-                    .clickable {
+                    .clickable(enabled = !hidden) {
                         if (isOpen && isEditing) {
                             photoPickerLauncher.launch("image/*")
                         } else {
@@ -675,7 +676,7 @@ private fun ProfileMenuItem(
             .fillMaxWidth()
             .height(32.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isSelected) SurfaceDark2 else Color.Transparent)
+            .background(if (isSelected) Color.White.copy(alpha = 0.07f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -696,6 +697,7 @@ private fun ProfileMenuItem(
                 color = if (isSelected) Color.White else InkLight.copy(alpha = 0.88f),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
+                fontFamily = LocalBodyFont.current,
                 letterSpacing = (-0.1).sp
             )
         }
@@ -708,92 +710,5 @@ private fun ProfileMenuItem(
                 .size(16.dp)
                 .rotate(chevronRotation)
         )
-    }
-}
-
-private fun buildNotchedCardPath(width: Float, height: Float, density: Float, circleHalf: Float, gap: Float): Path {
-    val w = maxOf(180f * density, width)
-    val h = maxOf(140f * density, height)
-
-    val r = 34f * density
-    val cx = w - circleHalf
-    val cy = circleHalf
-    val R = circleHalf + gap
-    val lip = 16f * density
-
-    val dyTop = cy - lip
-    val dxTop = sqrt((R + lip).pow(2) - dyTop.pow(2))
-    val xLipTop = cx - dxTop
-
-    val t1 = R / (R + lip)
-    val p1x = cx + t1 * (xLipTop - cx)
-    val p1y = cy + t1 * (lip - cy)
-
-    val dxRight = (w - lip) - cx
-    val dyRight = sqrt((R + lip).pow(2) - dxRight.pow(2))
-    val yLipRight = cy + dyRight
-
-    val p2x = cx + t1 * ((w - lip) - cx)
-    val p2y = cy + t1 * (yLipRight - cy)
-
-    fun angleDeg(centerX: Float, centerY: Float, px: Float, py: Float): Float {
-        return (atan2(py - centerY, px - centerX) * 180.0 / PI).toFloat()
-    }
-
-    fun sweepDeg(from: Float, to: Float, clockwise: Boolean): Float {
-        var diff = to - from
-        if (clockwise) {
-            while (diff < 0f) diff += 360f
-        } else {
-            while (diff > 0f) diff -= 360f
-        }
-        return diff
-    }
-
-    val lip1Cx = xLipTop
-    val lip1Cy = lip
-    val lip1Start = angleDeg(lip1Cx, lip1Cy, xLipTop, 0f)
-    val lip1End = angleDeg(lip1Cx, lip1Cy, p1x, p1y)
-
-    val notchStart = angleDeg(cx, cy, p1x, p1y)
-    val notchEnd = angleDeg(cx, cy, p2x, p2y)
-
-    val lip2Cx = w - lip
-    val lip2Cy = yLipRight
-    val lip2Start = angleDeg(lip2Cx, lip2Cy, p2x, p2y)
-    val lip2End = angleDeg(lip2Cx, lip2Cy, w, yLipRight)
-
-    return Path().apply {
-        moveTo(r, 0f)
-        lineTo(xLipTop, 0f)
-
-        arcTo(
-            rect = Rect(lip1Cx - lip, lip1Cy - lip, lip1Cx + lip, lip1Cy + lip),
-            startAngleDegrees = lip1Start,
-            sweepAngleDegrees = sweepDeg(lip1Start, lip1End, clockwise = true),
-            forceMoveTo = false
-        )
-
-        arcTo(
-            rect = Rect(cx - R, cy - R, cx + R, cy + R),
-            startAngleDegrees = notchStart,
-            sweepAngleDegrees = sweepDeg(notchStart, notchEnd, clockwise = false),
-            forceMoveTo = false
-        )
-
-        arcTo(
-            rect = Rect(lip2Cx - lip, lip2Cy - lip, lip2Cx + lip, lip2Cy + lip),
-            startAngleDegrees = lip2Start,
-            sweepAngleDegrees = sweepDeg(lip2Start, lip2End, clockwise = true),
-            forceMoveTo = false
-        )
-
-        lineTo(w, h - r)
-        arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
-        lineTo(r, h)
-        arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
-        lineTo(0f, r)
-        arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
-        close()
     }
 }

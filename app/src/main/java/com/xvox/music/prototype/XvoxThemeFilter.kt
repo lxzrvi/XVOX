@@ -24,12 +24,6 @@ private fun lightnessInvert(scale: Float, offset: Float): FloatArray {
     )
 }
 
-private fun surfaceLevel(surface: String, light: Boolean): Float = when (surface) {
-    "Pitch Dark" -> if (light) 7f else 10f
-    "Studio Grey" -> if (light) 16f else 22f
-    else -> 0f
-}
-
 private fun themeMatrix(light: Boolean, surface: String): FloatArray? {
     val level = surfaceLevel(surface, light)
     val scale = (255f - level) / 255f

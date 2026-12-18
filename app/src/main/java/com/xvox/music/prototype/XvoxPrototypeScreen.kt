@@ -1,5 +1,6 @@
 package com.xvox.music.prototype
 
+import androidx.compose.ui.graphics.toArgb
 import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -233,8 +234,9 @@ fun XvoxPrototypeScreen(
     val appLight = when (settingsState.theme) {
         "Light" -> true
         "Dark" -> false
-        else -> isSystemInDarkTheme()
+        else -> !isSystemInDarkTheme()
     }
+    val surfaceName = surfaceFor(settingsState.surface, appLight)
     val baseDensity = LocalDensity.current
     val scaledDensity = Density(baseDensity.density, baseDensity.fontScale * settingsState.uiScale / 100f)
     val bodyFont = when (settingsState.bodyFont) {
@@ -243,10 +245,10 @@ fun XvoxPrototypeScreen(
         else -> fontFamily
     }
     val activity = appContext as? Activity
-    LaunchedEffect(appLight, revealed) {
+    LaunchedEffect(appLight, surfaceName, revealed) {
         if (!revealed) return@LaunchedEffect
         val window = activity?.window ?: return@LaunchedEffect
-        val barColor = if (appLight) 0xFFF4F4F4.toInt() else 0xFF000000.toInt()
+        val barColor = surfaceColor(surfaceName, appLight).toArgb()
         window.statusBarColor = barColor
         window.navigationBarColor = barColor
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -268,7 +270,7 @@ fun XvoxPrototypeScreen(
             profilePhotoUri = profilePhotoUri,
             profileName = profileName,
             onSettingsChanged = { settingsState = it },
-            surface = "OLED Black",
+            surface = surfaceName,
             prewarm = false
         )
     }
@@ -298,7 +300,7 @@ private fun XvoxScreenContent(
         if (materialYou) palette.accent else LocalAccent.current, tween(260), label = "accent"
     )
     val contrast by animateColorAsState(onAccent(accent), tween(260), label = "contrast")
-    val pillColor by animateColorAsState(palette.pill, tween(260), label = "pill")
+    val pillColor by animateColorAsState(if (materialYou) palette.pill else LocalAccent.current.copy(alpha = 0.22f), tween(260), label = "pill")
     val tint by animateColorAsState(palette.tint, tween(260), label = "tint")
 
     val grow = remember { Animatable(0f) }
@@ -338,8 +340,8 @@ private fun XvoxScreenContent(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Black)
             .xvoxTheme(LocalAppLight.current, surface)
+            .background(Black)
     ) {
         val screenWidth = maxWidth
         val screenHeight = maxHeight
@@ -354,10 +356,11 @@ private fun XvoxScreenContent(
                 scaleY = 1f - 0.03f * t
                 alpha = 1f - 0.24f * t
                 transformOrigin = TransformOrigin(0.5f, 0f)
+                blur(22.dp.toPx() * t)
             },
         ) {
             Box(
-                Modifier.fillMaxWidth().padding(top = statusTop + 16.dp).height(40.dp),
+                Modifier.fillMaxWidth().padding(top = statusTop + 15.dp).height(42.dp),
             ) {
                 val headerStyle = LocalTextStyle.current.copy(
                     fontSize = 24.sp,
@@ -370,7 +373,7 @@ private fun XvoxScreenContent(
                         "xvox",
                         style = headerStyle,
                         modifier = Modifier
-                            .padding(start = 20.dp, top = 12.dp)
+                            .padding(start = 20.dp)
                             .paddingFromBaseline(top = 28.dp)
                     )
                 }
@@ -462,9 +465,11 @@ private fun XvoxScreenContent(
             onSettle = ::settle,
         )
 
+        val profileHidden by remember { derivedStateOf { morph.value > 0.02f } }
         XvoxProfileMorphScreen(
             initialName = profileName.ifBlank { "Alex Rivera" },
             initialPhotoUri = profilePhotoUri,
+            hidden = profileHidden
         )
     }
 
@@ -546,7 +551,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modif
         modifier
             .fillMaxWidth()
             .height(46.dp)
-            .background(Color.Transparent)
+            .background(Color.White.copy(alpha = 0.07f), CircleShape)
             .border(1.dp, Hairline, CircleShape)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
