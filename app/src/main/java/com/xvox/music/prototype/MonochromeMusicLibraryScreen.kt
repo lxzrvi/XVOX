@@ -982,7 +982,7 @@ private fun LibraryCardUnit(
 
             val pillAtStart = category.variant == NotchVariant.TR_BL
             val closeBtn: @Composable () -> Unit = {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = isShareMode,
                     enter = fadeIn(tween(200)) + expandHorizontally(tween(260, easing = EaseSpring)),
                     exit = fadeOut(tween(120)) + shrinkHorizontally(tween(200, easing = EaseSpring))
