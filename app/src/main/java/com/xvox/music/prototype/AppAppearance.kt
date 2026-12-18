@@ -49,14 +49,25 @@ internal fun rowPadOf(key: String) = when (key) {
     else -> 16.dp
 }
 
-internal fun appBgOf(surface: String): Color = when (surface) {
-    "Pitch Dark" -> Color(0xFF070707)
-    "Studio Grey" -> Color(0xFF121212)
-    else -> Color(0xFF000000)
-}
+internal fun appBgOf(surface: String): Color = Color(0xFF000000)
 
-internal fun accentOf(key: String): Color = when (key) {
-    "Pure" -> Color(0xFFFFFFFF)
-    "Silver" -> Color(0xFFBDBDBD)
-    else -> Color(0xFFE6E6E6)
+internal val AccentPresets = listOf(
+    "Frost" to Color(0xFFE6E6E6),
+    "Pure" to Color(0xFFFFFFFF),
+    "Silver" to Color(0xFFBDBDBD),
+    "Blue" to Color(0xFF60A5FA),
+    "Violet" to Color(0xFFA78BFA),
+    "Pink" to Color(0xFFF472B6),
+    "Red" to Color(0xFFF87171),
+    "Orange" to Color(0xFFFB923C),
+    "Amber" to Color(0xFFFBBF24),
+    "Green" to Color(0xFF4ADE80),
+    "Teal" to Color(0xFF2DD4BF)
+)
+
+internal fun accentOf(key: String): Color {
+    if (key.startsWith("#")) {
+        key.drop(1).toLongOrNull(16)?.let { return Color(0xFF000000 or it) }
+    }
+    return AccentPresets.firstOrNull { it.first == key }?.second ?: Color(0xFFE6E6E6)
 }

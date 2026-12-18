@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -105,7 +106,16 @@ fun MusicLibraryHome() {
     val gapPx = with(LocalDensity.current) { sectionGap.toPx() }
     val scope = rememberCoroutineScope()
 
-    val order = remember { mutableStateListOf(*SectionId.values()) }
+    val context = LocalContext.current
+    val layoutStore = remember { XvoxLayoutStore(context) }
+    val order = remember {
+        mutableStateListOf<SectionId>().apply {
+            addAll(layoutStore.load("home", SectionId.values().map { it.name }).map { SectionId.valueOf(it) })
+        }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { order.map { it.name } }.collect { layoutStore.save("home", it) }
+    }
     val heights = remember { mutableStateMapOf<SectionId, Int>() }
     var reordering by remember { mutableStateOf(false) }
     var dragged by remember { mutableStateOf<SectionId?>(null) }
@@ -182,7 +192,7 @@ fun MusicLibraryHome() {
                 modifier = Modifier
                     .widthIn(max = 920.dp)
                     .fillMaxWidth()
-                    .padding(start = sidePad, end = sidePad, top = 12.dp, bottom = 192.dp),
+                    .padding(start = sidePad, end = sidePad, top = if (wide) 32.dp else 20.dp, bottom = 192.dp),
                 verticalArrangement = Arrangement.spacedBy(sectionGap)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -437,7 +447,7 @@ internal fun TopButton(
         if (active) accent else Dark1, tween(180, easing = EaseSpring), label = "bg"
     )
     val ink by animateColorAsState(
-        if (active) Color.Black else InkLight, tween(180, easing = EaseSpring), label = "ink"
+        if (active) onAccent(accent) else InkLight, tween(180, easing = EaseSpring), label = "ink"
     )
     Row(
         Modifier
@@ -555,6 +565,8 @@ private fun NotchedCard(
 ) {
     val source = remember { MutableInteractionSource() }
     var pill by remember { mutableStateOf(IntSize.Zero) }
+    val cardRadius = 24.dp
+    val corner = if (topRight) NotchCorner.TopEnd else NotchCorner.BottomEnd
     val pillBg by animateColorAsState(
         if (pillActive) Color.White else theme.fill, tween(180, easing = EaseSpring), label = "pill"
     )
@@ -570,7 +582,7 @@ private fun NotchedCard(
             Modifier.matchParentSize().drawBehind {
                 val pillW = if (pill.width > 0) pill.width.toFloat() else 68.dp.toPx()
                 val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
-                drawPath(notchedPath(size, pillW, pillH, topRight), theme.fill)
+                drawPath(notchedCardPath(size, cardRadius, mapOf(corner to Size(pillW, pillH))), theme.fill)
             }
         )
         Column(
@@ -591,7 +603,8 @@ private fun NotchedCard(
                 .onSizeChanged { pill = it }
                 .tap(pressedScale = 0.95f, onClick = onPill)
                 .height(36.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .widthIn(min = 36.dp)
+                .clip(NotchButtonShape)
                 .background(pillBg)
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center
@@ -602,44 +615,6 @@ private fun NotchedCard(
                 pillInk, spacing = 0.02.em
             )
         }
-    }
-}
-
-private fun Density.notchedPath(size: Size, pillW: Float, pillH: Float, topRight: Boolean): Path {
-    val w = size.width
-    val h = size.height
-    val gap = 7.dp.toPx()
-    val big = 24.dp.toPx()
-    val r = 14.dp.toPx()
-    val cw = minOf(w - big - r - 8.dp.toPx(), pillW + gap)
-    val ch = pillH + gap
-
-    return Path().apply {
-        moveTo(big, 0f)
-        if (topRight) {
-            lineTo(w - cw - r, 0f)
-            quadraticTo(w - cw, 0f, w - cw, r)
-            lineTo(w - cw, ch - r)
-            quadraticTo(w - cw, ch, w - cw + r, ch)
-            lineTo(w - r, ch)
-            quadraticTo(w, ch, w, ch + r)
-            lineTo(w, h - big)
-            quadraticTo(w, h, w - big, h)
-        } else {
-            lineTo(w - big, 0f)
-            quadraticTo(w, 0f, w, big)
-            lineTo(w, h - ch - r)
-            quadraticTo(w, h - ch, w - r, h - ch)
-            lineTo(w - cw + r, h - ch)
-            quadraticTo(w - cw, h - ch, w - cw, h - ch + r)
-            lineTo(w - cw, h - r)
-            quadraticTo(w - cw, h, w - cw - r, h)
-        }
-        lineTo(big, h)
-        quadraticTo(0f, h, 0f, h - big)
-        lineTo(0f, big)
-        quadraticTo(0f, 0f, big, 0f)
-        close()
     }
 }
 

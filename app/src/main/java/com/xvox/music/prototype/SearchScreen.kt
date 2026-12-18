@@ -173,7 +173,7 @@ fun SearchScreen() {
                     start = if (wide) 28.dp else 16.dp,
                     end = if (wide) 28.dp else 16.dp,
                     top = if (wide) 32.dp else 20.dp,
-                    bottom = 192.dp
+                    bottom = 266.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 ),
             verticalArrangement = Arrangement.spacedBy(sectionGap)
         ) {
@@ -236,7 +236,7 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
             .drawBehind {
                 val pillW = if (pill.width > 0) pill.width.toFloat() else 68.dp.toPx()
                 val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
-                drawPath(recentPath(size, pillW, pillH, corners.toPx(), minOf(corners, 14.dp).toPx()), Dark1)
+                drawPath(notchedCardPath(size, corners, mapOf(NotchCorner.TopEnd to Size(pillW, pillH))), Dark1)
             }
     ) {
         Column(
@@ -251,7 +251,7 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
                 .onSizeChanged { pill = it }
                 .tap(source, 0.95f, onClear)
                 .height(36.dp)
-                .clip(RoundedCornerShape(corners))
+                .clip(NotchButtonShape)
                 .background(if (pressed) Color.White else Dark2)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
@@ -261,34 +261,6 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
                 if (pressed) Color.Black else InkLight, spacing = 0.02.em
             )
         }
-    }
-}
-
-private fun Density.recentPath(size: Size, pillW: Float, pillH: Float, cornerR: Float, filletR: Float): Path {
-    val w = size.width
-    val h = size.height
-    val gap = 7.dp.toPx()
-    val topLeft = cornerR
-    val other = cornerR
-    val r = filletR
-    val cw = minOf(w - topLeft - r - 8.dp.toPx(), pillW + gap)
-    val ch = pillH + gap
-
-    return Path().apply {
-        moveTo(topLeft, 0f)
-        lineTo(w - cw - r, 0f)
-        quadraticTo(w - cw, 0f, w - cw, r)
-        lineTo(w - cw, ch - r)
-        quadraticTo(w - cw, ch, w - cw + r, ch)
-        lineTo(w - r, ch)
-        quadraticTo(w, ch, w, ch + r)
-        lineTo(w, h - other)
-        quadraticTo(w, h, w - other, h)
-        lineTo(other, h)
-        quadraticTo(0f, h, 0f, h - other)
-        lineTo(0f, topLeft)
-        quadraticTo(0f, 0f, topLeft, 0f)
-        close()
     }
 }
 
@@ -305,6 +277,7 @@ private fun ItemRow(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val accent = LocalAccent.current
+    val activeInk = onAccent(accent)
     val rowBg = when {
         active -> accent
         pressed -> DarkHover
@@ -338,14 +311,14 @@ private fun ItemRow(
             Label(
                 item.title, Sans, 13.76.sp,
                 if (active) FontWeight.Bold else FontWeight.Medium,
-                if (active) InkDark else InkLight
+                if (active) activeInk else InkLight
             )
         }
         Label(
             if (live) "LIVE" else (index + 1).toString().padStart(2, '0'),
             Mono, 11.2.sp,
             if (active) FontWeight.SemiBold else FontWeight.Normal,
-            if (active) InkDark else Muted
+            if (active) activeInk else Muted
         )
     }
 }

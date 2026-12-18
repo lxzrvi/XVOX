@@ -4,6 +4,9 @@ package com.xvox.music.prototype
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.detectTapGestures
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -265,6 +268,7 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
     var showEq by remember { mutableStateOf(false) }
     var showFeedback by remember { mutableStateOf(false) }
     var showTintPicker by remember { mutableStateOf(false) }
+    var showAccentPicker by remember { mutableStateOf(false) }
     var alert by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf("") }
 
@@ -299,8 +303,6 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
         else -> 24.dp
     }
     val bodyFont = bodyFontOf(settings.bodyFont)
-    val baseDensity = LocalDensity.current
-    val scaledDensity = Density(baseDensity.density, baseDensity.fontScale * settings.uiScale / 100f)
     val titleSize = (screenWidth * 0.038f).coerceIn(23.2f, 29.6f).sp
 
     val light = when (settings.theme) {
@@ -318,8 +320,7 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
         LocalTitleSize provides titleSize,
         LocalAppLight provides light,
         LocalAppBg provides appBg,
-        LocalAccent provides accentOf(settings.accent),
-        LocalDensity provides scaledDensity
+        LocalAccent provides accentOf(settings.accent)
     ) {
         Box(Modifier.fillMaxSize().background(appBg)) {
             Column(
@@ -334,7 +335,7 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
                     ),
                 verticalArrangement = Arrangement.spacedBy(if (wide) 26.dp else 20.dp)
             ) {
-                AppearanceCard(settings, ::update, { showTintPicker = true })
+                AppearanceCard(settings, ::update, { showTintPicker = true }, { showAccentPicker = true })
                 AudioCard(settings, ::update)
                 EqualizerCard(settings, ::update, { showEq = true })
                 PlaybackCard(settings, ::update)
@@ -364,6 +365,20 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
                         settings = settings,
                         onChange = ::update,
                         onClose = { showEq = false },
+                        wide = wide
+                    )
+                }
+            }
+
+            if (showAccentPicker) {
+                ModalLayer(onDismiss = { showAccentPicker = false }) {
+                    AccentPickerSheet(
+                        current = settings.accent,
+                        onApply = {
+                            update(settings.copy(accent = it))
+                            showAccentPicker = false
+                        },
+                        onClose = { showAccentPicker = false },
                         wide = wide
                     )
                 }
@@ -422,11 +437,12 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
         }
     }
 
-    BackHandler(enabled = showEq || showFeedback || showTintPicker || alert != null) {
+    BackHandler(enabled = showEq || showFeedback || showTintPicker || showAccentPicker || alert != null) {
         when {
             showEq -> showEq = false
             showFeedback -> showFeedback = false
             showTintPicker -> showTintPicker = false
+            showAccentPicker -> showAccentPicker = false
             else -> alert = null
         }
     }
@@ -443,15 +459,12 @@ private fun ModalLayer(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 indication = null,
                 onClick = onDismiss
             ),
-        contentAlignment = if (LocalWide.current && LocalConfiguration.current.screenWidthDp >= 640) {
-            Alignment.Center
-        } else {
-            Alignment.BottomCenter
-        }
+        contentAlignment = Alignment.Center
     ) {
         Box(
             Modifier
-                .padding(if (LocalWide.current) 24.dp else 0.dp)
+                .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 160.dp)
+                .verticalScroll(rememberScrollState())
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -609,7 +622,7 @@ private fun XButton(
         ButtonKind.Ghost -> Color.Transparent
     }
     val ink = when (kind) {
-        ButtonKind.Primary -> Color(0xFF0A0A0A)
+        ButtonKind.Primary -> onAccent(Accent)
         else -> Ink
     }
     Row(
@@ -691,7 +704,7 @@ private fun Seg3(options: List<String>, selected: String, onSelect: (String) -> 
                     XText(
                         option, 11.6.sp,
                         if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        if (active) Color(0xFF0A0A0A) else Muted
+                        if (active) onAccent(Accent) else Muted
                     )
                 }
             }
@@ -714,7 +727,7 @@ private fun Pill3(options: List<String>, selected: String, onSelect: (String) ->
                 XText(
                     option, 11.6.sp,
                     if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    if (active) Color(0xFF0A0A0A) else Muted
+                    if (active) onAccent(Accent) else Muted
                 )
             }
         }
@@ -749,7 +762,7 @@ private fun XSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
                 .padding(3.dp)
                 .size(18.dp)
                 .clip(CircleShape)
-                .background(if (checked) Color(0xFF0A0A0A) else Ink)
+                .background(if (checked) onAccent(Accent) else Ink)
         )
     }
 }
@@ -783,7 +796,7 @@ private fun XCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         if (checked) {
-            XIcon(XGlyph.CHECK, Color(0xFF0A0A0A), 12.dp)
+            XIcon(XGlyph.CHECK, onAccent(Accent), 12.dp)
         }
     }
 }
@@ -805,17 +818,12 @@ private fun XRange(
             .fillMaxWidth()
             .height(28.dp)
             .onSizeChanged { width = it.width }
-            .pointerInput(range) {
+            .pointerInput(range, steps) {
+                detectTapGestures { pos -> seekValue(pos.x, width, range, steps, onChange) }
+            }
+            .pointerInput(range, steps) {
                 detectHorizontalDragGestures { change, _ ->
-                    val f = (change.position.x / width).coerceIn(0f, 1f)
-                    val raw = range.start + f * (range.endInclusive - range.start)
-                    val stepped = if (steps > 0) {
-                        val stepSize = (range.endInclusive - range.start) / steps
-                        range.start + ((raw - range.start) / stepSize).roundToInt() * stepSize
-                    } else {
-                        raw
-                    }
-                    onChange(stepped.coerceIn(range.start, range.endInclusive))
+                    seekValue(change.position.x, width, range, steps, onChange)
                 }
             }
             .drawWithCache {
@@ -841,6 +849,24 @@ private fun XRange(
                 }
             }
     )
+}
+
+private fun seekValue(
+    x: Float,
+    width: Int,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onChange: (Float) -> Unit
+) {
+    val f = (x / width).coerceIn(0f, 1f)
+    val raw = range.start + f * (range.endInclusive - range.start)
+    val stepped = if (steps > 0) {
+        val stepSize = (range.endInclusive - range.start) / steps
+        range.start + ((raw - range.start) / stepSize).roundToInt() * stepSize
+    } else {
+        raw
+    }
+    onChange(stepped.coerceIn(range.start, range.endInclusive))
 }
 
 @Composable
@@ -905,7 +931,7 @@ private fun XSelect(options: List<String>, selected: String, onSelect: (String) 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            XText(selected, 11.8.sp, FontWeight.Medium, Ink)
+            XText(selected, 11.8.sp, FontWeight.Medium, if (open) onAccent(Accent) else Ink)
             XIcon(XGlyph.Chevron, Muted, 12.dp)
         }
         if (open) {
@@ -915,6 +941,7 @@ private fun XSelect(options: List<String>, selected: String, onSelect: (String) 
             ) {
                 Column(
                     Modifier
+                        .xvoxTheme(LocalAppLight.current, "OLED Black")
                         .clip(RoundedCornerShape(12.dp))
                         .background(Surface2)
                         .border(1.dp, Hairline, RoundedCornerShape(12.dp))
@@ -985,11 +1012,11 @@ private fun ToggleTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        XIcon(icon, if (active) Color(0xFF0A0A0A) else Muted, 17.dp)
+        XIcon(icon, if (active) onAccent(Accent) else Muted, 17.dp)
         XText(
             label, 11.2.sp,
             if (active) FontWeight.SemiBold else FontWeight.Medium,
-            if (active) Color(0xFF0A0A0A) else Muted
+            if (active) onAccent(Accent) else Muted
         )
     }
 }
@@ -1011,7 +1038,8 @@ private fun XIcon(glyph: XGlyph, tint: Color, iconSize: Dp = 16.dp) {
 private fun AppearanceCard(
     settings: XvoxSettings,
     update: (XvoxSettings) -> Unit,
-    onTintPicker: () -> Unit
+    onTintPicker: () -> Unit,
+    onPickAccent: () -> Unit
 ) {
     XCard("Appearance", XGlyph.Moon, topAppearance = true) {
         SectionLabel("Theme")
@@ -1023,8 +1051,20 @@ private fun AppearanceCard(
             update(settings.copy(surface = it))
         }
         SectionLabel("Accent")
-        Pill3(listOf("Frost", "Pure", "Silver"), settings.accent) {
-            update(settings.copy(accent = it))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AccentPresets.forEach { (name, color) ->
+                Squircle(
+                    color,
+                    selected = settings.accent == name,
+                    onClick = { update(settings.copy(accent = name)) }
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().xPress(onClick = onPickAccent)) {
+            XRow {
+                RowTitle("Custom color", Modifier.weight(1f))
+                RowValue("Pick karo")
+            }
         }
         SectionLabel("Corners")
         Pill3(listOf("Squircle", "Soft", "Sharp"), settings.corners) {
@@ -1220,7 +1260,7 @@ private fun ScannerCard(
                 ) {
                     XText(
                         format, 10.4.sp, FontWeight.SemiBold,
-                        if (active) Color(0xFF0A0A0A) else Muted, XvoxMono
+                        if (active) onAccent(Accent) else Muted, XvoxMono
                     )
                 }
             }
@@ -1469,6 +1509,79 @@ private fun TintPickerSheet(
             }
         }
         XButton("Close", ButtonKind.Outline, Modifier.fillMaxWidth(), onClick = onClose)
+    }
+}
+
+@Composable
+private fun AccentPickerSheet(current: String, onApply: (String) -> Unit, onClose: () -> Unit, wide: Boolean) {
+    val shape = RoundedCornerShape(22.dp)
+    val startHsv = remember(current) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(parseHex(current).toArgb(), it) }
+    }
+    var hue by remember(current) { mutableFloatStateOf(startHsv[0]) }
+    var sat by remember(current) { mutableFloatStateOf(startHsv[1] * 100f) }
+    var bright by remember(current) { mutableFloatStateOf(startHsv[2] * 100f) }
+    var hexField by remember(current) { mutableStateOf(current.removePrefix("#").uppercase()) }
+
+    val picked = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat / 100f, bright / 100f)))
+    val pickedHex = "#" + String.format("%06X", picked.toArgb() and 0xFFFFFF)
+
+    Column(
+        Modifier
+            .then(if (wide) Modifier.widthIn(max = 420.dp) else Modifier.fillMaxWidth())
+            .clip(shape)
+            .background(Surface1)
+            .border(1.dp, Hairline, shape)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        XText("ACCENT", 17.sp, FontWeight.ExtraBold, Ink, Display, spacing = 0.04.em)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(picked)
+                .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(12.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red
+                        )
+                    )
+                )
+        )
+        XRange(hue, { hue = it }, 0f..360f)
+        XRange(sat, { sat = it }, 0f..100f)
+        XRange(bright, { bright = it }, 0f..100f)
+        XRow {
+            RowTitle("Hex", Modifier.weight(1f))
+            RowValue(pickedHex)
+        }
+        XInput(
+            hexField,
+            {
+                hexField = it.uppercase().filter { c -> c.isDigit() || c in 'A'..'F' }.take(6)
+                hexField.toLongOrNull(16)?.let { value ->
+                    val hsv = FloatArray(3)
+                    android.graphics.Color.colorToHSV(0xFF000000.toInt() or value.toInt(), hsv)
+                    hue = hsv[0]
+                    sat = hsv[1] * 100f
+                    bright = hsv[2] * 100f
+                }
+            },
+            "RRGGBB"
+        )
+        XRow {
+            XButton("Cancel", ButtonKind.Outline, Modifier.weight(1f), onClick = onClose)
+            XButton("Apply", ButtonKind.Primary, Modifier.weight(1f)) { onApply(pickedHex) }
+        }
     }
 }
 

@@ -40,7 +40,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -66,6 +65,7 @@ import androidx.compose.ui.window.Dialog
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val Black = Color(0xFF000000)
@@ -209,25 +209,6 @@ private fun PressButton(
     ) { content() }
 }
 
-private val InvertColorMatrix = floatArrayOf(
-    -1f, 0f, 0f, 0f, 1f,
-    0f, -1f, 0f, 0f, 1f,
-    0f, 0f, -1f, 0f, 1f,
-    0f, 0f, 0f, 1f, 0f
-)
-
-private fun Modifier.themeInvert(): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawIntoCanvas { canvas ->
-            val paint = Paint()
-            paint.colorFilter = ColorFilter.colorMatrix(ColorMatrix(InvertColorMatrix))
-            canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
-        }
-        drawContent()
-        drawIntoCanvas { it.restore() }
-    }
-
 private fun smooth(x: Float): Float {
     val c = x.coerceIn(0f, 1f)
     return c * c * (3 - 2 * c)
@@ -243,7 +224,8 @@ private fun GraphicsLayerScope.blur(radiusPx: Float) {
 fun XvoxPrototypeScreen(
     fontFamily: FontFamily = FontFamily.Default,
     profilePhotoUri: Uri? = null,
-    profileName: String = ""
+    profileName: String = "",
+    revealed: Boolean = true
 ) {
     val appContext = LocalContext.current
     val settingsStore = remember { XvoxSettingsStore(appContext) }
@@ -261,7 +243,8 @@ fun XvoxPrototypeScreen(
         else -> fontFamily
     }
     val activity = appContext as? Activity
-    LaunchedEffect(appLight) {
+    LaunchedEffect(appLight, revealed) {
+        if (!revealed) return@LaunchedEffect
         val window = activity?.window ?: return@LaunchedEffect
         val barColor = if (appLight) 0xFFF4F4F4.toInt() else 0xFF000000.toInt()
         window.statusBarColor = barColor
@@ -284,7 +267,9 @@ fun XvoxPrototypeScreen(
         XvoxScreenContent(
             profilePhotoUri = profilePhotoUri,
             profileName = profileName,
-            onSettingsChanged = { settingsState = it }
+            onSettingsChanged = { settingsState = it },
+            surface = "OLED Black",
+            prewarm = false
         )
     }
 }
@@ -293,7 +278,9 @@ fun XvoxPrototypeScreen(
 private fun XvoxScreenContent(
     profilePhotoUri: Uri? = null,
     profileName: String = "",
-    onSettingsChanged: (XvoxSettings) -> Unit = {}
+    onSettingsChanged: (XvoxSettings) -> Unit = {},
+    surface: String = "OLED Black",
+    prewarm: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -307,8 +294,10 @@ private fun XvoxScreenContent(
     var showExitDialog by remember { mutableStateOf(false) }
 
     val palette = if (materialYou) Swatches[swatch] else DefaultPalette
-    val accent by animateColorAsState(palette.accent, tween(260), label = "accent")
-    val contrast by animateColorAsState(palette.contrast, tween(260), label = "contrast")
+    val accent by animateColorAsState(
+        if (materialYou) palette.accent else LocalAccent.current, tween(260), label = "accent"
+    )
+    val contrast by animateColorAsState(onAccent(accent), tween(260), label = "contrast")
     val pillColor by animateColorAsState(palette.pill, tween(260), label = "pill")
     val tint by animateColorAsState(palette.tint, tween(260), label = "tint")
 
@@ -329,6 +318,15 @@ private fun XvoxScreenContent(
         if (index != SearchTab) focus.clearFocus()
     }
 
+    LaunchedEffect(prewarm) {
+        delay(500)
+        for (t in listOf(LibraryTab, SettingTab, SearchTab)) {
+            select(t)
+            delay(350)
+        }
+        select(HomeTab)
+    }
+
     BackHandler {
         when {
             expanded -> settle(0f)
@@ -341,7 +339,7 @@ private fun XvoxScreenContent(
         Modifier
             .fillMaxSize()
             .background(Black)
-            .then(if (LocalAppLight.current) Modifier.themeInvert() else Modifier)
+            .xvoxTheme(LocalAppLight.current, surface)
     ) {
         val screenWidth = maxWidth
         val screenHeight = maxHeight
@@ -359,7 +357,7 @@ private fun XvoxScreenContent(
             },
         ) {
             Box(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = statusTop + 16.dp).height(40.dp),
+                Modifier.fillMaxWidth().padding(top = statusTop + 16.dp).height(40.dp),
             ) {
                 val headerStyle = LocalTextStyle.current.copy(
                     fontSize = 24.sp,
@@ -367,16 +365,24 @@ private fun XvoxScreenContent(
                     letterSpacing = (-0.96).sp,
                     lineHeight = 26.sp
                 )
-                Text(
-                    "xvox",
-                    style = headerStyle,
-                    modifier = Modifier.align(Alignment.CenterStart),
-                )
-                Text(
-                    Tabs[tab],
-                    style = headerStyle,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
+                    Text(
+                        "xvox",
+                        style = headerStyle,
+                        modifier = Modifier
+                            .padding(start = 20.dp, top = 12.dp)
+                            .paddingFromBaseline(top = 28.dp)
+                    )
+                }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        Tabs[tab].uppercase(),
+                        style = headerStyle,
+                        fontSize = 18.sp,
+                        letterSpacing = (-0.4).sp,
+                        modifier = Modifier.paddingFromBaseline(top = 28.dp)
+                    )
+                }
             }
 
             if (tab == SearchTab || searchVisible) {
@@ -491,11 +497,11 @@ private fun XvoxScreenContent(
                             .weight(1f)
                             .height(50.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White)
+                            .background(dialogInk)
                             .clickable { (context as? Activity)?.finish() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Leave", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Leave", color = dialogBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Box(
                         Modifier

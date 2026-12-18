@@ -4,7 +4,11 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -53,31 +57,39 @@ class MainActivity : ComponentActivity() {
                         color = Color.White
                     )
                 ) {
-                    when {
-                        !loadingDone -> AppLoadingScreen(onDone = { loadingDone = true })
+                    Box(Modifier.fillMaxSize()) {
+                        if (setupComplete) {
+                            XvoxPrototypeScreen(
+                                fontFamily = InterFamily,
+                                profilePhotoUri = savedPhoto?.let { Uri.parse(it) },
+                                profileName = savedName,
+                                revealed = loadingDone
+                            )
+                        } else if (loadingDone) {
+                            XvoxSetupFlow(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black),
+                                githubUrl = "https://github.com/lxzrvi/XVOX",
+                                onFinished = {
+                                    prefs.edit()
+                                        .putBoolean("setup_done", true)
+                                        .putString("profile_name", it.name)
+                                        .putString("profile_photo", it.photoUri?.toString())
+                                        .apply()
+                                    savedName = it.name
+                                    savedPhoto = it.photoUri?.toString()
+                                    setupComplete = true
+                                }
+                            )
+                        }
 
-                        setupComplete -> XvoxPrototypeScreen(
-                            fontFamily = InterFamily,
-                            profilePhotoUri = savedPhoto?.let { Uri.parse(it) },
-                            profileName = savedName
-                        )
-
-                        else -> XvoxSetupFlow(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black),
-                            githubUrl = "https://github.com/lxzrvi/XVOX",
-                            onFinished = {
-                                prefs.edit()
-                                    .putBoolean("setup_done", true)
-                                    .putString("profile_name", it.name)
-                                    .putString("profile_photo", it.photoUri?.toString())
-                                    .apply()
-                                savedName = it.name
-                                savedPhoto = it.photoUri?.toString()
-                                setupComplete = true
-                            }
-                        )
+                        AnimatedVisibility(
+                            visible = !loadingDone,
+                            exit = fadeOut(tween(420))
+                        ) {
+                            AppLoadingScreen(onDone = { loadingDone = true })
+                        }
                     }
                 }
             }

@@ -1,9 +1,10 @@
 package com.xvox.music.prototype
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -37,17 +38,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -271,8 +274,19 @@ fun MonochromeMusicLibraryScreen() {
         )
     }
 
-    val session = remember { ReorderSession() }
+    val context = LocalContext.current
+    val layoutStore = remember { XvoxLayoutStore(context) }
+    val session = remember {
+        ReorderSession().also {
+            val saved = layoutStore.load("library", it.order.toList())
+            it.order.clear()
+            it.order.addAll(saved)
+        }
+    }
     val order = session.order
+    LaunchedEffect(Unit) {
+        snapshotFlow { order.toList() }.collect { layoutStore.save("library", it) }
+    }
 
     var isShufflePlay by remember { mutableStateOf(false) }
     var isReorderMode by remember { mutableStateOf(false) }
@@ -635,11 +649,14 @@ private fun LibraryCardUnit(
     onSelectItem: (String) -> Unit,
     onAddItem: (String, String) -> Unit
 ) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val corners = minOf(LocalCorners.current, 22.dp)
     val accent = LocalAccent.current
     var itemsVisible by remember { mutableStateOf(false) }
     LaunchedEffect(isExpanded) { itemsVisible = isExpanded }
+    val buttonCorner = if (category.variant == NotchVariant.TR_BL) NotchCorner.TopEnd else NotchCorner.TopStart
+    val pillCorner = if (category.variant == NotchVariant.TR_BL) NotchCorner.BottomStart else NotchCorner.BottomEnd
     var cornerBtnSize by remember { mutableStateOf(IntSize(0, 0)) }
     var countPillSize by remember { mutableStateOf(IntSize(0, 0)) }
 
@@ -714,30 +731,54 @@ private fun LibraryCardUnit(
             label = "cardScale"
         )
 
+        var contentPx by remember { mutableIntStateOf(0) }
+        val cardHeight = remember { Animatable(0f) }
+        LaunchedEffect(contentPx) {
+            if (contentPx == 0) return@LaunchedEffect
+            if (cardHeight.value == 0f) cardHeight.snapTo(contentPx.toFloat())
+            else cardHeight.animateTo(contentPx.toFloat(), tween(360, easing = EaseSpring))
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .scale(cardScale)
-                .animateContentSize(tween(340, easing = EaseSpring))
+                .then(
+                    if (cardHeight.value > 0f) Modifier.height(with(density) { cardHeight.value.toDp() })
+                    else Modifier
+                )
                 .clickable(interactionSource = cardInteraction, indication = null, onClick = onCardClick)
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                val path = buildLibraryNotchedPath(
-                    w = size.width,
-                    h = size.height,
-                    cornerPx = corners.toPx(),
-                    filletPx = corners.toPx(),
-                    btnW = if (category.hasCornerAction) cornerBtnSize.width.toFloat().coerceAtLeast(44f * density.density) else 0f,
-                    btnH = if (category.hasCornerAction) cornerBtnSize.height.toFloat().coerceAtLeast(44f * density.density) else 0f,
-                    pillW = countPillSize.width.toFloat().coerceAtLeast(86f * density.density),
-                    pillH = countPillSize.height.toFloat().coerceAtLeast(44f * density.density),
-                    variant = category.variant,
-                    density = density.density
-                )
+                val corner = corners
+                val notches = buildMap {
+                    put(
+                        pillCorner,
+                        Size(
+                            countPillSize.width.toFloat().coerceAtLeast(86.dp.toPx()),
+                            countPillSize.height.toFloat().coerceAtLeast(44.dp.toPx())
+                        )
+                    )
+                    if (category.hasCornerAction) {
+                        put(
+                            buttonCorner,
+                            Size(
+                                cornerBtnSize.width.toFloat().coerceAtLeast(44.dp.toPx()),
+                                cornerBtnSize.height.toFloat().coerceAtLeast(44.dp.toPx())
+                            )
+                        )
+                    }
+                }
+                val path = notchedCardPath(size, corner, notches)
                 drawPath(path = path, color = category.theme.fill)
             }
 
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .onSizeChanged { contentPx = it.height }
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -757,8 +798,8 @@ private fun LibraryCardUnit(
 
                 AnimatedVisibility(
                     visible = isExpanded,
-                    enter = expandVertically(tween(340, easing = EaseSpring)) + fadeIn(tween(240, easing = EaseSpring)),
-                    exit = shrinkVertically(tween(280, easing = EaseSpring)) + fadeOut(tween(180))
+                    enter = fadeIn(tween(200)),
+                    exit = fadeOut(tween(160))
                 ) {
                     Column(
                         modifier = Modifier
@@ -767,8 +808,8 @@ private fun LibraryCardUnit(
                     ) {
                         AnimatedVisibility(
                             visible = isAddOpen,
-                            enter = expandVertically(tween(260, easing = EaseSpring)) + fadeIn(tween(200)),
-                            exit = shrinkVertically(tween(220, easing = EaseSpring)) + fadeOut(tween(150))
+                            enter = fadeIn(tween(260)),
+                            exit = fadeOut(tween(150))
                         ) {
                             InlineAddForm(
                                 theme = category.theme,
@@ -835,7 +876,7 @@ private fun LibraryCardUnit(
                     label = "cornerBg"
                 )
                 val btnInk by animateColorAsState(
-                    if (isBtnActiveWhite) Color.Black else category.theme.ink,
+                    if (isBtnActiveWhite) onAccent(accent) else category.theme.ink,
                     tween(220, easing = EaseSpring),
                     label = "cornerInk"
                 )
@@ -847,10 +888,10 @@ private fun LibraryCardUnit(
                         .height(44.dp)
                         .widthIn(min = 44.dp)
                         .onSizeChanged { cornerBtnSize = it }
-                        .clip(RoundedCornerShape(corners))
+                        .clip(NotchButtonShape)
                         .background(btnBg)
                         .clickable(onClick = onCornerClick)
-                        .padding(horizontal = if (isCornerGrown) 14.dp else 12.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isCornerGrown) 7.dp else 0.dp)
                 ) {
@@ -893,13 +934,38 @@ private fun LibraryCardUnit(
                 }
             }
 
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn(tween(240, delayMillis = 220)),
+                exit = fadeOut(tween(120)),
+                modifier = Modifier.align(
+                    if (pillCorner == NotchCorner.BottomStart) Alignment.BottomEnd else Alignment.BottomStart
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            Toast.makeText(context, "${category.title}: full list jald aayegi", Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("More", color = category.theme.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = category.theme.ink, modifier = Modifier.size(14.dp))
+                }
+            }
+
             val pillBg by animateColorAsState(
                 if (isShareMode) accent else category.theme.fill,
                 tween(190, easing = EaseSpring),
                 label = "pillBg"
             )
             val pillInk by animateColorAsState(
-                if (isShareMode) Color.Black else category.theme.ink,
+                if (isShareMode) onAccent(accent) else category.theme.ink,
                 tween(190, easing = EaseSpring),
                 label = "pillInk"
             )
@@ -909,7 +975,7 @@ private fun LibraryCardUnit(
                     .align(if (category.variant == NotchVariant.TR_BL) Alignment.BottomStart else Alignment.BottomEnd)
                     .height(44.dp)
                     .onSizeChanged { countPillSize = it }
-                    .clip(RoundedCornerShape(corners))
+                    .clip(NotchButtonShape)
                     .background(pillBg)
                     .clickable(onClick = onCountPillClick)
                     .padding(horizontal = 13.dp),
@@ -1037,7 +1103,7 @@ private fun RevealItem(
     LaunchedEffect(visible) {
         if (visible) {
             shown = false
-            delay(30L + index * 28L)
+            delay(90L + index * 40L)
             shown = true
         } else {
             shown = false
@@ -1052,7 +1118,7 @@ private fun RevealItem(
                 this.alpha = alpha
                 translationY = shift
             }
-            .blur(blur.dp)
+            .then(if (blur > 0.1f) Modifier.blur(blur.dp, BlurredEdgeTreatment.Unbounded) else Modifier)
     ) {
         content()
     }
@@ -1208,105 +1274,5 @@ private fun EqualizerBars(color: Color) {
         Box(Modifier.width(2.dp).height(h1.dp).clip(RoundedCornerShape(1.dp)).background(color))
         Box(Modifier.width(2.dp).height(h2.dp).clip(RoundedCornerShape(1.dp)).background(color))
         Box(Modifier.width(2.dp).height(h3.dp).clip(RoundedCornerShape(1.dp)).background(color))
-    }
-}
-
-private fun buildLibraryNotchedPath(
-    w: Float,
-    h: Float,
-    cornerPx: Float,
-    filletPx: Float,
-    btnW: Float,
-    btnH: Float,
-    pillW: Float,
-    pillH: Float,
-    variant: NotchVariant,
-    density: Float
-): Path {
-    val width = w.coerceAtLeast(260f * density)
-    val height = h.coerceAtLeast(164f * density)
-    val gap = 7f * density
-    val R = cornerPx
-    val r = filletPx
-
-    val c1W = if (btnW > 0f) (btnW + gap).coerceAtMost(width - R - r - 8f * density) else 0f
-    val c1H = if (btnH > 0f) btnH + gap else 0f
-    val c2W = (pillW + gap).coerceAtMost(width - R - r - 8f * density)
-    val c2H = pillH + gap
-
-    return Path().apply {
-        if (variant == NotchVariant.TR_BL) {
-            if (btnW > 0f) {
-                moveTo(R, 0f)
-                lineTo(width - c1W - r, 0f)
-                quadraticTo(width - c1W, 0f, width - c1W, r)
-                lineTo(width - c1W, c1H - r)
-                quadraticTo(width - c1W, c1H, width - c1W + r, c1H)
-                lineTo(width - r, c1H)
-                quadraticTo(width, c1H, width, c1H + r)
-                lineTo(width, height - R)
-                quadraticTo(width, height, width - R, height)
-                lineTo(c2W + r, height)
-                quadraticTo(c2W, height, c2W, height - r)
-                lineTo(c2W, height - c2H + r)
-                quadraticTo(c2W, height - c2H, c2W - r, height - c2H)
-                lineTo(r, height - c2H)
-                quadraticTo(0f, height - c2H, 0f, height - c2H - r)
-                lineTo(0f, R)
-                quadraticTo(0f, 0f, R, 0f)
-                close()
-            } else {
-                moveTo(R, 0f)
-                lineTo(width - R, 0f)
-                quadraticTo(width, 0f, width, R)
-                lineTo(width, height - R)
-                quadraticTo(width, height, width - R, height)
-                lineTo(c2W + r, height)
-                quadraticTo(c2W, height, c2W, height - r)
-                lineTo(c2W, height - c2H + r)
-                quadraticTo(c2W, height - c2H, c2W - r, height - c2H)
-                lineTo(r, height - c2H)
-                quadraticTo(0f, height - c2H, 0f, height - c2H - r)
-                lineTo(0f, R)
-                quadraticTo(0f, 0f, R, 0f)
-                close()
-            }
-        } else {
-            if (btnW > 0f) {
-                moveTo(c1W + r, 0f)
-                lineTo(width - R, 0f)
-                quadraticTo(width, 0f, width, R)
-                lineTo(width, height - c2H - r)
-                quadraticTo(width, height - c2H, width - r, height - c2H)
-                lineTo(width - c2W + r, height - c2H)
-                quadraticTo(width - c2W, height - c2H, width - c2W, height - c2H + r)
-                lineTo(width - c2W, height - r)
-                quadraticTo(width - c2W, height, width - c2W - r, height)
-                lineTo(R, height)
-                quadraticTo(0f, height, 0f, height - R)
-                lineTo(0f, c1H + r)
-                quadraticTo(0f, c1H, r, c1H)
-                lineTo(c1W - r, c1H)
-                quadraticTo(c1W, c1H, c1W, c1H - r)
-                lineTo(c1W, r)
-                quadraticTo(c1W, 0f, c1W + r, 0f)
-                close()
-            } else {
-                moveTo(R, 0f)
-                lineTo(width - R, 0f)
-                quadraticTo(width, 0f, width, R)
-                lineTo(width, height - c2H - r)
-                quadraticTo(width, height - c2H, width - r, height - c2H)
-                lineTo(width - c2W + r, height - c2H)
-                quadraticTo(width - c2W, height - c2H, width - c2W, height - c2H + r)
-                lineTo(width - c2W, height - r)
-                quadraticTo(width - c2W, height, width - c2W - r, height)
-                lineTo(R, height)
-                quadraticTo(0f, height, 0f, height - R)
-                lineTo(0f, R)
-                quadraticTo(0f, 0f, R, 0f)
-                close()
-            }
-        }
     }
 }

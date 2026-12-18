@@ -124,7 +124,7 @@ fun XvoxProfileMorphScreen(
     val baseCardHeight = 174.dp
     var innerContentHeightPx by remember { mutableStateOf(0) }
     val targetCardHeight = if (isFeedbackOpen && innerContentHeightPx > 0) {
-        maxOf(baseCardHeight, with(density) { innerContentHeightPx.toDp() } + 12.dp)
+        maxOf(baseCardHeight, with(density) { innerContentHeightPx.toDp() })
     } else {
         baseCardHeight
     }
@@ -227,9 +227,9 @@ fun XvoxProfileMorphScreen(
         ColorFilter.colorMatrix(
             ColorMatrix(
                 floatArrayOf(
-                    -0.2126f, -0.7152f, -0.0722f, 0f, 1f,
-                    -0.2126f, -0.7152f, -0.0722f, 0f, 1f,
-                    -0.2126f, -0.7152f, -0.0722f, 0f, 1f,
+                    -0.2126f, -0.7152f, -0.0722f, 0f, 255f,
+                    -0.2126f, -0.7152f, -0.0722f, 0f, 255f,
+                    -0.2126f, -0.7152f, -0.0722f, 0f, 255f,
                     0f, 0f, 0f, 1f, 0f
                 )
             )
@@ -319,9 +319,9 @@ fun XvoxProfileMorphScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .requiredHeightIn(max = Dp.Unspecified)
-                    .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 12.dp)
-                    .onSizeChanged { innerContentHeightPx = it.height },
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .onSizeChanged { innerContentHeightPx = it.height }
+                    .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 BlurStaggerItem(isOpen = isOpen, delayMillis = 55) {
@@ -468,18 +468,7 @@ fun XvoxProfileMorphScreen(
                                         lineHeight = 17.sp
                                     ),
                                     cursorBrush = SolidColor(InkLight),
-                                    maxLines = 16,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    keyboardActions = KeyboardActions(
-                                        onSend = {
-                                            if (feedbackText.trim().isNotEmpty()) {
-                                                showToast("Feedback sent")
-                                                isFeedbackOpen = false
-                                                feedbackText = ""
-                                                setCardOpenState(false)
-                                            }
-                                        }
-                                    ),
+                                    maxLines = 8,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .focusRequester(feedbackFocusRequester)
