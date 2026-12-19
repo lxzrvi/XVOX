@@ -23,6 +23,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlin.math.min
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.ContentScale
+import com.xvox.music.playback.LibSong
+import com.xvox.music.playback.XvoxLibrary
+import com.xvox.music.playback.XvoxPlayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -108,6 +116,12 @@ fun MusicLibraryHome() {
     val scope = rememberCoroutineScope()
 
     val context = LocalContext.current
+    val libSongs = XvoxLibrary.songs
+    val libFolders = remember(libSongs) { XvoxLibrary.folders() }
+    fun fmtDur(sec: Int) = "%d:%02d".format(sec / 60, sec % 60)
+    fun playLib(index: Int) {
+        if (libSongs.isNotEmpty()) XvoxPlayer.playAll(libSongs, index.coerceIn(0, libSongs.lastIndex))
+    }
     val layoutStore = remember { XvoxLayoutStore(context) }
     val order = remember {
         mutableStateListOf<SectionId>().apply {
@@ -123,9 +137,9 @@ fun MusicLibraryHome() {
     var dragY by remember { mutableFloatStateOf(0f) }
 
     var shuffleActive by remember { mutableStateOf(false) }
-    val topPicks = remember { mutableStateListOf(1, 2, 3, 4, 5, 6) }
+    val topPicks = remember(libSongs) { mutableStateListOf<Int>().apply { repeat(min(6, libSongs.size)) { add(it + 1) } } }
     val shuffleScale = remember { Animatable(1f) }
-    var folderCount by remember { mutableIntStateOf(6) }
+    var folderCount by remember(libFolders) { mutableIntStateOf(min(8, libFolders.size)) }
     val activePills = remember { mutableStateListOf<String>() }
 
     var playingSong by remember { mutableStateOf<Int?>(null) }
@@ -282,8 +296,8 @@ fun MusicLibraryHome() {
                                         HeaderAction("Shuffle", Glyph.Shuffle) { shuffleTopPicks() }
                                     SectionId.Folders ->
                                         HeaderAction("Add", Glyph.Add) {
-                                            folderCount++
-                                            feedback("Added FOLDER $folderCount")
+                                            if (folderCount < libFolders.size) folderCount++
+                                            feedback("Folders: $folderCount of ${libFolders.size}")
                                         }
                                     SectionId.AllSongs ->
                                         HeaderAction("More", Glyph.ArrowRight) { nav.onOpenAllSongs() }
@@ -297,20 +311,23 @@ fun MusicLibraryHome() {
                                     horizontalArrangement = Arrangement.spacedBy(18.dp)
                                 ) {
                                     items(topPicks, key = { it }) { n ->
-                                        val title = "SAMPLE $n"
-                                        val sub = "Artist $n"
-                                        NotchedCard(
-                                            title = title,
-                                            sub = sub,
-                                            theme = Themes[(n - 1) % 3],
-                                            topRight = false,
-                                            pillText = pad(n),
-                                            pillActive = "top$n" in activePills,
-                                            extraScale = { shuffleScale.value },
-                                            onPill = { togglePill("top$n", "Queued $title") },
-                                            onLongPress = { nav.onSongOptions(title, sub) },
-                                            onClick = { feedback("$title · $sub") }
-                                        )
+                                        val song = libSongs.getOrNull(n - 1)
+                                        if (song != null) {
+                                            val art = rememberLibArt(song)
+                                            NotchedCard(
+                                                title = song.title,
+                                                sub = song.artist,
+                                                theme = Themes[(n - 1) % 3],
+                                                topRight = false,
+                                                pillText = pad(n),
+                                                pillActive = "top$n" in activePills,
+                                                extraScale = { shuffleScale.value },
+                                                art = art,
+                                                onPill = { togglePill("top$n", "Queued " + song.title) },
+                                                onLongPress = { nav.onSongOptions(song.title, song.artist) },
+                                                onClick = { playLib(n - 1); feedback(song.title + " · " + song.artist) }
+                                            )
+                                        }
                                     }
                                 }
 
@@ -320,24 +337,29 @@ fun MusicLibraryHome() {
                                         state = quickState,
                                         horizontalArrangement = Arrangement.spacedBy(20.dp)
                                     ) {
-                                        items((1..16).chunked(4)) { group ->
+                                        items(libSongs.take(16).chunked(4)) { group ->
                                             Column(
                                                 Modifier.width(columnWidth),
                                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                group.forEach { n ->
+                                                group.forEach { song ->
+                                                    val n = libSongs.indexOf(song) + 1
                                                     QuickPickRow(
                                                         n = n,
-                                                        duration = Durations[(n - 1) % 10],
+                                                        title = song.title,
+                                                        sub = song.artist,
+                                                        art = rememberLibArt(song),
+                                                        duration = fmtDur(song.durationSec),
                                                         playing = playingQuick == n,
                                                         moreActive = quickMore == n,
                                                         onMore = {
                                                             quickMore = if (quickMore == n) null else n
-                                                            feedback("Song $n · Artist $n")
+                                                            nav.onSongOptions(song.title, song.artist)
                                                         },
                                                         onClick = {
                                                             playingSong = null
                                                             playingQuick = if (playingQuick == n) null else n
+                                                            playLib(n - 1)
                                                         }
                                                     )
                                                 }
@@ -351,31 +373,38 @@ fun MusicLibraryHome() {
                                     horizontalArrangement = Arrangement.spacedBy(18.dp)
                                 ) {
                                     items((1..folderCount).toList(), key = { it }) { n ->
-                                        val title = "FOLDER $n"
-                                        val sub = "${n * 24} tracks"
-                                        NotchedCard(
-                                            title = title,
-                                            sub = sub,
-                                            theme = Themes[(n - 1) % 3],
-                                            topRight = true,
-                                            pillText = "Open",
-                                            pillActive = "folder$n" in activePills,
-                                            onPill = {
-                                                togglePill("folder$n", "Opened $title")
-                                                nav.onOpenFolderTracks(title)
-                                            },
-                                            onLongPress = { nav.onOpenFolderTracks(title) },
-                                            onClick = { nav.onOpenFolderTracks(title) }
-                                        )
+                                        val folder = libFolders.getOrNull(n - 1)
+                                        if (folder != null) {
+                                            val title = folder.name
+                                            val sub = folder.songs.size.toString() + " tracks"
+                                            NotchedCard(
+                                                title = title,
+                                                sub = sub,
+                                                theme = Themes[(n - 1) % 3],
+                                                topRight = true,
+                                                pillText = "Open",
+                                                pillActive = "folder$n" in activePills,
+                                                onPill = {
+                                                    togglePill("folder$n", "Opened $title")
+                                                    nav.onOpenFolderTracks(title)
+                                                },
+                                                onLongPress = { nav.onOpenFolderTracks(title) },
+                                                onClick = { nav.onOpenFolderTracks(title) }
+                                            )
+                                        }
                                     }
                                 }
 
                                 SectionId.AllSongs -> Column {
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        for (n in 1..10) {
+                                        for ((i, song) in libSongs.take(10).withIndex()) {
+                                            val n = i + 1
                                             SongRow(
                                                 n = n,
-                                                duration = Durations[n - 1],
+                                                title = song.title,
+                                                sub = song.artist,
+                                                art = rememberLibArt(song),
+                                                duration = fmtDur(song.durationSec),
                                                 playing = playingSong == n,
                                                 moreActive = songMore == n,
                                                 modifier = if (n == 1) {
@@ -384,12 +413,13 @@ fun MusicLibraryHome() {
                                                 onMore = {
                                                     songMore = if (songMore == n) null else n
                                                     quickMore = null
-                                                    nav.onSongOptions("Name $n", "Artist $n")
+                                                    nav.onSongOptions(song.title, song.artist)
                                                 },
-                                                onLongPress = { nav.onSongOptions("Name $n", "Artist $n") },
+                                                onLongPress = { nav.onSongOptions(song.title, song.artist) },
                                                 onClick = {
                                                     playingQuick = null
                                                     playingSong = if (playingSong == n) null else n
+                                                    playLib(i)
                                                 }
                                             )
                                         }
@@ -401,8 +431,9 @@ fun MusicLibraryHome() {
                                         OpenAll {
                                             playingQuick = null
                                             playingSong = 1
+                                            playLib(0)
                                             scope.launch { firstSong.bringIntoView() }
-                                            feedback("Playing all 10 songs")
+                                            feedback("Playing all " + min(10, libSongs.size) + " songs")
                                         }
                                     }
                                 }
@@ -598,7 +629,8 @@ private fun NotchedCard(
     onPill: () -> Unit,
     onClick: () -> Unit,
     onLongPress: () -> Unit = {},
-    extraScale: () -> Float = { 1f }
+    extraScale: () -> Float = { 1f },
+    art: ImageBitmap? = null
 ) {
     val source = remember { MutableInteractionSource() }
     var pill by remember { mutableStateOf(IntSize.Zero) }
@@ -620,6 +652,14 @@ private fun NotchedCard(
                 val pillW = if (pill.width > 0) pill.width.toFloat() else 68.dp.toPx()
                 val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
                 drawPath(notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH)))), theme.fill)
+                if (art != null) {
+                    drawPath(
+                        notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH)))),
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = .25f), Color.Black.copy(alpha = .72f))
+                        )
+                    )
+                }
             }
         )
         Column(
@@ -658,9 +698,12 @@ private fun NotchedCard(
 @Composable
 private fun QuickPickRow(
     n: Int,
+    title: String,
+    sub: String,
     duration: String,
     playing: Boolean,
     moreActive: Boolean,
+    art: ImageBitmap? = null,
     onMore: () -> Unit,
     onLongPress: () -> Unit = {},
     onClick: () -> Unit
@@ -679,10 +722,10 @@ private fun QuickPickRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Cover(n, playing) { ink ->
+            Cover(n, playing, art) { ink ->
                 if (playing) EqBars(ink) else Icon(Glyph.Play, ink, 16.dp)
             }
-            SongInfo("Song $n", "Artist $n", playing, Modifier.weight(1f))
+            SongInfo(title, sub, playing, Modifier.weight(1f))
         }
         SongActions(duration, playing, moreActive, onMore)
     }
@@ -691,9 +734,12 @@ private fun QuickPickRow(
 @Composable
 private fun SongRow(
     n: Int,
+    title: String,
+    sub: String,
     duration: String,
     playing: Boolean,
     moreActive: Boolean,
+    art: ImageBitmap? = null,
     modifier: Modifier,
     onMore: () -> Unit,
     onLongPress: () -> Unit = {},
@@ -712,14 +758,14 @@ private fun SongRow(
             if (playing) EqBars(LocalAccent.current)
             else Label(pad(n), Mono, 11.52.sp, FontWeight.Medium, Muted)
         }
-        Cover(n + 1, playing) { ink -> if (!playing) Icon(Glyph.Disc, ink, 16.dp) }
-        SongInfo("Name $n", "Artist $n", playing, Modifier.weight(1f))
+        Cover(n + 1, playing, art) { ink -> if (!playing) Icon(Glyph.Disc, ink, 16.dp) }
+        SongInfo(title, sub, playing, Modifier.weight(1f))
         SongActions(duration, playing, moreActive, onMore)
     }
 }
 
 @Composable
-private fun Cover(seed: Int, playing: Boolean, content: @Composable (Color) -> Unit) {
+private fun Cover(seed: Int, playing: Boolean, art: ImageBitmap? = null, content: @Composable (Color) -> Unit) {
     val (paletteBg, paletteInk) = Palettes[seed % Palettes.size]
     val accent = LocalAccent.current
     val bg by animateColorAsState(
@@ -729,8 +775,25 @@ private fun Cover(seed: Int, playing: Boolean, content: @Composable (Color) -> U
         Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(bg),
         contentAlignment = Alignment.Center
     ) {
+        if (art != null) {
+            Image(
+                bitmap = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (playing) 0.25f else 0.12f)))
+        }
         content(if (playing) onAccent(accent) else paletteInk)
     }
+}
+
+@Composable
+private fun rememberLibArt(song: LibSong?): ImageBitmap? {
+    val ctx = LocalContext.current
+    return androidx.compose.runtime.produceState<ImageBitmap?>(null, song?.id) {
+        value = if (song == null) null else XvoxLibrary.artFor(ctx, song)
+    }.value
 }
 
 @Composable
