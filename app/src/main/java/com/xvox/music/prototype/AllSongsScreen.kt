@@ -393,7 +393,7 @@ internal fun HeaderIcon(
    ALL SONGS PAGE
    ===================================================================== */
 @Composable
-fun AllSongsScreen(
+internal fun AllSongsScreen(
     label: String = "ALL SONGS",
     onClose: () -> Unit = {},
     onOpenArtist: (String) -> Unit = {},

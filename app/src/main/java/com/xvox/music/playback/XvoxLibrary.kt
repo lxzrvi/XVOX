@@ -130,7 +130,7 @@ object XvoxLibrary {
         if (Build.VERSION.SDK_INT >= 29) {
             runCatching {
                 context.contentResolver.loadThumbnail(
-                    MediaStore.Audio.Albums.getAlbumArtUri(song.albumId),
+                    ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), song.albumId),
                     android.util.Size(512, 512),
                     null
                 )?.let { return it }

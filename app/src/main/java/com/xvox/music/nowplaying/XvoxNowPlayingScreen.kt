@@ -74,7 +74,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -326,7 +329,7 @@ private fun parseLrc(lrcText: String, title: String, artist: String, album: Stri
             val frac = m.groupValues[3].let { if (it.isEmpty()) 0f else ("0.$it").toFloatOrNull() ?: 0f }
             NpLine(min * 60f + sec + frac, text)
         }
-    }.flatten().sortedBy { it.t }
+    }.flatten().toList().sortedBy { it.t }
     return Song(title, artist, album, false, duration, lines, art)
 }
 
@@ -701,7 +704,7 @@ fun BitChordNowPlaying(
                 Spacer(Modifier.weight(1f))
                 BcText(
                     "Playing from album",
-                    TextStyle(FontFamily.SansSerif, 12.sp, letterSpacing = 0.08.em, color = Color.White.copy(alpha = 0.75f))
+                    TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 12.sp, letterSpacing = 0.08.em, color = Color.White.copy(alpha = 0.75f))
                 )
                 Spacer(Modifier.weight(1f))
                 Box(
@@ -717,7 +720,7 @@ fun BitChordNowPlaying(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    BcText("⋯", TextStyle(FontFamily.SansSerif, 20.sp, color = Color.White.copy(alpha = 0.9f)))
+                    BcText("⋯", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 20.sp, color = Color.White.copy(alpha = 0.9f)))
                 }
             }
 
@@ -756,7 +759,7 @@ fun BitChordNowPlaying(
                                 .background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(4.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            BcText("E", TextStyle(FontFamily.SansSerif, 9.sp, color = Color.White))
+                            BcText("E", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 9.sp, color = Color.White))
                         }
                     }
                 }
@@ -771,8 +774,8 @@ fun BitChordNowPlaying(
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    BcText(fmt(st.pos), TextStyle(FontFamily.Monospace, 11.sp, color = Color.White.copy(alpha = 0.55f)))
-                    BcText(fmt(st.dur), TextStyle(FontFamily.Monospace, 11.sp, color = Color.White.copy(alpha = 0.55f)))
+                    BcText(fmt(st.pos), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f)))
+                    BcText(fmt(st.dur), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f)))
                 }
                 Spacer(Modifier.height(16.dp))
                 TransportRow(st)
@@ -849,10 +852,12 @@ private fun LyricsPanel(st: NpState, s: Song, progress: Float, modifier: Modifie
         }
     }
 
+    var panelH by remember { mutableFloatStateOf(1f) }
     Box(
         modifier
             .graphicsLayer { alpha = progress }
             .background(Color.Black.copy(alpha = 0.55f * progress))
+            .onSizeChanged { panelH = it.height.toFloat() }
             .pointerInput(s) {
                 detectVerticalDragGestures(
                     onDragStart = { st.userScrolled() },
@@ -900,11 +905,11 @@ private fun LyricsPanel(st: NpState, s: Song, progress: Float, modifier: Modifie
             }
         } else if (lines.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                BcText("No lyrics", TextStyle(FontFamily.SansSerif, 15.sp, color = Color.White.copy(alpha = 0.5f)))
+                BcText("No lyrics", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 15.sp, color = Color.White.copy(alpha = 0.5f)))
             }
         } else {
             val startPad = with(density) { 26.dp.toPx() }
-            val topPad = size.height / 2f
+            val topPad = panelH / 2f
             // word-level sweep for current line
             val cur = lines[curIdx]
             val nextT = lines.getOrNull(curIdx + 1)?.t ?: (cur.t + 4f)
@@ -917,7 +922,7 @@ private fun LyricsPanel(st: NpState, s: Song, progress: Float, modifier: Modifie
                 val blurPx = LINE_BLUR[min(dist, LINE_BLUR.size - 1)]
                 val meas = measurer.measure(
                     AnnotatedString(line.text),
-                    TextStyle(FontFamily.SansSerif, 26.sp)
+                    TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 26.sp)
                 )
                 Box(
                     Modifier
@@ -946,9 +951,9 @@ private fun LyricsPanel(st: NpState, s: Song, progress: Float, modifier: Modifie
                             // clip-sweep: bright portion up to wp, dim after
                             Box(Modifier.drawWithContent {
                                 val sweepW = meas.size.width * wp
-                                drawText(meas, color = Color.White.copy(alpha = 0.35f))
+                                drawText(textLayoutResult = meas, color = Color.White.copy(alpha = 0.35f))
                                 clipRect(0f, 0f, sweepW, size.height) {
-                                    drawText(meas, color = Color.White)
+                                    drawText(textLayoutResult = meas, color = Color.White)
                                 }
                             }) {}
                         } else {
@@ -982,7 +987,7 @@ private fun LyricsPanel(st: NpState, s: Song, progress: Float, modifier: Modifie
 
             BcText(
                 "Lyrics by lrc.red",
-                TextStyle(FontFamily.Monospace, 10.sp, color = Color.White.copy(alpha = 0.35f)),
+                TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color.White.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 20.dp)
@@ -1011,12 +1016,14 @@ private fun QueuePanel(st: NpState, songs: List<Song>, progress: Float, modifier
                 .padding(horizontal = 26.dp)
         ) {
             Spacer(Modifier.height(96.dp))
-            BcText("QUEUE", TextStyle(FontFamily.SansSerif, 12.sp, letterSpacing = 0.12.em, color = Color.White.copy(alpha = 0.8f)))
+            BcText("QUEUE", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 12.sp, letterSpacing = 0.12.em, color = Color.White.copy(alpha = 0.8f)))
             Spacer(Modifier.height(16.dp))
+            var listH by remember { mutableFloatStateOf(1f) }
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .onSizeChanged { listH = it.height.toFloat() }
                     .pointerInput(songs) {
                         detectVerticalDragGestures(
                             onDragStart = { st.userScrolled() },
@@ -1045,7 +1052,7 @@ private fun QueuePanel(st: NpState, songs: List<Song>, progress: Float, modifier
                     }
             ) {
                 val first = (scroll.value / rowH).toInt().coerceAtLeast(0)
-                val shown = (size.height / rowH).toInt() + 2
+                val shown = (listH / rowH).toInt() + 2
                 for (i in first until (first + shown).coerceAtMost(songs.size)) {
                     val song = songs[i]
                     val top = i * rowH - scroll.value
@@ -1071,11 +1078,11 @@ private fun QueuePanel(st: NpState, songs: List<Song>, progress: Float, modifier
                         Column(Modifier.weight(1f)) {
                             BcText(
                                 song.title,
-                                TextStyle(FontFamily.SansSerif, 14.sp, color = if (i == st.idx) Color.White else Color.White.copy(alpha = 0.8f))
+                                TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 14.sp, color = if (i == st.idx) Color.White else Color.White.copy(alpha = 0.8f))
                             )
                             BcText(
                                 song.artist,
-                                TextStyle(FontFamily.SansSerif, 11.sp, color = Color.White.copy(alpha = 0.5f))
+                                TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f))
                             )
                         }
                         if (i == st.idx) {
@@ -1102,7 +1109,7 @@ private fun StatusStrip(st: NpState) {
             },
             label = "status"
         ) { txt ->
-            BcText(txt, TextStyle(FontFamily.Monospace, 11.sp, color = Color.White.copy(alpha = 0.55f)))
+            BcText(txt, TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f)))
         }
     }
 }
@@ -1340,7 +1347,7 @@ private fun ActionRow(st: NpState, s: Song) {
                                 .background(Color.White, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            BcText("∞", TextStyle(FontFamily.SansSerif, 9.sp, color = Color.Black))
+                            BcText("∞", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 9.sp, color = Color.Black))
                         }
                     }
                 }
@@ -1362,7 +1369,7 @@ private fun ActionButton(d: String, active: Boolean, tile: Color, label: String,
             IconPath(d, if (active) Color.White else Color.White.copy(alpha = 0.6f), 22.dp)
         }
         Spacer(Modifier.height(4.dp))
-        BcText(label, TextStyle(FontFamily.SansSerif, 9.sp, color = Color.White.copy(alpha = 0.45f)))
+        BcText(label, TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 9.sp, color = Color.White.copy(alpha = 0.45f)))
     }
 }
 
@@ -1417,7 +1424,7 @@ private fun MenuItem(text: String, ink: Color, onClick: () -> Unit) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 11.dp)
     ) {
-        BcText(text, TextStyle(FontFamily.SansSerif, 13.5f.sp, color = ink))
+        BcText(text, TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 13.5f.sp, color = ink))
     }
 }
 
@@ -1448,18 +1455,18 @@ private fun OutputSheet(st: NpState, onClose: () -> Unit) {
                 .background(Color(0xF0161616), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .padding(22.dp)
         ) {
-            BcText("Output", TextStyle(FontFamily.SansSerif, 15.sp, color = Color.White))
+            BcText("Output", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 15.sp, color = Color.White))
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(Color(0xFF4ADE80), CircleShape)) {}
                 Spacer(Modifier.width(10.dp))
-                BcText("This phone", TextStyle(FontFamily.SansSerif, 13.sp, color = Color.White))
+                BcText("This phone", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 13.sp, color = Color.White))
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(Color.White.copy(alpha = 0.25f), CircleShape)) {}
                 Spacer(Modifier.width(10.dp))
-                BcText("Cast", TextStyle(FontFamily.SansSerif, 13.sp, color = Color.White.copy(alpha = 0.55f)))
+                BcText("Cast", TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f)))
             }
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1488,7 +1495,7 @@ private fun OutputSheet(st: NpState, onClose: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             BcText(
                 "Audio Pipeline 16-bit • 48 kHz",
-                TextStyle(FontFamily.Monospace, 11.sp, color = Color.White.copy(alpha = 0.45f))
+                TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.White.copy(alpha = 0.45f))
             )
             Spacer(Modifier.height(20.dp))
         }

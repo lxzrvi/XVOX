@@ -68,7 +68,7 @@ private val ArTile = Color(0xFF181818)
 private val ArTileHover = Color(0xFF222222)
 
 @Composable
-fun ArtistScreen(
+internal fun ArtistScreen(
     artistName: String = "Luna Eclipse",
     onClose: () -> Unit = {},
     tracks: List<SimpleTrack> = SampleTracks

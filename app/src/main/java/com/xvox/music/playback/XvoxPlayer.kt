@@ -73,7 +73,7 @@ object XvoxPlayer {
                         .setTitle(s.title)
                         .setArtist(s.artist)
                         .setAlbumTitle(s.album)
-                        .setArtworkUri(android.provider.MediaStore.Audio.Albums.getAlbumArtUri(s.albumId))
+                        .setArtworkUri(android.content.ContentUris.withAppendedId(android.net.Uri.parse("content://media/external/audio/albumart"), s.albumId))
                         .build()
                 )
                 .build()

@@ -22,7 +22,22 @@ class XvoxPlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        val eqProcessor = XvoxEqProcessor()
         val player = ExoPlayer.Builder(this)
+            .setRenderersFactory { eventHandler, videoListener, audioListener, _, _ ->
+                arrayOf(
+                    androidx.media3.exoplayer.video.MediaCodecVideoRenderer(this, eventHandler, videoListener),
+                    androidx.media3.exoplayer.audio.MediaCodecAudioRenderer(
+                        this,
+                        androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT,
+                        eventHandler,
+                        audioListener,
+                        androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(this)
+                            .setAudioProcessors(arrayOf(eqProcessor))
+                            .build()
+                    )
+                )
+            }
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -30,11 +45,9 @@ class XvoxPlaybackService : MediaSessionService() {
                     .build(),
                 /* handleAudioFocus = */ true
             )
-            .setAudioProcessors(arrayOf(XvoxEqProcessor()))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
-        player.setAudioSessionId(C.AUDIO_SESSION_ID_GENERATE)
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(
                 android.app.PendingIntent.getActivity(

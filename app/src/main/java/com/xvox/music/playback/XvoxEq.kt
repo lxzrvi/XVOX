@@ -169,44 +169,55 @@ class XvoxEqProcessor : BaseAudioProcessor() {
         return c
     }
 
-    override fun onQueueInput(inputBuffer: ByteBuffer): ByteBuffer {
-        val out = inputBuffer
-        if (!XvoxEq.enabled) return out
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val rem = inputBuffer.remaining()
+        if (rem == 0) return
+        val out = replaceOutputBuffer(rem)
+        if (inputBuffer.order() != ByteOrder.LITTLE_ENDIAN) inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
+        if (out.order() != ByteOrder.LITTLE_ENDIAN) out.order(ByteOrder.LITTLE_ENDIAN)
+
         val fs = builtFs
-        if (fs <= 0f) return out
-        val chainNow = chainFor(fs)
+        val enabled = XvoxEq.enabled && fs > 0f
+        val chainNow = if (enabled) chainFor(fs) else emptyArray()
         val preamp = 10f.pow(XvoxEq.preampDb / 20f)
         val chs = channels
-
-        if (inputBuffer.order() != ByteOrder.LITTLE_ENDIAN) {
-            inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
-        }
-
         val encoding = inputAudioFormat.encoding
+
         if (encoding == C.ENCODING_PCM_FLOAT) {
-            val fb = inputBuffer.asFloatBuffer()
+            val inF = inputBuffer.asFloatBuffer()
+            val outF = out.asFloatBuffer()
             var i = 0
-            val n = fb.limit()
+            val n = rem / 4
             while (i < n) {
-                val ch = i % chs
-                var v = fb.get(i) * preamp
-                for (b in chainNow) v = b.process(ch, v)
-                fb.put(i, tanh(v))
+                var v = inF.get(i)
+                if (enabled) {
+                    v *= preamp
+                    val ch = i % chs
+                    for (b in chainNow) v = b.process(ch, v)
+                    v = tanh(v)
+                }
+                outF.put(i, v)
                 i++
             }
         } else {
-            val sb = inputBuffer.asShortBuffer()
+            val inS = inputBuffer.asShortBuffer()
+            val outS = out.asShortBuffer()
             var i = 0
-            val n = sb.limit()
+            val n = rem / 2
             while (i < n) {
-                val ch = i % chs
-                var v = sb.get(i) / 32768f * preamp
-                for (b in chainNow) v = b.process(ch, v)
-                val s = (tanh(v) * 32767f).toInt().coerceIn(-32768, 32767)
-                sb.put(i, s.toShort())
+                var v = inS.get(i)
+                if (enabled) {
+                    var f = v / 32768f * preamp
+                    val ch = i % chs
+                    for (b in chainNow) f = b.process(ch, f)
+                    v = (tanh(f) * 32767f).toInt().coerceIn(-32768, 32767).toShort()
+                }
+                outS.put(i, v)
                 i++
             }
         }
-        return out
+        inputBuffer.position(inputBuffer.limit())
+        out.position(0)
+        out.limit(rem)
     }
 }
