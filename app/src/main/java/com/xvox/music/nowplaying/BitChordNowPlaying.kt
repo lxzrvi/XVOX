@@ -276,7 +276,7 @@ class NpState(val songs: List<Song>, private val scope: CoroutineScope, val engi
 
     fun seek(t: Float) { val v = t.coerceIn(0f, cur.duration - .1f); if (engine != null) engine.seekTo((v * 1000f).toLong()) else pos = v }
     fun togglePlay() { if (engine != null) engine.toggle() else playing = !playing }
-    fun setVol(v: Float) { vol = v; engine?.setVolume(v) }
+    fun updateVol(v: Float) { vol = v; engine?.setVolume(v) }
 
     fun onNext() { nextPulse++; skipTo((idx + 1) % songs.size, 1) }
     fun onPrev() {
@@ -619,7 +619,7 @@ fun BitChordNowPlaying(songs: List<Song>, modifier: Modifier = Modifier, engine:
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     Icon24(IC_VOL_DOWN, 16.dp, Color.White.copy(alpha = .75f))
                     Spacer(Modifier.width(10.dp))
-                    ThinSlider({ st.vol }, Modifier.weight(1f).height(30.dp), onValue = { st.setVol(it) })
+                    ThinSlider({ st.vol }, Modifier.weight(1f).height(30.dp), onValue = { st.updateVol(it) })
                     Spacer(Modifier.width(10.dp))
                     Icon24(IC_VOL_UP, 16.dp, Color.White.copy(alpha = .75f))
                 }
@@ -1174,7 +1174,7 @@ private fun OutputSheet(st: NpState, navB: Dp) {
             ) {
                 Box(Modifier.size(36.dp).background(Color.White.copy(alpha = .1f), CircleShape), contentAlignment = Alignment.Center) { Icon24(IC_VOL_DOWN, 19.dp) }
                 Spacer(Modifier.width(12.dp))
-                ThinSlider({ st.vol }, Modifier.weight(1f).height(30.dp), onValue = { st.setVol(it) })
+                ThinSlider({ st.vol }, Modifier.weight(1f).height(30.dp), onValue = { st.updateVol(it) })
             }
             SheetRow(IC_WAVE, "Audio Pipeline", "16-bit PCM · 48 kHz", false) { Icon24(IC_CHEV, 18.dp, Color.White.copy(alpha = .7f)) }
         }
