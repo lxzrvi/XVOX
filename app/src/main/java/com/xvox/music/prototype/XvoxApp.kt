@@ -222,7 +222,7 @@ private fun GraphicsLayerScope.blur(radiusPx: Float) {
 }
 
 @Composable
-fun XvoxPrototypeScreen(
+fun XvoxApp(
     fontFamily: FontFamily = FontFamily.Default,
     profilePhotoUri: Uri? = null,
     profileName: String = "",

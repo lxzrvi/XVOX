@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.xvox.music.playback.XvoxLibrary
 import com.xvox.music.playback.XvoxPlayer
-import com.xvox.music.prototype.XvoxPrototypeScreen
+import com.xvox.music.prototype.XvoxApp
 
 val InterFamily = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         if (setupComplete) {
-                            XvoxPrototypeScreen(
+                            XvoxApp(
                                 fontFamily = InterFamily,
                                 profilePhotoUri = savedPhoto?.let { Uri.parse(it) },
                                 profileName = savedName,
