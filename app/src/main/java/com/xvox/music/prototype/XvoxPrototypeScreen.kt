@@ -276,6 +276,15 @@ fun XvoxPrototypeScreen(
     }
 }
 
+private sealed class ProtoPage {
+    data object AllSongs : ProtoPage()
+    data object Folders : ProtoPage()
+    data object Equalizer : ProtoPage()
+    data object Dashboard : ProtoPage()
+    data class FolderTracks(val name: String) : ProtoPage()
+    data class Artist(val name: String) : ProtoPage()
+}
+
 @Composable
 private fun XvoxScreenContent(
     profilePhotoUri: Uri? = null,
@@ -294,6 +303,21 @@ private fun XvoxScreenContent(
     var materialYou by remember { mutableStateOf(false) }
     var swatch by remember { mutableIntStateOf(0) }
     var showExitDialog by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf<ProtoPage?>(null) }
+    var songOptions by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var undoVisible by remember { mutableStateOf(false) }
+    var alertMessage by remember { mutableStateOf("") }
+    var alertVisible by remember { mutableStateOf(false) }
+
+    val nav = XvoxNav(
+        onOpenAllSongs = { page = ProtoPage.AllSongs },
+        onOpenFolderTracks = { page = ProtoPage.FolderTracks(it) },
+        onOpenArtist = { page = ProtoPage.Artist(it) },
+        onOpenFolders = { page = ProtoPage.Folders },
+        onOpenEqualizer = { page = ProtoPage.Equalizer },
+        onOpenDashboard = { page = ProtoPage.Dashboard },
+        onSongOptions = { title, sub -> songOptions = title to sub }
+    )
 
     val palette = if (materialYou) Swatches[swatch] else DefaultPalette
     val accent by animateColorAsState(
@@ -303,6 +327,7 @@ private fun XvoxScreenContent(
     val pillColor by animateColorAsState(if (materialYou) palette.pill else LocalAccent.current.copy(alpha = 0.22f), tween(260), label = "pill")
     val tint by animateColorAsState(palette.tint, tween(260), label = "tint")
 
+    val sheetBlur by animateFloatAsState(if (songOptions != null) 1f else 0f, tween(230), label = "sheetBlur")
     val grow = remember { Animatable(0f) }
     val growTarget = if (tab == SearchTab) 1f else 0f
     val searchVisible by remember { derivedStateOf { grow.value > 0.001f } }
@@ -337,6 +362,7 @@ private fun XvoxScreenContent(
         }
     }
 
+    CompositionLocalProvider(LocalXvoxNav provides nav) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -356,7 +382,7 @@ private fun XvoxScreenContent(
                 scaleY = 1f - 0.03f * t
                 alpha = 1f - 0.24f * t
                 transformOrigin = TransformOrigin(0.5f, 0f)
-                blur(22.dp.toPx() * t)
+                blur(22.dp.toPx() * t + 4.dp.toPx() * sheetBlur)
             },
         ) {
             Box(
@@ -471,6 +497,69 @@ private fun XvoxScreenContent(
             initialPhotoUri = profilePhotoUri,
             hidden = profileHidden
         )
+
+        // ---- full-screen prototype pages
+        page?.let { p ->
+            val dismiss = { page = null }
+            Box(Modifier.fillMaxSize().background(Black)) {
+                when (p) {
+                    ProtoPage.AllSongs -> AllSongsScreen(
+                        label = "ALL SONGS",
+                        onClose = dismiss,
+                        onOpenArtist = { page = ProtoPage.Artist(it) }
+                    )
+                    is ProtoPage.FolderTracks -> AllSongsScreen(
+                        label = p.name,
+                        onClose = dismiss,
+                        onOpenArtist = { page = ProtoPage.Artist(it) }
+                    )
+                    is ProtoPage.Artist -> ArtistScreen(artistName = p.name, onClose = dismiss)
+                    ProtoPage.Folders -> FoldersScreen(onClose = dismiss)
+                    ProtoPage.Equalizer -> XvoxEqualizerScreen(onClose = dismiss)
+                    ProtoPage.Dashboard -> VaultDashboardScreen(onClose = dismiss)
+                }
+            }
+            BackHandler { dismiss() }
+        }
+
+        // ---- song options bottom sheet + undo bar / alert pill
+        songOptions?.let { (title, sub) ->
+            SongOptionsSheet(
+                title = title,
+                sub = sub,
+                onClose = { songOptions = null },
+                onDelete = {
+                    songOptions = null
+                    undoVisible = true
+                }
+            )
+            BackHandler { songOptions = null }
+        }
+
+        XvoxUndoBar(
+            label = "Moved to trash",
+            visible = undoVisible,
+            onUndo = {
+                undoVisible = false
+                alertMessage = "Action undone"
+                alertVisible = true
+            },
+            onExpire = { undoVisible = false },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, bottom = 16.dp)
+        )
+        XvoxAlertPill(
+            message = alertMessage,
+            visible = alertVisible,
+            onDismiss = { alertVisible = false },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 18.dp)
+        )
+    }
     }
 
     if (showExitDialog) {

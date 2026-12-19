@@ -25,6 +25,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -173,6 +174,7 @@ private class ReorderSession {
 
 @Composable
 fun MonochromeMusicLibraryScreen() {
+    val nav = LocalXvoxNav.current
     val categoriesMap = remember {
         mapOf(
             "all-tracks" to LibraryCategory(
@@ -462,7 +464,7 @@ fun MonochromeMusicLibraryScreen() {
                                                     if (grownCornerKey != k) grownCornerKey = k
                                                     else {
                                                         expandedCardKey = k
-                                                        openAddKey = if (k == "folders") k else null
+                                                        if (k == "folders") nav.onOpenFolders() else openAddKey = null
                                                     }
                                                 }
                                             }
@@ -528,7 +530,7 @@ fun MonochromeMusicLibraryScreen() {
                                                         if (grownCornerKey != nextKey) grownCornerKey = nextKey
                                                         else {
                                                             expandedCardKey = nextKey
-                                                            openAddKey = if (nextKey == "folders") nextKey else null
+                                                            if (nextKey == "folders") nav.onOpenFolders() else openAddKey = null
                                                         }
                                                     }
                                                 }
@@ -603,7 +605,7 @@ fun MonochromeMusicLibraryScreen() {
                                         if (grownCornerKey != key) grownCornerKey = key
                                         else {
                                             expandedCardKey = key
-                                            openAddKey = if (key == "folders") key else null
+                                            if (key == "folders") nav.onOpenFolders() else openAddKey = null
                                         }
                                     }
                                 }
@@ -655,6 +657,7 @@ private fun LibraryCardUnit(
     onAddItem: (String, String) -> Unit
 ) {
     val context = LocalContext.current
+    val nav = LocalXvoxNav.current
     val density = LocalDensity.current
     val corners = minOf(LocalCorners.current, 22.dp)
     val accent = LocalAccent.current
@@ -850,7 +853,7 @@ private fun LibraryCardUnit(
                                                     isPlaying = artist.id == activeItemId,
                                                     theme = category.theme,
                                                     modifier = Modifier.fillMaxSize(),
-                                                    onClick = { onSelectItem(artist.id) }
+                                                    onClick = { nav.onOpenArtist(artist.title) }
                                                 )
                                             }
                                         }
@@ -868,7 +871,18 @@ private fun LibraryCardUnit(
                                             glyph = category.rowGlyph,
                                             isPlaying = item.id == activeItemId,
                                             theme = category.theme,
-                                            onClick = { onSelectItem(item.id) }
+                                            onClick = {
+                                                when (category.key) {
+                                                    "folders" -> nav.onOpenFolderTracks(item.title)
+                                                    "artists" -> nav.onOpenArtist(item.title)
+                                                    else -> onSelectItem(item.id)
+                                                }
+                                            },
+                                            onLongPress = {
+                                                if (category.key == "all-tracks" || category.key == "liked") {
+                                                    nav.onSongOptions(item.title, item.sub)
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -958,7 +972,8 @@ private fun LibraryCardUnit(
                         .height(32.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
-                            Toast.makeText(context, "${category.title}: full list jald aayegi", Toast.LENGTH_SHORT).show()
+                            if (category.key == "all-tracks") nav.onOpenAllSongs()
+                            else Toast.makeText(context, "${category.title}: full list jald aayegi", Toast.LENGTH_SHORT).show()
                         }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1159,18 +1174,20 @@ private fun RevealItem(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun CleanLibraryRow(
     index: Int,
     item: LibraryItem,
     glyph: ImageVector,
     isPlaying: Boolean,
     theme: LibraryCardTheme,
+    onLongPress: () -> Unit = {},
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClick = onLongPress, onClick = onClick)
             .padding(vertical = 9.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)

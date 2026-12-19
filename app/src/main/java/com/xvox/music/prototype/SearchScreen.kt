@@ -104,6 +104,7 @@ private val FindingRecents = listOf(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SearchScreen() {
+    val nav = LocalXvoxNav.current
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val wide = screenWidth >= 720
     val sectionGap = if (wide) 32.dp else 26.dp
@@ -120,6 +121,14 @@ fun SearchScreen() {
     val finding = remember { BringIntoViewRequester() }
 
     fun select(item: SearchItem, recentLabel: String?) {
+        if (TopArtists.any { it.id == item.id }) {
+            nav.onOpenArtist(item.title)
+            return
+        }
+        if (item.glyph == SearchGlyph.Folder) {
+            nav.onOpenFolderTracks(item.title)
+            return
+        }
         if (selectedId == item.id) {
             playing = !playing
         } else {
@@ -151,6 +160,9 @@ fun SearchScreen() {
                         live = active && playing,
                         showBars = isSong && active && playing,
                         inCard = inCard,
+                        onLongPress = {
+                            if (isSong) nav.onSongOptions(item.title, "Local Library")
+                        },
                         onClick = { select(item, if (inCard) null else item.title) }
                     )
                 }
@@ -265,6 +277,7 @@ private fun RecentCard(onClear: () -> Unit, content: @Composable ColumnScope.() 
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun ItemRow(
     item: SearchItem,
     index: Int,
@@ -272,6 +285,7 @@ private fun ItemRow(
     live: Boolean,
     showBars: Boolean,
     inCard: Boolean,
+    onLongPress: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
@@ -294,7 +308,17 @@ private fun ItemRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .tap(source, 0.99f, onClick)
+            .graphicsLayer {
+                scaleX = 1f
+                scaleY = 1f
+            }
+            .combinedClickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onLongClick = onLongPress,
+                onClick = onClick
+            )
             .clip(RoundedCornerShape(13.dp))
             .background(rowBg)
             .padding(horizontal = 12.dp, vertical = 8.dp),

@@ -91,7 +91,7 @@ private val Durations = listOf(
 
 private enum class SectionId(val title: String) {
     TopPicks("TOP PICKS"), QuickPicks("QUICK PICKS"),
-    Folders("YOURS FOLDERS"), AllSongs("ALL SONGS")
+    Folders("YOURS FOLDERS"), AllSongs("ALL TRACKS")
 }
 
 private fun pad(n: Int) = n.toString().padStart(2, '0')
@@ -99,6 +99,7 @@ private fun pad(n: Int) = n.toString().padStart(2, '0')
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MusicLibraryHome() {
+    val nav = LocalXvoxNav.current
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val wide = screenWidth >= 720
     val sectionGap = if (wide) 34.dp else 28.dp
@@ -284,6 +285,8 @@ fun MusicLibraryHome() {
                                             folderCount++
                                             feedback("Added FOLDER $folderCount")
                                         }
+                                    SectionId.AllSongs ->
+                                        HeaderAction("More", Glyph.ArrowRight) { nav.onOpenAllSongs() }
                                     else -> Unit
                                 }
                             }
@@ -305,6 +308,7 @@ fun MusicLibraryHome() {
                                             pillActive = "top$n" in activePills,
                                             extraScale = { shuffleScale.value },
                                             onPill = { togglePill("top$n", "Queued $title") },
+                                            onLongPress = { nav.onSongOptions(title, sub) },
                                             onClick = { feedback("$title · $sub") }
                                         )
                                     }
@@ -356,8 +360,12 @@ fun MusicLibraryHome() {
                                             topRight = true,
                                             pillText = "Open",
                                             pillActive = "folder$n" in activePills,
-                                            onPill = { togglePill("folder$n", "Opened $title") },
-                                            onClick = { feedback("$title · $sub") }
+                                            onPill = {
+                                                togglePill("folder$n", "Opened $title")
+                                                nav.onOpenFolderTracks(title)
+                                            },
+                                            onLongPress = { nav.onOpenFolderTracks(title) },
+                                            onClick = { nav.onOpenFolderTracks(title) }
                                         )
                                     }
                                 }
@@ -376,8 +384,9 @@ fun MusicLibraryHome() {
                                                 onMore = {
                                                     songMore = if (songMore == n) null else n
                                                     quickMore = null
-                                                    feedback("Name $n · Artist $n")
+                                                    nav.onSongOptions("Name $n", "Artist $n")
                                                 },
+                                                onLongPress = { nav.onSongOptions("Name $n", "Artist $n") },
                                                 onClick = {
                                                     playingQuick = null
                                                     playingSong = if (playingSong == n) null else n
@@ -430,6 +439,32 @@ private fun Modifier.tap(
             indication = null,
             enabled = enabled,
             role = Role.Button,
+            onClick = onClick
+        )
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.tapLong(
+    source: MutableInteractionSource = remember { MutableInteractionSource() },
+    pressedScale: Float = 1f,
+    enabled: Boolean = true,
+    onLongPress: () -> Unit = {},
+    onClick: () -> Unit
+): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) pressedScale else 1f,
+        tween(150, easing = EaseSpring), label = "press"
+    )
+    return this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .combinedClickable(
+            interactionSource = source,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onLongClick = onLongPress,
             onClick = onClick
         )
 }
@@ -562,6 +597,7 @@ private fun NotchedCard(
     pillActive: Boolean,
     onPill: () -> Unit,
     onClick: () -> Unit,
+    onLongPress: () -> Unit = {},
     extraScale: () -> Float = { 1f }
 ) {
     val source = remember { MutableInteractionSource() }
@@ -576,7 +612,7 @@ private fun NotchedCard(
     Box(
         Modifier
             .graphicsLayer { scaleX = extraScale(); scaleY = extraScale() }
-            .tap(source, 0.985f, onClick = onClick)
+            .tapLong(source, 0.985f, onLongPress = onLongPress, onClick = onClick)
             .size(if (topRight) 236.dp else 220.dp, if (topRight) 146.dp else 296.dp)
     ) {
         Box(
@@ -626,13 +662,14 @@ private fun QuickPickRow(
     playing: Boolean,
     moreActive: Boolean,
     onMore: () -> Unit,
+    onLongPress: () -> Unit = {},
     onClick: () -> Unit
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(11.dp))
-            .tap(onClick = onClick)
+            .tapLong(onLongPress = onLongPress, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -659,13 +696,14 @@ private fun SongRow(
     moreActive: Boolean,
     modifier: Modifier,
     onMore: () -> Unit,
+    onLongPress: () -> Unit = {},
     onClick: () -> Unit
 ) {
     Row(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .tap(onClick = onClick)
+            .tapLong(onLongPress = onLongPress, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)

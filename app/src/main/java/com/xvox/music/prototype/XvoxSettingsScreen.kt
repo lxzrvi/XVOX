@@ -263,10 +263,10 @@ private enum class XGlyph(val data: String) {
 @Composable
 fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
     val context = LocalContext.current
+    val nav = LocalXvoxNav.current
     val store = remember { XvoxSettingsStore(context) }
     var settings by remember { mutableStateOf(store.load()) }
     var toast by remember { mutableStateOf<String?>(null) }
-    var showEq by remember { mutableStateOf(false) }
     var showFeedback by remember { mutableStateOf(false) }
     var showTintPicker by remember { mutableStateOf(false) }
     var showAccentPicker by remember { mutableStateOf(false) }
@@ -338,7 +338,7 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
             ) {
                 AppearanceCard(settings, ::update, { showTintPicker = true }, { showAccentPicker = true })
                 AudioCard(settings, ::update)
-                EqualizerCard(settings, ::update, { showEq = true })
+                EqualizerCard(settings, ::update, { nav.onOpenEqualizer() })
                 PlaybackCard(settings, ::update)
                 ScannerCard(settings, ::update, { notify("Rescan started") })
                 MetadataCard(settings, ::update, { notify("Cache cleared") }, { alert = "Clear cached artwork and metadata?" })
@@ -357,17 +357,6 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 204.dp).zIndex(4f)
                 ) {
                     XToast(message)
-                }
-            }
-
-            if (showEq) {
-                ModalLayer(onDismiss = { showEq = false }) {
-                    EqSheet(
-                        settings = settings,
-                        onChange = ::update,
-                        onClose = { showEq = false },
-                        wide = wide
-                    )
                 }
             }
 
@@ -438,9 +427,8 @@ fun XvoxSettingsScreen(onSettingsChanged: (XvoxSettings) -> Unit = {}) {
         }
     }
 
-    BackHandler(enabled = showEq || showFeedback || showTintPicker || showAccentPicker || alert != null) {
+    BackHandler(enabled = showFeedback || showTintPicker || showAccentPicker || alert != null) {
         when {
-            showEq -> showEq = false
             showFeedback -> showFeedback = false
             showTintPicker -> showTintPicker = false
             showAccentPicker -> showAccentPicker = false

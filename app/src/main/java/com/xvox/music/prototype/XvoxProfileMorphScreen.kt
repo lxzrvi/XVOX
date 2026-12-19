@@ -397,7 +397,7 @@ fun XvoxProfileMorphScreen(
                             isSelected = false,
                             onClick = {
                                 if (isEditing) finishEditing(true)
-                                showToast("Opening dashboard…")
+                                LocalXvoxNav.current.onOpenDashboard()
                                 setCardOpenState(false)
                             }
                         )
