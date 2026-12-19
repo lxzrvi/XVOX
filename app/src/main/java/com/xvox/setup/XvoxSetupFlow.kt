@@ -1,6 +1,9 @@
 package com.xvox.setup
 
 import android.net.Uri
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -221,6 +224,46 @@ fun XvoxSetupFlow(
         state = state.copy(step = clamped)
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun hasAudioPermission(): Boolean =
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+        } else {
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+
+    fun hasNotifPermission(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun advanceAfterGrant(currentStep: Int) {
+        grantedFlashStep = currentStep
+        coroutineScope.launch {
+            delay(110L)
+            grantedFlashStep = -1
+            goToStep(currentStep + 1, NavDirection.FORWARD)
+        }
+    }
+
+    var pendingPermKey by remember { mutableStateOf<String?>(null) }
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted: Boolean ->
+        val key = pendingPermKey ?: return@rememberLauncherForActivityResult
+        pendingPermKey = null
+        state = when (key) {
+            "audioFiles" -> state.copy(permissions = state.permissions.copy(audioFiles = granted))
+            "notifications" -> state.copy(permissions = state.permissions.copy(notifications = granted))
+            else -> state
+        }
+        if (granted) {
+            advanceAfterGrant(state.step)
+        } else {
+            goToStep(state.step + 1, NavDirection.FORWARD)
+        }
+    }
+
     fun triggerNextStep() {
         if (state.step >= TOTAL_STEPS - 1) {
             onFinished(state)
@@ -231,19 +274,32 @@ fun XvoxSetupFlow(
         bgWaveSignal++
 
         if (meta.permKey != null) {
-            state = state.copy(
-                permissions = when (meta.permKey) {
-                    "audioFiles" -> state.permissions.copy(audioFiles = true)
-                    "notifications" -> state.permissions.copy(notifications = true)
-                    "backgroundPlayback" -> state.permissions.copy(backgroundPlayback = true)
-                    else -> state.permissions
+            when (meta.permKey) {
+                "audioFiles" -> {
+                    if (hasAudioPermission()) {
+                        state = state.copy(permissions = state.permissions.copy(audioFiles = true))
+                        advanceAfterGrant(currentStep)
+                    } else {
+                        pendingPermKey = "audioFiles"
+                        permLauncher.launch(
+                            if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                            else Manifest.permission.READ_EXTERNAL_STORAGE
+                        )
+                    }
                 }
-            )
-            grantedFlashStep = currentStep
-            coroutineScope.launch {
-                delay(110L)
-                grantedFlashStep = -1
-                goToStep(currentStep + 1, NavDirection.FORWARD)
+                "notifications" -> {
+                    if (hasNotifPermission()) {
+                        state = state.copy(permissions = state.permissions.copy(notifications = true))
+                        advanceAfterGrant(currentStep)
+                    } else {
+                        pendingPermKey = "notifications"
+                        permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                else -> {
+                    state = state.copy(permissions = state.permissions.copy(backgroundPlayback = true))
+                    advanceAfterGrant(currentStep)
+                }
             }
         } else {
             goToStep(currentStep + 1, NavDirection.FORWARD)
@@ -255,13 +311,12 @@ fun XvoxSetupFlow(
         if (!meta.showSkip || !meta.allowSkip || state.step >= TOTAL_STEPS - 1) return
         bgWaveSignal++
 
-        val updatedPerms = when (meta.permKey) {
-            "audioFiles" -> state.permissions.copy(audioFiles = true)
-            "notifications" -> state.permissions.copy(notifications = true)
-            "backgroundPlayback" -> state.permissions.copy(backgroundPlayback = true)
-            else -> state.permissions
+        if (meta.permKey == "audioFiles") {
+            state = state.copy(permissions = state.permissions.copy(audioFiles = hasAudioPermission()))
         }
-        state = state.copy(permissions = updatedPerms)
+        if (meta.permKey == "notifications") {
+            state = state.copy(permissions = state.permissions.copy(notifications = hasNotifPermission()))
+        }
         goToStep(state.step + 1, NavDirection.FORWARD)
     }
 

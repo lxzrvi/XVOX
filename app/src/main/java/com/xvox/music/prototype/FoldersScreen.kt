@@ -93,16 +93,21 @@ private val FolderTree = FolderNode(
 
 @Composable
 fun FoldersScreen(onClose: () -> Unit = {}) {
-    val nameIndex = remember {
+    val libFolders = com.xvox.music.playback.XvoxLibrary.folders()
+    val tree = remember(libFolders) {
+        if (libFolders.isEmpty()) FolderTree
+        else FolderNode("root", "Root", libFolders.map { FolderNode("lib-" + it.path, it.name, emptyList()) })
+    }
+    val nameIndex = remember(tree) {
         val map = mutableMapOf<String, FolderNode>()
         fun walk(n: FolderNode) {
             map[n.id] = n
             n.children.forEach(::walk)
         }
-        walk(FolderTree)
+        walk(tree)
         map
     }
-    var navStack by remember { mutableStateOf(listOf(FolderTree)) }
+    var navStack by remember(tree) { mutableStateOf(listOf(tree)) }
     val selected = remember { mutableSetOf<String>() }
     var toast by remember { mutableStateOf("") }
     var toastVisible by remember { mutableStateOf(false) }

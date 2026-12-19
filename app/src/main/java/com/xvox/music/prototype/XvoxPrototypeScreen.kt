@@ -304,6 +304,7 @@ private fun XvoxScreenContent(
     var swatch by remember { mutableIntStateOf(0) }
     var showExitDialog by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<ProtoPage?>(null) }
+    var npOpen by remember { mutableStateOf(false) }
     var songOptions by remember { mutableStateOf<Pair<String, String>?>(null) }
     var undoVisible by remember { mutableStateOf(false) }
     var alertMessage by remember { mutableStateOf("") }
@@ -489,7 +490,13 @@ private fun XvoxScreenContent(
             statusTop = statusTop,
             navBottom = navBottom,
             onSettle = ::settle,
+            onOpenNowPlaying = { npOpen = true },
         )
+
+        if (npOpen) {
+            XvoxNowPlayingOverlay(onClose = { npOpen = false })
+            BackHandler { npOpen = false }
+        }
 
         val profileHidden by remember { derivedStateOf { morph.value > 0.02f } }
         XvoxProfileMorphScreen(
@@ -506,14 +513,18 @@ private fun XvoxScreenContent(
                     ProtoPage.AllSongs -> AllSongsScreen(
                         label = "ALL SONGS",
                         onClose = dismiss,
-                        onOpenArtist = { page = ProtoPage.Artist(it) }
+                        onOpenArtist = { page = ProtoPage.Artist(it) },
+                        tracks = realSimpleTracks(),
+                        onPlayTrack = { protoPlay(it); npOpen = true }
                     )
                     is ProtoPage.FolderTracks -> AllSongsScreen(
                         label = p.name,
                         onClose = dismiss,
-                        onOpenArtist = { page = ProtoPage.Artist(it) }
+                        onOpenArtist = { page = ProtoPage.Artist(it) },
+                        tracks = realSimpleTracks(),
+                        onPlayTrack = { protoPlay(it); npOpen = true }
                     )
-                    is ProtoPage.Artist -> ArtistScreen(artistName = p.name, onClose = dismiss)
+                    is ProtoPage.Artist -> ArtistScreen(artistName = p.name, onClose = dismiss, tracks = realSimpleTracks())
                     ProtoPage.Folders -> FoldersScreen(onClose = dismiss)
                     ProtoPage.Equalizer -> XvoxEqualizerScreen(onClose = dismiss)
                     ProtoPage.Dashboard -> VaultDashboardScreen(onClose = dismiss)
@@ -822,6 +833,7 @@ private fun PlayerSheet(
     statusTop: Dp,
     navBottom: Dp,
     onSettle: (Float, Float) -> Unit,
+    onOpenNowPlaying: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val settle by rememberUpdatedState(onSettle)
@@ -939,9 +951,16 @@ private fun PlayerSheet(
                             } else {
                                 if (morph.value < 0.8f || flickDown) 0f else 1f
                             }
-                            settle(target, (-tracker.calculateVelocity().y / travel).coerceIn(-6f, 6f))
+                            if (target == 1f && initial < 0.5f && onOpenNowPlaying != null) {
+                                settle(0f, 0f)
+                                onOpenNowPlaying()
+                            } else {
+                                settle(target, (-tracker.calculateVelocity().y / travel).coerceIn(-6f, 6f))
+                            }
                         }
-                        released && morph.value < 0.06f && delta.getDistance() < 8.dp.toPx() -> settle(1f, 0f)
+                        released && morph.value < 0.06f && delta.getDistance() < 8.dp.toPx() -> {
+                            if (onOpenNowPlaying != null) onOpenNowPlaying() else settle(1f, 0f)
+                        }
                     }
                 }
             },

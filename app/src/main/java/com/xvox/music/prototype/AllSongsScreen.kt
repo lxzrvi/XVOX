@@ -396,7 +396,9 @@ internal fun HeaderIcon(
 fun AllSongsScreen(
     label: String = "ALL SONGS",
     onClose: () -> Unit = {},
-    onOpenArtist: (String) -> Unit = {}
+    onOpenArtist: (String) -> Unit = {},
+    tracks: List<SimpleTrack> = SampleTracks,
+    onPlayTrack: ((Int) -> Unit)? = null
 ) {
     val nav = LocalXvoxNav.current
     val config = LocalConfiguration.current
@@ -413,7 +415,6 @@ fun AllSongsScreen(
     var menuAnchor by remember { mutableStateOf(Offset.Zero) }
     val spin = remember { Animatable(0f) }
 
-    val tracks = SampleTracks
     val meta = "${tracks.size} TRACKS • ${totalDurationText(tracks)}"
     val titleSize = (config.screenWidthDp * 0.038f).coerceIn(23.2f, 29.6f).sp
 
@@ -538,7 +539,7 @@ fun AllSongsScreen(
                     Modifier.padding(horizontal = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    tracks.forEach { t ->
+                    tracks.forEachIndexed { idx, t ->
                         SongListRow(
                             track = t,
                             active = t.id == current,
@@ -549,6 +550,7 @@ fun AllSongsScreen(
                                     current = t.id
                                     playing = true
                                 }
+                                onPlayTrack?.invoke(idx)
                             },
                             onMenu = { offset ->
                                 menuAnchor = offset

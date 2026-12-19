@@ -70,7 +70,8 @@ private val ArTileHover = Color(0xFF222222)
 @Composable
 fun ArtistScreen(
     artistName: String = "Luna Eclipse",
-    onClose: () -> Unit = {}
+    onClose: () -> Unit = {},
+    tracks: List<SimpleTrack> = SampleTracks
 ) {
     val nav = LocalXvoxNav.current
     val config = LocalConfiguration.current
@@ -87,8 +88,8 @@ fun ArtistScreen(
     var toastVisible by remember { mutableStateOf(false) }
 
     val nameSize = (config.screenWidthDp * 0.09f).coerceIn(38.4f, 57.6f).sp
-    val filtered = remember(query) {
-        SampleTracks.filter {
+    val filtered = remember(query, tracks) {
+        tracks.filter {
             query.isBlank() ||
                 it.title.contains(query, ignoreCase = true) ||
                 it.sub.contains(query, ignoreCase = true)
@@ -269,7 +270,7 @@ fun ArtistScreen(
                         letterSpacing = nameSize * 0.02f
                     )
                     Text(
-                        "${SampleTracks.size} TRACKS",
+                        "${tracks.size} TRACKS",
                         color = ArMuted,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -299,7 +300,7 @@ fun ArtistScreen(
                     },
                     onPlay = {
                         playing = !playing
-                        fire(if (playing) "Playing: ${SampleTracks.first { it.id == current }.title}" else "Paused")
+                        fire(if (playing) "Playing: ${tracks.firstOrNull { it.id == current }?.title ?: ""}" else "Paused")
                     },
                     onAdd = {
                         added = !added

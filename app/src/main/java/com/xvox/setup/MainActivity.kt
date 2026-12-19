@@ -14,6 +14,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.xvox.music.playback.XvoxLibrary
+import com.xvox.music.playback.XvoxPlayer
 import com.xvox.music.prototype.XvoxPrototypeScreen
 
 val InterFamily = FontFamily(
@@ -45,6 +48,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                val appCtx = applicationContext
+                LaunchedEffect(Unit) {
+                    XvoxPlayer.connect(appCtx)
+                    if (XvoxLibrary.hasPermission(appCtx)) {
+                        XvoxLibrary.scan(appCtx)
+                    }
+                }
                 val prefs = remember { getSharedPreferences("xvox_launch", MODE_PRIVATE) }
                 var loadingDone by remember { mutableStateOf(false) }
                 var setupComplete by remember { mutableStateOf(prefs.getBoolean("setup_done", false)) }
