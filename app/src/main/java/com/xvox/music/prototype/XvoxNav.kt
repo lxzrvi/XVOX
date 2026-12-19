@@ -9,7 +9,7 @@ internal class XvoxNav(
     val onOpenFolders: () -> Unit = {},
     val onOpenEqualizer: () -> Unit = {},
     val onOpenDashboard: () -> Unit = {},
-    val onSongOptions: (title: String, sub: String) -> Unit = {}
+    val onSongOptions: (title: String, sub: String) -> Unit = { _, _ -> }
 )
 
 internal val LocalXvoxNav = staticCompositionLocalOf { XvoxNav() }

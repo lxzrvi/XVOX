@@ -548,7 +548,7 @@ private fun XvoxScreenContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, bottom = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
         )
         XvoxAlertPill(
             message = alertMessage,

@@ -1,5 +1,7 @@
 package com.xvox.music.prototype
 
+import com.xvox.setup.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing

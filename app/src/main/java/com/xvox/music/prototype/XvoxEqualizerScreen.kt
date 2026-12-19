@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -258,7 +259,7 @@ fun XvoxEqualizerScreen(onClose: () -> Unit = {}) {
                         .background(EqTile2)
                         .xsPress(0.95f, RoundedCornerShape(12.dp)) {
                             profileIndex = 0
-                            gains8.replaceAll(0f)
+                            for (i in gains8.indices) gains8[i] = 0f
                         }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -384,7 +385,7 @@ fun XvoxEqualizerScreen(onClose: () -> Unit = {}) {
                 loudness = loudness, onLoudness = { loudness = it },
                 loudnessOn = loudnessOn, onLoudnessOn = { loudnessOn = it },
                 onResetEq = {
-                    gains8.replaceAll(0f)
+                    for (i in gains8.indices) gains8[i] = 0f
                     profileIndex = 0
                     resetPulse = !resetPulse
                 },
@@ -406,7 +407,7 @@ fun XvoxEqualizerScreen(onClose: () -> Unit = {}) {
                 activeSlot = activeSlot,
                 onActiveSlot = { activeSlot = it },
                 onResetEq = {
-                    slot.gains.replaceAll(0f)
+                    for (i in slot.gains.indices) slot.gains[i] = 0f
                     slot.params.forEach { it.gain = 0f }
                 }
             )
@@ -476,7 +477,7 @@ private fun EqTriSwitch(mode: Int, onSelect: (Int) -> Unit, modifier: Modifier =
 @Composable
 private fun FrequencyCurveBox(
     freqs: List<Float>,
-    gains: List<Float>,
+    gains: MutableList<Float>,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -650,7 +651,7 @@ private fun BandFaders(
                                 change.consume()
                                 val h = 192.dp.toPx()
                                 val cur = h / 2f - (gain / 12f) * (h / 2f - 11.dp.toPx())
-                                val newY = (cur + amount.y).coerceIn(11.dp.toPx(), h - 11.dp.toPx())
+                                val newY = (cur + amount).coerceIn(11.dp.toPx(), h - 11.dp.toPx())
                                 val g = ((h / 2f - newY) / (h / 2f - 11.dp.toPx())) * 12f
                                 onGain(i, g.coerceIn(-12f, 12f))
                             }
@@ -1129,7 +1130,7 @@ private fun EqSlider(
                                 detectHorizontalDragGestures { change, amount ->
                                     change.consume()
                                     val cur = (value - range.start) / (range.endInclusive - range.start) * size.width
-                                    setAt(cur + amount.x)
+                                    setAt(cur + amount)
                                 }
                             }
                         }
@@ -1196,7 +1197,7 @@ private fun NumSlider(label: String, value: Float, range: ClosedFloatingPointRan
                                 detectHorizontalDragGestures { change, amount ->
                                     change.consume()
                                     val cur = (value - range.start) / (range.endInclusive - range.start) * size.width
-                                    setAt(cur + amount.x)
+                                    setAt(cur + amount)
                                 }
                             }
                         }

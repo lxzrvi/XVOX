@@ -30,7 +30,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.RadioButtonChecked
-import androidx.compose.material.icons.outlined.Restart
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -521,7 +521,7 @@ fun VaultDashboardScreen(onClose: () -> Unit = {}) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Outlined.Restart, contentDescription = null, tint = VdSub, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, tint = VdSub, modifier = Modifier.size(16.dp))
                         Text(
                             resetLabel,
                             color = if (resetArmed) Color.White else VdSub,

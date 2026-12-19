@@ -389,6 +389,7 @@ fun XvoxProfileMorphScreen(
                     }
                 }
 
+                val nav = LocalXvoxNav.current
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     BlurStaggerItem(isOpen = isOpen, delayMillis = 100) {
                         ProfileMenuItem(
@@ -397,7 +398,7 @@ fun XvoxProfileMorphScreen(
                             isSelected = false,
                             onClick = {
                                 if (isEditing) finishEditing(true)
-                                LocalXvoxNav.current.onOpenDashboard()
+                                nav.onOpenDashboard()
                                 setCardOpenState(false)
                             }
                         )
