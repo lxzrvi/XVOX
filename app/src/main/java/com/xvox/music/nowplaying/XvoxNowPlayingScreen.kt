@@ -738,16 +738,16 @@ fun BitChordNowPlaying(
                         BcText(
                             s.title,
                             TextStyle(
-                                FontFamily.SansSerif,
-                                (22f - 7f * panel).sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = (22f - 7f * panel).sp,
                                 color = Color.White
                             )
                         )
                         BcText(
                             s.artist,
                             TextStyle(
-                                FontFamily.SansSerif,
-                                (13f - 2f * panel).sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = (13f - 2f * panel).sp,
                                 color = Color.White.copy(alpha = 0.7f)
                             )
                         )
@@ -960,8 +960,8 @@ private fun LyricsPanel(st: NpState, s: Song, progress: Float, modifier: Modifie
                             BcText(
                                 line.text,
                                 TextStyle(
-                                    FontFamily.SansSerif,
-                                    26.sp,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 26.sp,
                                     color = Color.White.copy(alpha = if (isCur) 1f else alpha)
                                 ),
                                 blurDp = blurPx.dp

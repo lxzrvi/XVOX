@@ -26,7 +26,7 @@ class XvoxPlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this)
             .setRenderersFactory { eventHandler, videoListener, audioListener, _, _ ->
                 arrayOf(
-                    androidx.media3.exoplayer.video.MediaCodecVideoRenderer(this, eventHandler, videoListener),
+                    androidx.media3.exoplayer.video.MediaCodecVideoRenderer(this, androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT, 5000L),
                     androidx.media3.exoplayer.audio.MediaCodecAudioRenderer(
                         this,
                         androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT,
