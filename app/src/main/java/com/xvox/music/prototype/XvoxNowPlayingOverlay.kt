@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.BackHandler
 import com.xvox.music.nowplaying.BitChordNowPlaying
 import com.xvox.music.nowplaying.Song
 import com.xvox.music.nowplaying.buildDemoSongs
@@ -46,12 +47,12 @@ fun XvoxNowPlayingOverlay(onClose: () -> Unit) {
             .fillMaxSize()
             .background(Color.Black)
     ) {
+        BackHandler { onClose() }
         songs?.let { list ->
             BitChordNowPlaying(
                 songs = list,
                 modifier = Modifier.fillMaxSize(),
-                engine = if (source.isEmpty()) null else XvoxNpEngine,
-                onClose = onClose
+                engine = if (source.isEmpty()) null else XvoxNpEngine
             )
         }
     }

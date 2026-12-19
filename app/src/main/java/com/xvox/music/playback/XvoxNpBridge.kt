@@ -9,12 +9,13 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.xvox.music.nowplaying.Line
 import com.xvox.music.nowplaying.NpEngine
-import com.xvox.music.nowplaying.NpLine
 import com.xvox.music.nowplaying.Song
 
 /* =====================================================================
-   XVOX NpBridge — real library + player -> Now Playing screen.
+   XVOX NpBridge — real library + player -> BitChord Now Playing screen.
+   Lyrics order: .lrc sidecar -> LRCLIB -> none. Art: embedded album art.
    ===================================================================== */
 
 object XvoxNpEngine : NpEngine {
@@ -32,7 +33,6 @@ object XvoxNpEngine : NpEngine {
 
 object XvoxNpBridge {
 
-    /** build Now Playing songs from real library queue (art per album, cached) */
     suspend fun buildSongs(context: Context, libSongs: List<LibSong>): List<Song> {
         val out = ArrayList<Song>(libSongs.size)
         val artCache = HashMap<Long, ImageBitmap>()
@@ -42,14 +42,17 @@ object XvoxNpBridge {
                 artCache[ls.albumId] = loaded
                 loaded
             }
-            val lyrics = XvoxLibrary.lyricsFor(ls).map { NpLine(it.first, it.second) }
+            val raw = XvoxLibrary.lyricsFor(ls).ifEmpty {
+                XvoxLyrics.fetch(ls.title, ls.artist, ls.durationSec)
+            }
+            val lyrics = raw.map { Line(it.first, it.second) }
             out.add(
                 Song(
                     title = ls.title,
                     artist = ls.artist,
                     album = ls.album,
                     explicit = false,
-                    duration = ls.durationSec.toFloat(),
+                    duration = ls.durationSec,
                     lyrics = lyrics,
                     art = art
                 )
@@ -73,7 +76,6 @@ object XvoxNpBridge {
             null, Shader.TileMode.CLAMP
         )
         c.drawPaint(paint)
-        paint.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         return bmp.asImageBitmap()
     }
 }
