@@ -175,6 +175,20 @@ fun XvoxEqualizerScreen(onClose: () -> Unit = {}) {
     var loudness by remember { mutableFloatStateOf(55f) }
     var loudnessOn by remember { mutableStateOf(false) }
 
+    // REAL EQ: push normal-view bands into the live biquad processor
+    LaunchedEffect(gains8.toList(), bass, mid, treble) {
+        val bands = ArrayList<com.xvox.music.playback.XvoxEq.Band>()
+        val freqs = floatArrayOf(25f, 63f, 160f, 400f, 1000f, 2500f, 6300f, 16000f)
+        for (i in gains8.indices) {
+            if (i < freqs.size) {
+                bands.add(com.xvox.music.playback.XvoxEq.Band(freqs[i], gains8[i], 1f, com.xvox.music.playback.XvoxEq.TYPE_BELL))
+            }
+        }
+        bands.add(com.xvox.music.playback.XvoxEq.Band(100f, bass, 0.8f, com.xvox.music.playback.XvoxEq.TYPE_LOW_SHELF))
+        bands.add(com.xvox.music.playback.XvoxEq.Band(8000f, treble, 0.8f, com.xvox.music.playback.XvoxEq.TYPE_HIGH_SHELF))
+        com.xvox.music.playback.XvoxEq.update(bands)
+    }
+
     // system audio
     var sysVol by remember { mutableFloatStateOf(75f) }
     var sysBalance by remember { mutableFloatStateOf(0f) }
