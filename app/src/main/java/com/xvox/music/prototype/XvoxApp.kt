@@ -515,14 +515,14 @@ private fun XvoxScreenContent(
                         onClose = dismiss,
                         onOpenArtist = { page = ProtoPage.Artist(it) },
                         tracks = realSimpleTracks(),
-                        onPlayTrack = { protoPlay(it); npOpen = true }
+                        onPlayTrack = { protoPlay(realSimpleTracks(), it); npOpen = true }
                     )
                     is ProtoPage.FolderTracks -> AllSongsScreen(
                         label = p.name,
                         onClose = dismiss,
                         onOpenArtist = { page = ProtoPage.Artist(it) },
                         tracks = realSimpleTracks(),
-                        onPlayTrack = { protoPlay(it); npOpen = true }
+                        onPlayTrack = { protoPlay(realSimpleTracks(), it); npOpen = true }
                     )
                     is ProtoPage.Artist -> ArtistScreen(artistName = p.name, onClose = dismiss, tracks = realSimpleTracks())
                     ProtoPage.Folders -> FoldersScreen(onClose = dismiss)
