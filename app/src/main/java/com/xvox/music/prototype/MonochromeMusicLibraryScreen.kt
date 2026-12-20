@@ -1,5 +1,7 @@
 package com.xvox.music.prototype
 
+import com.xvox.music.playback.XvoxPlayer
+import com.xvox.music.playback.XvoxLibrary
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.shrinkHorizontally
@@ -84,7 +86,8 @@ private data class LibraryItem(
     val id: String,
     val title: String,
     val sub: String,
-    val duration: String
+    val duration: String,
+    val songId: Long = -1L
 )
 
 private enum class LibraryCardTheme(
@@ -245,40 +248,37 @@ fun MonochromeMusicLibraryScreen() {
         )
     }
 
+    val libSongs = XvoxLibrary.songs
     val itemsMap = remember {
-        mutableStateMapOf(
-            "all-tracks" to listOf(
-                LibraryItem("t1", "Aqua", "Ryuichi Sakamoto", "04:18"),
-                LibraryItem("t2", "Says", "Nils Frahm", "08:06"),
-                LibraryItem("t3", "Falaise", "Floating Points", "06:42"),
-                LibraryItem("t4", "Anenome", "Brian Eno", "04:17"),
-                LibraryItem("t5", "Avril 14th", "Aphex Twin", "02:05")
-            ),
-            "liked" to listOf(
-                LibraryItem("l1", "Merry Christmas Mr. Lawrence", "Ryuichi Sakamoto", "04:49"),
-                LibraryItem("l2", "All Melody", "Nils Frahm", "09:34"),
-                LibraryItem("l3", "Solitude", "Ryuichi Sakamoto", "05:12"),
-                LibraryItem("l4", "Subterraneans", "David Bowie", "05:39")
-            ),
-            "artists" to listOf(
-                LibraryItem("a1", "Ryuichi Sakamoto", "14 Albums", "06:14:20"),
-                LibraryItem("a2", "Nils Frahm", "9 Albums", "04:42:10"),
-                LibraryItem("a3", "Floating Points", "6 Albums", "03:18:45"),
-                LibraryItem("a4", "Brian Eno", "18 Albums", "08:05:12")
-            ),
-            "folders" to listOf(
-                LibraryItem("f1", "/Lossless_Masters", "984 FLAC files", "51.2 GB"),
-                LibraryItem("f2", "/Film_Scores", "312 WAV files", "12.8 GB"),
-                LibraryItem("f3", "/Piano_Works", "186 FLAC files", "04.4 GB"),
-                LibraryItem("f4", "/Ambient_Tapes", "94 AIFF files", "03.1 GB")
-            ),
-            "playlists" to listOf(
-                LibraryItem("p1", "Night Tape", "64 tracks", "04:12:00"),
-                LibraryItem("p2", "Still Room", "92 tracks", "07:45:18"),
-                LibraryItem("p3", "Raw Acoustics", "38 tracks", "02:56:40"),
-                LibraryItem("p4", "Late Focus", "51 tracks", "03:34:12")
-            )
+        mutableStateMapOf<String, List<LibraryItem>>(
+            "all-tracks" to emptyList(),
+            "liked" to emptyList(),
+            "artists" to emptyList(),
+            "folders" to emptyList(),
+            "playlists" to emptyList()
         )
+    }
+    // real device library: tracks, artists and folders (liked / playlists are the user's own)
+    LaunchedEffect(libSongs) {
+        itemsMap["all-tracks"] = libSongs.map {
+            LibraryItem("s${it.id}", it.title, it.artist, "%02d:%02d".format(it.durationSec / 60, it.durationSec % 60), it.id)
+        }
+        itemsMap["artists"] = XvoxLibrary.artists().map { (name, list) ->
+            LibraryItem(
+                "ar:$name", name,
+                "${list.size} ${if (list.size == 1) "Song" else "Songs"}",
+                fmtTotal(list.sumOf { it.durationSec }.toLong()),
+                list.first().id
+            )
+        }
+        itemsMap["folders"] = XvoxLibrary.folders().map { f ->
+            LibraryItem(
+                "fo:${f.name}", f.name,
+                "${f.songs.size} ${if (f.songs.size == 1) "file" else "files"}",
+                fmtTotal(f.songs.sumOf { it.durationSec }.toLong()),
+                f.songs.first().id
+            )
+        }
     }
 
     val context = LocalContext.current
@@ -302,7 +302,7 @@ fun MonochromeMusicLibraryScreen() {
     var expandedCardKey by remember { mutableStateOf<String?>(null) }
     var openAddKey by remember { mutableStateOf<String?>(null) }
     var shareActiveKey by remember { mutableStateOf<String?>(null) }
-    var activeItemId by remember { mutableStateOf("t1") }
+    var activeItemId by remember { mutableStateOf("") }
 
     fun moveCard(index: Int, dir: Int) {
         val target = index + dir
@@ -349,10 +349,13 @@ fun MonochromeMusicLibraryScreen() {
                     RoundedCornerShape(22.dp, 10.dp, 10.dp, 10.dp)
                 ) {
                     isShufflePlay = !isShufflePlay
+                    XvoxPlayer.setShuffle(isShufflePlay)
                     if (isShufflePlay) {
-                        val tracks = itemsMap["all-tracks"].orEmpty()
-                        if (tracks.isNotEmpty()) {
-                            activeItemId = tracks[Random.nextInt(tracks.size)].id
+                        val songs = XvoxLibrary.songs
+                        if (songs.isNotEmpty()) {
+                            val start = Random.nextInt(songs.size)
+                            XvoxPlayer.playAll(songs, start)
+                            activeItemId = "s${songs[start].id}"
                         }
                     }
                 }
@@ -869,12 +872,23 @@ private fun LibraryCardUnit(
                                             index = idx + 1,
                                             item = item,
                                             glyph = category.rowGlyph,
-                                            isPlaying = item.id == activeItemId,
+                                            isPlaying = item.id == activeItemId ||
+                                                (category.key == "all-tracks" && item.songId == XvoxPlayer.current?.id),
                                             theme = category.theme,
+                                            showCover = category.key == "all-tracks",
                                             onClick = {
                                                 when (category.key) {
                                                     "folders" -> nav.onOpenFolderTracks(item.title)
                                                     "artists" -> nav.onOpenArtist(item.title)
+                                                    "all-tracks" -> {
+                                                        val songs = XvoxLibrary.songs
+                                                        val at = songs.indexOfFirst { it.id == item.songId }
+                                                        if (at >= 0) {
+                                                            if (XvoxPlayer.current?.id == item.songId) XvoxPlayer.toggle()
+                                                            else XvoxPlayer.playAll(songs, at)
+                                                        }
+                                                        onSelectItem(item.id)
+                                                    }
                                                     else -> onSelectItem(item.id)
                                                 }
                                             },
@@ -1181,9 +1195,14 @@ private fun CleanLibraryRow(
     glyph: ImageVector,
     isPlaying: Boolean,
     theme: LibraryCardTheme,
+    showCover: Boolean = false,
     onLongPress: () -> Unit = {},
     onClick: () -> Unit
 ) {
+    val rowSong = remember(item.songId, showCover) {
+        if (showCover) XvoxLibrary.songs.firstOrNull { it.id == item.songId } else null
+    }
+    val rowArt = rememberSongArt(rowSong)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1208,9 +1227,20 @@ private fun CleanLibraryRow(
                 .background(if (isPlaying) LocalAccent.current else theme.squircleBg),
             contentAlignment = Alignment.Center
         ) {
+            if (rowArt != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = rowArt,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (isPlaying) {
+                if (rowArt != null) {
+                    Box(Modifier.fillMaxSize().background(LocalAccent.current.copy(alpha = 0.78f)))
+                }
                 EqualizerBars(color = onAccent(LocalAccent.current))
-            } else {
+            } else if (rowArt == null) {
                 Icon(glyph, contentDescription = null, tint = theme.squircleInk, modifier = Modifier.size(16.dp))
             }
         }
@@ -1251,12 +1281,32 @@ private fun ArtistSquareCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Column(
+    val cover = rememberSongArt(remember(artist.songId) { XvoxLibrary.songs.firstOrNull { it.id == artist.songId } })
+    val ink = if (cover != null) Color.White else theme.ink
+    val subInk = if (cover != null) Color(0xCCFFFFFF) else theme.subInk
+    Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (isPlaying) theme.rowHover else theme.squircleBg)
             .clickable(onClick = onClick)
-            .padding(12.dp),
+    ) {
+        if (cover != null) {
+            androidx.compose.foundation.Image(
+                bitmap = cover,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                Modifier.matchParentSize().background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.78f))
+                    )
+                )
+            )
+        }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         if (isPlaying) {
@@ -1276,7 +1326,7 @@ private fun ArtistSquareCard(
         Column {
             Text(
                 text = artist.title,
-                color = theme.ink,
+                color = ink,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 16.sp,
@@ -1286,13 +1336,14 @@ private fun ArtistSquareCard(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "${artist.sub} · ${artist.duration}",
-                color = theme.subInk,
+                color = subInk,
                 fontSize = 10.5.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
     }
 }
 

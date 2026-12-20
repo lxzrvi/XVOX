@@ -1,5 +1,7 @@
 package com.xvox.music.prototype
 
+import com.xvox.music.playback.LibSong
+import com.xvox.music.playback.XvoxPlayer
 import com.xvox.music.playback.XvoxLibrary
 import androidx.compose.ui.graphics.toArgb
 import android.app.Activity
@@ -115,23 +117,59 @@ private val NavBarRowOffsetX = 0.dp
 @Stable
 private class PlayerState {
     var index by mutableIntStateOf(0)
-    var playing by mutableStateOf(false)
+    private var demoPlaying by mutableStateOf(false)
+    private var demoProgress by mutableFloatStateOf(0.32f)
     var shuffle by mutableStateOf(false)
     var repeat by mutableStateOf(false)
-    var progress by mutableFloatStateOf(0.32f)
     var direction by mutableIntStateOf(1)
     var changes by mutableIntStateOf(0)
-    val track get() = Tracks[index]
+
+    /** the real song when the device library is loaded, else null (demo tracks) */
+    val liveSong: LibSong? get() = XvoxPlayer.current
+
+    val track: Track
+        get() = liveSong?.let { Track(it.title, it.artist, it.durationSec) }
+            ?: XvoxLibrary.songs.firstOrNull()?.let { Track(it.title, it.artist, it.durationSec) }
+            ?: Tracks[index]
+
+    var playing: Boolean
+        get() = if (XvoxLibrary.songs.isNotEmpty()) XvoxPlayer.isPlaying else demoPlaying
+        set(value) {
+            val lib = XvoxLibrary.songs
+            if (lib.isEmpty()) {
+                demoPlaying = value
+            } else if (XvoxPlayer.queue.isEmpty()) {
+                if (value) XvoxPlayer.playAll(lib, 0)
+            } else if (value != XvoxPlayer.isPlaying) {
+                XvoxPlayer.toggle()
+            }
+        }
+
+    var progress: Float
+        get() = if (liveSong != null) {
+            val d = XvoxPlayer.durationMs.coerceAtLeast(1L)
+            (XvoxPlayer.positionMs.toFloat() / d).coerceIn(0f, 1f)
+        } else demoProgress
+        set(value) {
+            if (liveSong != null) XvoxPlayer.seek((value * XvoxPlayer.liveDuration()).toLong())
+            else demoProgress = value
+        }
 
     fun change(delta: Int) {
+        direction = delta
+        changes++
+        if (XvoxLibrary.songs.isNotEmpty()) {
+            if (XvoxPlayer.queue.isEmpty()) {
+                XvoxPlayer.playAll(XvoxLibrary.songs, 0)
+            } else if (delta > 0) XvoxPlayer.next() else XvoxPlayer.prev()
+            return
+        }
         index = if (shuffle) {
             Tracks.indices.filter { it != index }.random()
         } else {
             (index + delta + Tracks.size) % Tracks.size
         }
-        progress = 0.05f
-        direction = delta
-        changes++
+        demoProgress = 0.05f
     }
 }
 
@@ -464,7 +502,7 @@ private fun XvoxScreenContent(
                             HomeTab -> MusicLibraryHome()
                             LibraryTab -> MonochromeMusicLibraryScreen()
                             SettingTab -> XvoxSettingsScreen(onSettingsChanged = onSettingsChanged)
-                            SearchTab -> SearchScreen()
+                            SearchTab -> SearchScreen(query = query)
                         }
                     }
                 }
@@ -522,10 +560,15 @@ private fun XvoxScreenContent(
                         label = p.name,
                         onClose = dismiss,
                         onOpenArtist = { page = ProtoPage.Artist(it) },
-                        tracks = realSimpleTracks(),
-                        onPlayTrack = { protoPlay(XvoxLibrary.songs, it); npOpen = true }
+                        tracks = realSimpleTracks(XvoxLibrary.songsInFolder(p.name)),
+                        onPlayTrack = { protoPlay(XvoxLibrary.songsInFolder(p.name), it); npOpen = true }
                     )
-                    is ProtoPage.Artist -> ArtistScreen(artistName = p.name, onClose = dismiss, tracks = realSimpleTracks())
+                    is ProtoPage.Artist -> ArtistScreen(
+                        artistName = p.name,
+                        onClose = dismiss,
+                        tracks = realSimpleTracks(XvoxLibrary.songsByArtist(p.name)),
+                        onPlayTrack = { protoPlay(XvoxLibrary.songsByArtist(p.name), it); npOpen = true }
+                    )
                     ProtoPage.Folders -> FoldersScreen(onClose = dismiss)
                     ProtoPage.Equalizer -> XvoxEqualizerScreen(onClose = dismiss)
                     ProtoPage.Dashboard -> VaultDashboardScreen(onClose = dismiss)
@@ -1033,7 +1076,7 @@ private fun MiniBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                SmallDisc(accent)
+                SmallDisc(accent, rememberSongArt(player.liveSong))
                 Column(Modifier.weight(1f)) {
                     Text(
                         player.track.title, fontSize = 14.sp, lineHeight = 17.sp,
@@ -1058,10 +1101,11 @@ private fun MiniBar(
 }
 
 @Composable
-private fun SmallDisc(accent: Color) {
+private fun SmallDisc(accent: Color, art: androidx.compose.ui.graphics.ImageBitmap? = null) {
     Box(
         Modifier
             .size(42.dp)
+            .clip(CircleShape)
             .drawBehind {
                 drawCircle(
                     Brush.radialGradient(
@@ -1074,6 +1118,14 @@ private fun SmallDisc(accent: Color) {
             .border(1.dp, Hairline, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
+        if (art != null) {
+            androidx.compose.foundation.Image(
+                bitmap = art,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         Box(Modifier.size(9.dp).background(accent, CircleShape).border(2.dp, Black, CircleShape))
     }
 }
@@ -1123,9 +1175,19 @@ private fun NowPlaying(
                             ),
                         )
                     }
+                    .clip(CircleShape)
                     .border(1.dp, Hairline, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
+                val bigArt = rememberSongArt(player.liveSong)
+                if (bigArt != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = bigArt,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     Modifier.size(58.dp).background(Color.Transparent).border(1.dp, Hairline, CircleShape),
                     contentAlignment = Alignment.Center,

@@ -1,5 +1,8 @@
 package com.xvox.music.prototype
 
+import com.xvox.music.playback.XvoxPlayer
+import com.xvox.music.playback.XvoxLibrary
+import com.xvox.music.playback.LibSong
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -67,43 +70,16 @@ private enum class SearchGlyph(val data: String) {
     ArrowRight("M5 12H19 M12 5L19 12L12 19")
 }
 
-private data class SearchItem(val id: String, val title: String, val glyph: SearchGlyph)
-
-private val InitialRecents = listOf(
-    SearchItem("rs1", "Raat Ka Sannata", SearchGlyph.History),
-    SearchItem("rs2", "Aarav Sen", SearchGlyph.History),
-    SearchItem("rs3", "LoFi_Night", SearchGlyph.History)
-)
-
-private val QuickFindSongs = listOf(
-    SearchItem("s1", "Raat Ka Sannata", SearchGlyph.Disc),
-    SearchItem("s2", "Jaipur Dawn Synth", SearchGlyph.Disc),
-    SearchItem("s3", "Monsoon Patar Patar", SearchGlyph.Disc),
-    SearchItem("s4", "Subah Ki Chai", SearchGlyph.Disc)
-)
-
-private val TopArtists = listOf(
-    SearchItem("a1", "Aarav Sen", SearchGlyph.User),
-    SearchItem("a2", "Meera Rathore", SearchGlyph.User),
-    SearchItem("a3", "Kabir & The Dust", SearchGlyph.User),
-    SearchItem("a4", "Ustad Farhan", SearchGlyph.User)
-)
-
-private val VisitedPlaylists = listOf(
-    SearchItem("p1", "Raat Ki Coding & Chill", SearchGlyph.Playlist),
-    SearchItem("p2", "Safar & Window Seat", SearchGlyph.Playlist),
-    SearchItem("p3", "High-Res FLAC Vault", SearchGlyph.Playlist)
-)
-
-private val FindingRecents = listOf(
-    SearchItem("r1", "Dusty Highway Bassline", SearchGlyph.History),
-    SearchItem("r2", "LoFi_Night", SearchGlyph.Folder),
-    SearchItem("r3", "Kagaz Ki Kashti", SearchGlyph.History)
+private data class SearchItem(
+    val id: String,
+    val title: String,
+    val glyph: SearchGlyph,
+    val song: LibSong? = null
 )
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SearchScreen() {
+fun SearchScreen(query: String = "") {
     val nav = LocalXvoxNav.current
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val wide = screenWidth >= 720
@@ -111,9 +87,31 @@ fun SearchScreen() {
     val headingSize = (screenWidth * 0.038f).coerceIn(23.2f, 29.6f).sp
     val scope = rememberCoroutineScope()
 
-    var recents by remember { mutableStateOf(InitialRecents) }
-    var selectedId by remember { mutableStateOf("rs1") }
-    var playing by remember { mutableStateOf(true) }
+    val lib = XvoxLibrary.songs
+    val liveId = XvoxPlayer.current?.id
+    val q = query.trim()
+    val songItems = remember(lib, q) {
+        lib.filter { q.isEmpty() || it.title.contains(q, true) || it.artist.contains(q, true) }
+            .take(if (q.isEmpty()) 5 else 40)
+            .map { SearchItem("s${it.id}", it.title, SearchGlyph.Disc, it) }
+    }
+    val artistItems = remember(lib, q) {
+        XvoxLibrary.artists()
+            .filter { q.isEmpty() || it.first.contains(q, true) }
+            .sortedByDescending { it.second.size }
+            .take(if (q.isEmpty()) 4 else 20)
+            .map { SearchItem("a:${it.first}", it.first, SearchGlyph.User) }
+    }
+    val folderItems = remember(lib, q) {
+        XvoxLibrary.folders()
+            .filter { q.isEmpty() || it.name.contains(q, true) }
+            .sortedByDescending { it.songs.size }
+            .take(if (q.isEmpty()) 4 else 20)
+            .map { SearchItem("f:${it.name}", it.name, SearchGlyph.Folder) }
+    }
+    var recents by remember { mutableStateOf(emptyList<SearchItem>()) }
+    var selectedId by remember { mutableStateOf("") }
+    val playing = XvoxPlayer.isPlaying
 
     val quickFind = remember { BringIntoViewRequester() }
     val artists = remember { BringIntoViewRequester() }
@@ -121,7 +119,7 @@ fun SearchScreen() {
     val finding = remember { BringIntoViewRequester() }
 
     fun select(item: SearchItem, recentLabel: String?) {
-        if (TopArtists.any { it.id == item.id }) {
+        if (item.id.startsWith("a:")) {
             nav.onOpenArtist(item.title)
             return
         }
@@ -129,12 +127,12 @@ fun SearchScreen() {
             nav.onOpenFolderTracks(item.title)
             return
         }
-        if (selectedId == item.id) {
-            playing = !playing
-        } else {
-            selectedId = item.id
-            playing = true
+        val song = item.song ?: lib.firstOrNull { it.title.equals(item.title, ignoreCase = true) }
+        if (song != null) {
+            if (liveId == song.id) XvoxPlayer.toggle()
+            else XvoxPlayer.playAll(lib, lib.indexOf(song).coerceAtLeast(0))
         }
+        selectedId = item.id
         if (recentLabel != null && !item.id.startsWith("rs")) {
             val entry = SearchItem("rs-${System.nanoTime()}", recentLabel, SearchGlyph.History)
             val others = recents.filterNot { it.title.equals(recentLabel, ignoreCase = true) }
@@ -152,7 +150,7 @@ fun SearchScreen() {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items.forEachIndexed { index, item ->
                 key(item.id) {
-                    val active = selectedId == item.id
+                    val active = if (item.song != null) item.song.id == liveId else selectedId == item.id && item.glyph != SearchGlyph.History && XvoxPlayer.current != null
                     ItemRow(
                         item = item,
                         index = index,
@@ -206,30 +204,29 @@ fun SearchScreen() {
                 Heading("QUICK FIND", headingSize)
                 JumpButton {
                     scope.launch { quickFind.bringIntoView() }
-                    select(QuickFindSongs.first(), QuickFindSongs.first().title)
+                    songItems.firstOrNull()?.let { select(it, it.title) }
                 }
-                Rows(QuickFindSongs, Modifier.bringIntoViewRequester(quickFind), isSong = true)
+                if (songItems.isEmpty()) {
+                    Label(
+                        if (lib.isEmpty()) "No songs on this device yet" else "No songs found",
+                        Mono, 11.52.sp, FontWeight.Normal, Muted
+                    )
+                }
+                Rows(songItems, Modifier.bringIntoViewRequester(quickFind), isSong = true)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader("YOUR TOP ARTISTS", headingSize, "Albums") {
                     scope.launch { artists.bringIntoView() }
                 }
-                Rows(TopArtists, Modifier.bringIntoViewRequester(artists))
+                Rows(artistItems, Modifier.bringIntoViewRequester(artists))
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("MOST VISITED PLAYLIST", headingSize, null) {
+                SectionHeader("YOUR FOLDERS", headingSize, null) {
                     scope.launch { playlists.bringIntoView() }
                 }
-                Rows(VisitedPlaylists, Modifier.bringIntoViewRequester(playlists))
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("FINDING RECENTS", headingSize, null) {
-                    scope.launch { finding.bringIntoView() }
-                }
-                Rows(FindingRecents, Modifier.bringIntoViewRequester(finding))
+                Rows(folderItems, Modifier.bringIntoViewRequester(playlists))
             }
         }
     }
@@ -329,7 +326,24 @@ private fun ItemRow(
             Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(thumbBg),
             contentAlignment = Alignment.Center
         ) {
-            if (showBars) EqBars(thumbInk) else SearchIcon(item.glyph, thumbInk)
+            val art = rememberSongArt(item.song)
+            when {
+                art != null -> {
+                    androidx.compose.foundation.Image(
+                        bitmap = art,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (showBars) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                            EqBars(Color.White)
+                        }
+                    }
+                }
+                showBars -> EqBars(thumbInk)
+                else -> SearchIcon(item.glyph, thumbInk)
+            }
         }
         Box(Modifier.weight(1f)) {
             Label(
