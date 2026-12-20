@@ -1,5 +1,6 @@
 package com.xvox.music.prototype
 
+import com.xvox.music.playback.XvoxLibrary
 import androidx.compose.ui.graphics.toArgb
 import android.app.Activity
 import android.net.Uri
