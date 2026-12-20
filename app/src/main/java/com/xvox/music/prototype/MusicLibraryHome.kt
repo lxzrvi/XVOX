@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlin.math.min
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import com.xvox.music.playback.LibSong
@@ -653,6 +654,14 @@ private fun NotchedCard(
                 val pillH = if (pill.height > 0) pill.height.toFloat() else 36.dp.toPx()
                 drawPath(notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH)))), theme.fill)
                 if (art != null) {
+                    val cardPath = notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH))))
+                    androidx.compose.ui.graphics.drawscope.clipPath(cardPath) {
+                        drawImage(
+                            art,
+                            dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                            colorFilter = originalArtPaint()?.colorFilter
+                        )
+                    }
                     drawPath(
                         notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH)))),
                         androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -780,7 +789,7 @@ private fun Cover(seed: Int, playing: Boolean, art: ImageBitmap? = null, content
                 bitmap = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize().xvoxOriginalColors()
             )
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (playing) 0.25f else 0.12f)))
         }

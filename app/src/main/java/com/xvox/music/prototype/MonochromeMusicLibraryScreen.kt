@@ -1232,7 +1232,7 @@ private fun CleanLibraryRow(
                     bitmap = rowArt,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().xvoxOriginalColors()
                 )
             }
             if (isPlaying) {
@@ -1295,7 +1295,7 @@ private fun ArtistSquareCard(
                 bitmap = cover,
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize().xvoxOriginalColors()
             )
             Box(
                 Modifier.matchParentSize().background(

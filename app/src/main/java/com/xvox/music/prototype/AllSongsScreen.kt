@@ -322,7 +322,7 @@ internal fun SongListRow(
                     bitmap = art,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().xvoxOriginalColors()
                 )
             } else {
                 Icon(

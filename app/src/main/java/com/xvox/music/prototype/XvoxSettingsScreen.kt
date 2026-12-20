@@ -83,6 +83,7 @@ data class XvoxSettings(
     val bodyFont: String = "sans",
     val waveTint: String = "#E6E6E6",
     val likeButton: String = "Heart",
+    val nowPlaying: String = "BitChord",
     val pureDim: Boolean = true,
     val output: String = "Auto",
     val sampleRate: String = "48 kHz",
@@ -125,6 +126,7 @@ data class XvoxSettings(
         put("bodyFont", bodyFont)
         put("waveTint", waveTint)
         put("likeButton", likeButton)
+        put("nowPlaying", nowPlaying)
         put("pureDim", pureDim)
         put("output", output)
         put("sampleRate", sampleRate)
@@ -170,6 +172,7 @@ data class XvoxSettings(
             bodyFont = json.optString("bodyFont", "sans"),
             waveTint = json.optString("waveTint", "#E6E6E6"),
             likeButton = json.optString("likeButton", "Heart"),
+            nowPlaying = json.optString("nowPlaying", "BitChord"),
             pureDim = json.optBoolean("pureDim", true),
             output = json.optString("output", "Auto"),
             sampleRate = json.optString("sampleRate", "48 kHz"),
@@ -1096,6 +1099,10 @@ private fun AppearanceCard(
         SectionLabel("Like Button")
         Pill3(listOf("Heart", "Star", "None"), settings.likeButton) {
             update(settings.copy(likeButton = it))
+        }
+        SectionLabel("Now Playing")
+        XSelect(listOf("BitChord", "Xvox"), settings.nowPlaying) {
+            update(settings.copy(nowPlaying = it))
         }
         XRow {
             RowTitle("Pure Dim", Modifier.weight(1f))

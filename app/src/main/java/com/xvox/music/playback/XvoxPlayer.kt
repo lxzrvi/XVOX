@@ -115,8 +115,27 @@ object XvoxPlayer {
     /** the song that is loaded right now, or null */
     val current: LibSong? get() = queue.getOrNull(currentIndex)
 
+    val shuffle: Boolean get() = controller?.shuffleModeEnabled ?: false
+    val repeat: Boolean get() = controller?.repeatMode != Player.REPEAT_MODE_OFF
+    val volume: Float get() = controller?.volume ?: 1f
+    val nextIndex: Int get() = controller?.nextMediaItemIndex?.takeIf { it != -1 } ?: -1
+    val previousIndex: Int get() = controller?.previousMediaItemIndex?.takeIf { it != -1 } ?: -1
+
     fun setShuffle(on: Boolean) {
         controller?.shuffleModeEnabled = on
+    }
+
+    fun toggleRepeat() {
+        val c = controller ?: return
+        c.repeatMode =
+            if (c.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+    }
+
+    fun moveQueueItem(from: Int, to: Int) {
+        val c = controller ?: return
+        if (from == to || from !in queue.indices || to !in queue.indices) return
+        c.moveMediaItem(from, to)
+        queue = queue.toMutableList().apply { add(to, removeAt(from)) }
     }
 
     fun toggle() {

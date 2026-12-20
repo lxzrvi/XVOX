@@ -310,6 +310,7 @@ fun XvoxApp(
             profileName = profileName,
             onSettingsChanged = { settingsState = it },
             surface = surfaceName,
+            nowPlaying = settingsState.nowPlaying,
             prewarm = false
         )
     }
@@ -330,6 +331,7 @@ private fun XvoxScreenContent(
     profileName: String = "",
     onSettingsChanged: (XvoxSettings) -> Unit = {},
     surface: String = "OLED Black",
+    nowPlaying: String = "BitChord",
     prewarm: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
@@ -533,7 +535,11 @@ private fun XvoxScreenContent(
         )
 
         if (npOpen) {
-            XvoxNowPlayingOverlay(onClose = { npOpen = false })
+            if (nowPlaying == "Xvox") {
+                XvoxNowPlayingHost()
+            } else {
+                XvoxNowPlayingOverlay(onClose = { npOpen = false })
+            }
             BackHandler { npOpen = false }
         }
 
@@ -1123,7 +1129,7 @@ private fun SmallDisc(accent: Color, art: androidx.compose.ui.graphics.ImageBitm
                 bitmap = art,
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().xvoxOriginalColors()
             )
         }
         Box(Modifier.size(9.dp).background(accent, CircleShape).border(2.dp, Black, CircleShape))
@@ -1185,7 +1191,7 @@ private fun NowPlaying(
                         bitmap = bigArt,
                         contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().xvoxOriginalColors()
                     )
                 }
                 Box(

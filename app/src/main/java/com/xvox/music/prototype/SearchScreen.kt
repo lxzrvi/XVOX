@@ -333,7 +333,7 @@ private fun ItemRow(
                         bitmap = art,
                         contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().xvoxOriginalColors()
                     )
                     if (showBars) {
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
