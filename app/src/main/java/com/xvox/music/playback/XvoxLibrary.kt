@@ -41,7 +41,7 @@ object XvoxLibrary {
     var scanRunning by mutableStateOf(false)
         private set
 
-    private val artCache = HashMap<Long, ImageBitmap>()
+    private val artCache = java.util.concurrent.ConcurrentHashMap<Long, ImageBitmap>()
 
     fun hasPermission(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= 33) {
@@ -119,31 +119,38 @@ object XvoxLibrary {
 
     /** embedded album art, deduped per album; falls back to null */
     suspend fun artFor(context: Context, song: LibSong): ImageBitmap? = withContext(Dispatchers.IO) {
-        artCache[song.albumId]?.let { return@withContext it }
-        val bmp = loadAlbumArt(context, song) ?: return@withContext null
+        if (song.albumId > 0) artCache[song.albumId]?.let { return@withContext it }
+        val loaded = loadAlbumArt(context, song) ?: return@withContext null
+        // the palette extractor reads pixels, which hardware bitmaps do not allow
+        val bmp = if (loaded.config == android.graphics.Bitmap.Config.HARDWARE)
+            loaded.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return@withContext null
+        else loaded
         val img = bmp.asImageBitmap()
-        artCache[song.albumId] = img
+        // songs without an album id are cached per song, otherwise per album
+        if (song.albumId > 0) artCache[song.albumId] = img
         img
     }
 
     private fun loadAlbumArt(context: Context, song: LibSong): android.graphics.Bitmap? {
         if (Build.VERSION.SDK_INT >= 29) {
+            // the audio item itself resolves to its album art
             runCatching {
-                context.contentResolver.loadThumbnail(
-                    ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), song.albumId),
-                    android.util.Size(512, 512),
-                    null
-                )?.let { return it }
-            }
+                context.contentResolver.loadThumbnail(song.uri, android.util.Size(512, 512), null)
+            }.getOrNull()?.let { return it }
         }
         runCatching {
             MediaMetadataRetriever().use { mmr ->
-                mmr.setDataSource(song.dataPath)
+                mmr.setDataSource(context, song.uri)
                 mmr.embeddedPicture?.let { bytes ->
-                    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { return it }
                 }
             }
         }
+        runCatching {
+            context.contentResolver.openInputStream(
+                ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), song.albumId)
+            )?.use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()?.let { return it }
         return null
     }
 

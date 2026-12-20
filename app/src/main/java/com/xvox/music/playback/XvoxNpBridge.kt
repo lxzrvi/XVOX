@@ -1,5 +1,8 @@
 package com.xvox.music.playback
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.xvox.music.nowplaying.extractPalette
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -33,32 +36,42 @@ object XvoxNpEngine : NpEngine {
 
 object XvoxNpBridge {
 
-    suspend fun buildSongs(context: Context, libSongs: List<LibSong>): List<Song> {
-        val out = ArrayList<Song>(libSongs.size)
-        val artCache = HashMap<Long, ImageBitmap>()
-        for (ls in libSongs) {
-            val art = artCache[ls.albumId] ?: run {
-                val loaded = XvoxLibrary.artFor(context, ls) ?: fallbackCover(ls.albumId)
-                artCache[ls.albumId] = loaded
-                loaded
-            }
+    /** one tiny shared cover until the real one is loaded */
+    private val placeholder: ImageBitmap by lazy {
+        Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF141414.toInt()) }.asImageBitmap()
+    }
+
+    /** instant: no cover decoding, no network. Covers/lyrics are filled in by [hydrate]. */
+    fun buildSongs(libSongs: List<LibSong>): List<Song> =
+        libSongs.map { ls ->
+            Song(
+                title = ls.title,
+                artist = ls.artist,
+                album = ls.album,
+                explicit = false,
+                duration = ls.durationSec,
+                lyrics = emptyList(),
+                art = placeholder,
+                lazy = true
+            )
+        }
+
+    /** load cover + lyrics for one song (cheap if already loaded) */
+    suspend fun hydrate(context: Context, ls: LibSong, song: Song) {
+        if (!song.artLoaded) {
+            val img = XvoxLibrary.artFor(context, ls) ?: fallbackCover(ls.albumId + ls.id)
+            val pal = withContext(Dispatchers.Default) { extractPalette(img) }
+            song.art = img
+            song.pal = pal
+            song.artLoaded = true
+        }
+        if (!song.lyricsLoaded) {
             val raw = XvoxLibrary.lyricsFor(ls).ifEmpty {
                 XvoxLyrics.fetch(ls.title, ls.artist, ls.durationSec)
             }
-            val lyrics = raw.map { Line(it.first, it.second) }
-            out.add(
-                Song(
-                    title = ls.title,
-                    artist = ls.artist,
-                    album = ls.album,
-                    explicit = false,
-                    duration = ls.durationSec,
-                    lyrics = lyrics,
-                    art = art
-                )
-            )
+            song.lyrics = raw.map { Line(it.first, it.second) }
+            song.lyricsLoaded = true
         }
-        return out
     }
 
     private fun fallbackCover(seed: Long): ImageBitmap {

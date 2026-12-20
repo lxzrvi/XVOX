@@ -20,6 +20,18 @@ import androidx.media3.session.SessionToken
 
 object XvoxPlayer {
     private var controller: MediaController? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() {
+            controller?.let { c ->
+                if (c.isPlaying) {
+                    positionMs = c.currentPosition.coerceAtLeast(0L)
+                    durationMs = c.duration.takeIf { it > 0 } ?: durationMs
+                }
+            }
+            handler.postDelayed(this, 250L)
+        }
+    }
     private var pending: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
     var ready by mutableStateOf(false)
@@ -56,13 +68,22 @@ object XvoxPlayer {
                 isPlaying = c.isPlaying
                 currentIndex = c.currentMediaItemIndex
                 durationMs = c.duration.takeIf { it > 0 } ?: 0L
+                handler.removeCallbacks(ticker)
+                handler.post(ticker)
+                pendingPlay?.let { (s, i) -> pendingPlay = null; playAll(s, i) }
             }
         }, { it.run() })
     }
 
+    private var pendingPlay: Pair<List<LibSong>, Int>? = null
+
     fun playAll(songs: List<LibSong>, startIndex: Int = 0) {
-        val c = controller ?: return
         if (songs.isEmpty()) return
+        val c = controller ?: run {
+            // not connected yet: remember the request and run it as soon as the session is up
+            pendingPlay = songs to startIndex
+            return
+        }
         queue = songs
         val items = songs.map { s ->
             MediaItem.Builder()
@@ -89,6 +110,13 @@ object XvoxPlayer {
             c.seekTo(index, 0L)
             c.play()
         }
+    }
+
+    /** the song that is loaded right now, or null */
+    val current: LibSong? get() = queue.getOrNull(currentIndex)
+
+    fun setShuffle(on: Boolean) {
+        controller?.shuffleModeEnabled = on
     }
 
     fun toggle() {

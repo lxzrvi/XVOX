@@ -1,5 +1,6 @@
 package com.xvox.music.prototype
 
+import com.xvox.music.playback.XvoxPlayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -101,7 +102,8 @@ internal data class SimpleTrack(
     val sub: String,
     val dur: String,
     val gA: Color,
-    val gB: Color
+    val gB: Color,
+    val song: com.xvox.music.playback.LibSong? = null
 )
 
 internal val SampleTracks = listOf(
@@ -314,12 +316,22 @@ internal fun SongListRow(
                 .background(Brush.linearGradient(listOf(track.gA, track.gB))),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Outlined.MusicNote,
-                contentDescription = null,
-                tint = Color(0xCCFFFFFF),
-                modifier = Modifier.size(18.dp)
-            )
+            val art = rememberSongArt(track.song)
+            if (art != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = art,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    Icons.Outlined.MusicNote,
+                    contentDescription = null,
+                    tint = Color(0xCCFFFFFF),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -414,6 +426,12 @@ internal fun AllSongsScreen(
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var menuAnchor by remember { mutableStateOf(Offset.Zero) }
     val spin = remember { Animatable(0f) }
+
+    // when rows are real library songs, active/playing follow the real player
+    val live = onPlayTrack != null
+    val liveId = XvoxPlayer.current?.id
+    val curId = if (live) (tracks.firstOrNull { liveId != null && it.song?.id == liveId }?.id ?: -1) else current
+    val isPlaying = if (live) XvoxPlayer.isPlaying else playing
 
     val meta = "${tracks.size} TRACKS • ${totalDurationText(tracks)}"
     val titleSize = (config.screenWidthDp * 0.038f).coerceIn(23.2f, 29.6f).sp
@@ -516,15 +534,20 @@ internal fun AllSongsScreen(
                 Box(Modifier.padding(horizontal = 14.dp)) {
                     HeroActionRow(
                         shuffleOn = shuffleOn,
-                        playing = playing,
+                        playing = isPlaying,
                         added = added,
                         onShuffle = {
                             shuffleOn = !shuffleOn
+                            if (live) XvoxPlayer.setShuffle(shuffleOn)
                             fire(if (shuffleOn) "Shuffle enabled" else "Shuffle off")
                         },
                         onPlay = {
-                            playing = !playing
-                            fire(if (playing) "Playing: ${tracks.first { it.id == current }.title}" else "Paused")
+                            if (live) {
+                                if (curId < 0) onPlayTrack?.invoke(0) else XvoxPlayer.toggle()
+                            } else {
+                                playing = !playing
+                                fire(if (playing) "Playing: ${tracks.firstOrNull { it.id == current }?.title ?: ""}" else "Paused")
+                            }
                         },
                         onAdd = {
                             added = !added
@@ -542,15 +565,18 @@ internal fun AllSongsScreen(
                     tracks.forEachIndexed { idx, t ->
                         SongListRow(
                             track = t,
-                            active = t.id == current,
-                            playing = playing,
+                            active = t.id == curId,
+                            playing = isPlaying,
                             onClick = {
-                                if (current == t.id) playing = !playing
-                                else {
-                                    current = t.id
-                                    playing = true
+                                if (live) {
+                                    if (curId == t.id) XvoxPlayer.toggle() else onPlayTrack?.invoke(idx)
+                                } else {
+                                    if (current == t.id) playing = !playing
+                                    else {
+                                        current = t.id
+                                        playing = true
+                                    }
                                 }
-                                onPlayTrack?.invoke(idx)
                             },
                             onMenu = { offset ->
                                 menuAnchor = offset

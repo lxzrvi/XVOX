@@ -4,6 +4,9 @@
 
 package com.xvox.music.nowplaying
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.snapshotFlow
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -163,16 +166,24 @@ class Line(val t: Float, val text: String)
 
 class Pal(val cols: List<Color>, val base: Color, val lum: Float)
 
+private val PlaceholderPal = Pal(List(5) { Color(0xFF242424) }, Color(0xFF0E0E0E), .15f)
+
 class Song(
     val title: String,
     val artist: String,
     val album: String,
     val explicit: Boolean,
     val duration: Int,
-    val lyrics: List<Line>,
-    val art: ImageBitmap
+    lyrics: List<Line>,
+    art: ImageBitmap,
+    lazy: Boolean = false
 ) {
-    val pal: Pal = extractPalette(art)
+    /** real songs start with a placeholder cover/no lyrics and are filled in by the hydrator */
+    var lyrics by mutableStateOf(lyrics)
+    var art by mutableStateOf(art)
+    var pal by mutableStateOf(if (lazy) PlaceholderPal else extractPalette(art))
+    var lyricsLoaded by mutableStateOf(!lazy)
+    var artLoaded by mutableStateOf(!lazy)
 }
 
 fun extractPalette(art: ImageBitmap): Pal {
@@ -220,7 +231,9 @@ fun extractPalette(art: ImageBitmap): Pal {
 
 @Stable
 class NpState(val songs: List<Song>, private val scope: CoroutineScope, val engine: NpEngine? = null) {
-    var idx by mutableIntStateOf(0)
+    var idx by mutableIntStateOf((engine?.currentIndex() ?: 0).let { if (it in songs.indices) it else 0 })
+    /** loads cover + lyrics for a song index on demand (real library) */
+    var hydrate: (suspend (Int) -> Unit)? = null
     var playing by mutableStateOf(true)
     var pos by mutableFloatStateOf(0f)
     var loading by mutableStateOf(true)
@@ -353,9 +366,23 @@ fun BitChordNowPlayingDemo(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BitChordNowPlaying(songs: List<Song>, modifier: Modifier = Modifier, engine: NpEngine? = null) {
+fun BitChordNowPlaying(
+    songs: List<Song>,
+    modifier: Modifier = Modifier,
+    engine: NpEngine? = null,
+    hydrate: (suspend (Int) -> Unit)? = null
+) {
     val scope = rememberCoroutineScope()
     val st = remember(songs) { NpState(songs, scope, engine) }
+    st.hydrate = hydrate
+    LaunchedEffect(st, st.idx) {
+        val h = st.hydrate ?: return@LaunchedEffect
+        val n = st.songs.size
+        h(st.idx)
+        for (d in intArrayOf(1, -1, 2, -2)) {
+            if (n > 1) h(((st.idx + d) % n + n) % n)
+        }
+    }
     val haptic = LocalHapticFeedback.current
     val tick: () -> Unit = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
@@ -383,7 +410,10 @@ fun BitChordNowPlaying(songs: List<Song>, modifier: Modifier = Modifier, engine:
     LaunchedEffect(st.token) {
         st.loading = true; st.lyLoading = true
         delay(700); st.loading = false; st.playing = true
-        delay(500); st.lyLoading = false
+        delay(500)
+        // wait (bounded) for real lyrics; demo songs are already loaded
+        withTimeoutOrNull(9000) { snapshotFlow { st.cur.lyricsLoaded }.first { it } }
+        st.lyLoading = false
     }
     LaunchedEffect(st.browseStamp) { if (st.browseStamp > 0) { delay(4000); st.browsing = false } }
 
@@ -703,7 +733,7 @@ private fun InfoLayer(s: Song, pT: State<Float>, modifier: Modifier) {
 private fun LyricsPane(st: NpState, active: Int, modifier: Modifier) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
-    val rowTops = remember(st.idx) { IntArray(st.cur.lyrics.size) }
+    val rowTops = remember(st.idx, st.cur.lyrics.size) { IntArray(st.cur.lyrics.size) }
     var viewH by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(active, st.browsing, st.lyLoading, st.idx) {
@@ -739,13 +769,18 @@ private fun LyricsPane(st: NpState, active: Int, modifier: Modifier) {
 
                 val dotsH by animateDpAsState(if (active < 0) 22.dp else 0.dp, tween(400, easing = EaseHtml), label = "dots")
                 Canvas(Modifier.size(width = 48.dp, height = dotsH).graphicsLayer { alpha = if (dotsH.toPx() > 4f) 1f else 0f }) {
-                    val first = st.cur.lyrics[0].t
-                    val f = st.pos / first
+                    val first = st.cur.lyrics.firstOrNull()?.t ?: 1f
+                    val f = st.pos / first.coerceAtLeast(0.1f)
                     for (k in 0..2) {
                         drawCircle(
                             if (f > k / 3f) Color.White else Color.White.copy(alpha = .35f), 6.dp.toPx(),
                             Offset(6.dp.toPx() + k * 18.dp.toPx(), size.height / 2f)
                         )
+                    }
+                }
+                if (st.cur.lyrics.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.TopStart) {
+                        Txt("No lyrics for this song", 15f, FontWeight.Medium, Color.White.copy(alpha = .55f))
                     }
                 }
                 st.cur.lyrics.forEachIndexed { k, line ->

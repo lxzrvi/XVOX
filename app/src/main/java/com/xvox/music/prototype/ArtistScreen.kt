@@ -1,5 +1,6 @@
 package com.xvox.music.prototype
 
+import com.xvox.music.playback.XvoxPlayer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -71,7 +72,8 @@ private val ArTileHover = Color(0xFF222222)
 internal fun ArtistScreen(
     artistName: String = "Luna Eclipse",
     onClose: () -> Unit = {},
-    tracks: List<SimpleTrack> = SampleTracks
+    tracks: List<SimpleTrack> = SampleTracks,
+    onPlayTrack: ((Int) -> Unit)? = null
 ) {
     val nav = LocalXvoxNav.current
     val config = LocalConfiguration.current
@@ -86,6 +88,11 @@ internal fun ArtistScreen(
     var added by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var toastVisible by remember { mutableStateOf(false) }
+
+    val live = onPlayTrack != null
+    val liveId = XvoxPlayer.current?.id
+    val curId = if (live) (tracks.firstOrNull { liveId != null && it.song?.id == liveId }?.id ?: -1) else current
+    val isPlaying = if (live) XvoxPlayer.isPlaying else playing
 
     val nameSize = (config.screenWidthDp * 0.09f).coerceIn(38.4f, 57.6f).sp
     val filtered = remember(query, tracks) {
@@ -292,15 +299,20 @@ internal fun ArtistScreen(
             ) {
                 HeroActionRow(
                     shuffleOn = shuffleOn,
-                    playing = playing,
+                    playing = isPlaying,
                     added = added,
                     onShuffle = {
                         shuffleOn = !shuffleOn
+                        if (live) XvoxPlayer.setShuffle(shuffleOn)
                         fire(if (shuffleOn) "Shuffle enabled" else "Shuffle off")
                     },
                     onPlay = {
-                        playing = !playing
-                        fire(if (playing) "Playing: ${tracks.firstOrNull { it.id == current }?.title ?: ""}" else "Paused")
+                        if (live) {
+                            if (curId < 0) onPlayTrack?.invoke(0) else XvoxPlayer.toggle()
+                        } else {
+                            playing = !playing
+                            fire(if (playing) "Playing: ${tracks.firstOrNull { it.id == current }?.title ?: ""}" else "Paused")
+                        }
                     },
                     onAdd = {
                         added = !added
@@ -333,13 +345,18 @@ internal fun ArtistScreen(
                     filtered.forEach { t ->
                         SongListRow(
                             track = t,
-                            active = t.id == current,
-                            playing = playing,
+                            active = t.id == curId,
+                            playing = isPlaying,
                             onClick = {
-                                if (current == t.id) playing = !playing
-                                else {
-                                    current = t.id
-                                    playing = true
+                                if (live) {
+                                    if (curId == t.id) XvoxPlayer.toggle()
+                                    else onPlayTrack?.invoke(tracks.indexOf(t))
+                                } else {
+                                    if (current == t.id) playing = !playing
+                                    else {
+                                        current = t.id
+                                        playing = true
+                                    }
                                 }
                             },
                             onMenu = { nav.onSongOptions(t.title, t.sub) },

@@ -1,5 +1,8 @@
 package com.xvox.setup
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.compose.rememberLauncherForActivityResult
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -49,15 +52,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val appCtx = applicationContext
-                LaunchedEffect(Unit) {
-                    XvoxPlayer.connect(appCtx)
-                    if (XvoxLibrary.hasPermission(appCtx)) {
-                        XvoxLibrary.scan(appCtx)
-                    }
-                }
+                LaunchedEffect(Unit) { XvoxPlayer.connect(appCtx) }
                 val prefs = remember { getSharedPreferences("xvox_launch", MODE_PRIVATE) }
                 var loadingDone by remember { mutableStateOf(false) }
                 var setupComplete by remember { mutableStateOf(prefs.getBoolean("setup_done", false)) }
+                // scan the device on start and again once setup has granted the audio permission
+                val scanScope = rememberCoroutineScope()
+                val audioPermission = if (android.os.Build.VERSION.SDK_INT >= 33)
+                    android.Manifest.permission.READ_MEDIA_AUDIO
+                else android.Manifest.permission.READ_EXTERNAL_STORAGE
+                val permLauncher = rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) scanScope.launch { runCatching { XvoxLibrary.scan(appCtx) } }
+                }
+                LaunchedEffect(setupComplete) {
+                    if (XvoxLibrary.hasPermission(appCtx)) {
+                        runCatching { XvoxLibrary.scan(appCtx) }
+                    } else if (setupComplete) {
+                        permLauncher.launch(audioPermission)
+                    }
+                }
                 var savedName by remember { mutableStateOf(prefs.getString("profile_name", "") ?: "") }
                 var savedPhoto by remember { mutableStateOf(prefs.getString("profile_photo", null)) }
 

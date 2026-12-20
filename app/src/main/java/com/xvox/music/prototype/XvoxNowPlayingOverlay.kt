@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import com.xvox.music.nowplaying.BitChordNowPlaying
 import com.xvox.music.nowplaying.Song
 import com.xvox.music.nowplaying.buildDemoSongs
+import com.xvox.music.playback.LibSong
 import com.xvox.music.playback.XvoxLibrary
 import com.xvox.music.playback.XvoxNpBridge
 import com.xvox.music.playback.XvoxNpEngine
@@ -31,16 +32,14 @@ fun XvoxNowPlayingOverlay(onClose: () -> Unit) {
     val context = LocalContext.current
     val lib = XvoxLibrary.songs
     val queue = XvoxPlayer.queue
+    // nothing queued yet: line up the whole library (paused) so the screen has real songs and controls work
     val source = queue.ifEmpty { lib }
-    var songs by remember { mutableStateOf<List<Song>?>(null) }
-
-    LaunchedEffect(source) {
-        songs = if (source.isEmpty()) {
-            buildDemoSongs()
-        } else {
-            XvoxNpBridge.buildSongs(context, source)
-        }
+    LaunchedEffect(lib, queue.isEmpty(), XvoxPlayer.ready) {
+        if (queue.isEmpty() && lib.isNotEmpty() && XvoxPlayer.ready) XvoxPlayer.playAll(lib, 0)
     }
+    val songs = remember(source) { if (source.isEmpty()) null else XvoxNpBridge.buildSongs(source) }
+    val demo = remember(source.isEmpty()) { if (source.isEmpty()) buildDemoSongs() else null }
+    val list = songs ?: demo
 
     Box(
         Modifier
@@ -48,32 +47,37 @@ fun XvoxNowPlayingOverlay(onClose: () -> Unit) {
             .background(Color.Black)
     ) {
         BackHandler { onClose() }
-        songs?.let { list ->
+        if (list != null) {
             BitChordNowPlaying(
                 songs = list,
                 modifier = Modifier.fillMaxSize(),
-                engine = if (source.isEmpty()) null else XvoxNpEngine
+                engine = if (songs == null) null else XvoxNpEngine,
+                hydrate = if (songs == null) null else { i ->
+                    val ls = source.getOrNull(i)
+                    val s = songs.getOrNull(i)
+                    if (ls != null && s != null) XvoxNpBridge.hydrate(context, ls, s)
+                }
             )
         }
     }
 }
 
-/** real library -> SimpleTrack rows for the prototype pages */
-internal fun realSimpleTracks(): List<SimpleTrack> =
-    XvoxLibrary.songs.mapIndexed { i, s ->
+/** real library songs -> SimpleTrack rows (with the song attached so rows can show its cover) */
+internal fun realSimpleTracks(songs: List<LibSong> = XvoxLibrary.songs): List<SimpleTrack> =
+    songs.mapIndexed { i, s ->
         SimpleTrack(
             id = i + 1,
             title = s.title,
             sub = s.artist,
             dur = "%d:%02d".format(s.durationSec / 60, s.durationSec % 60),
             gA = Color(0xFF2A2A2A),
-            gB = Color(0xFF141414)
+            gB = Color(0xFF141414),
+            song = s
         )
     }
 
-/** start real playback from a prototype row */
-internal fun protoPlay(index: Int) {
-    val songs = XvoxLibrary.songs
+/** start real playback of exactly the list that is shown, from the tapped row */
+internal fun protoPlay(songs: List<LibSong>, index: Int) {
     if (songs.isNotEmpty()) {
         XvoxPlayer.playAll(songs, index.coerceIn(0, songs.lastIndex))
     }
