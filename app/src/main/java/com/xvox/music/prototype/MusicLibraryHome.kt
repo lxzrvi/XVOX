@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -655,7 +656,7 @@ private fun NotchedCard(
                 drawPath(notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH)))), theme.fill)
                 if (art != null) {
                     val cardPath = notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH))))
-                    androidx.compose.ui.graphics.drawscope.clipPath(cardPath) {
+                    clipPath(cardPath) {
                         drawImage(
                             art,
                             dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
