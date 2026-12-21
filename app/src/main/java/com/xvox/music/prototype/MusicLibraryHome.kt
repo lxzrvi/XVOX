@@ -382,6 +382,7 @@ fun MusicLibraryHome() {
                                             NotchedCard(
                                                 title = title,
                                                 sub = sub,
+                                                art = rememberFolderBlend(folder.songs),
                                                 theme = Themes[(n - 1) % 3],
                                                 topRight = true,
                                                 pillText = "Open",
@@ -657,8 +658,28 @@ private fun NotchedCard(
                 if (art != null) {
                     val cardPath = notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH))))
                     clipPath(cardPath) {
+                        // zoom-crop: fill the card at the cover's own aspect (no stretch)
+                        val targetRatio = size.width / size.height
+                        val srcRatio = art.width.toFloat() / art.height.toFloat()
+                        val sw: Int
+                        val sh: Int
+                        val sx: Int
+                        val sy: Int
+                        if (srcRatio > targetRatio) {
+                            sw = (art.height * targetRatio).toInt().coerceAtLeast(1)
+                            sh = art.height
+                            sx = (art.width - sw) / 2
+                            sy = 0
+                        } else {
+                            sw = art.width
+                            sh = (art.width / targetRatio).toInt().coerceAtLeast(1)
+                            sx = 0
+                            sy = (art.height - sh) / 2
+                        }
                         drawImage(
                             art,
+                            srcOffset = androidx.compose.ui.unit.IntOffset(sx, sy),
+                            srcSize = androidx.compose.ui.unit.IntSize(sw, sh),
                             dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
                             colorFilter = originalArtPaint()?.colorFilter
                         )
@@ -804,6 +825,61 @@ private fun rememberLibArt(song: LibSong?): ImageBitmap? {
     return androidx.compose.runtime.produceState<ImageBitmap?>(null, song?.id) {
         value = if (song == null) null else XvoxLibrary.artFor(ctx, song)
     }.value
+}
+
+/* Blended collage of up to 3 folder covers (grid style). */
+@Composable
+private fun rememberFolderBlend(songs: List<LibSong>): ImageBitmap? {
+    val ctx = LocalContext.current
+    return androidx.compose.runtime.produceState<ImageBitmap?>(null, songs.size, songs.firstOrNull()?.id) {
+        val arts = songs.take(3).mapNotNull { XvoxLibrary.artFor(ctx, it) }
+        value = when (arts.size) {
+            0 -> null
+            1 -> arts[0]
+            else -> blendCovers(arts)
+        }
+    }.value
+}
+
+private fun blendCovers(arts: List<ImageBitmap>): ImageBitmap {
+    val size = 256
+    val out = ImageBitmap(size, size)
+    val c = androidx.compose.ui.graphics.Canvas(out)
+    if (arts.size >= 3) {
+        drawCrop(c, arts[0], androidx.compose.ui.geometry.Rect(0f, 0f, size.toFloat(), size / 2f))
+        drawCrop(c, arts[1], androidx.compose.ui.geometry.Rect(0f, size / 2f, size / 2f, size.toFloat()))
+        drawCrop(c, arts[2], androidx.compose.ui.geometry.Rect(size / 2f, size / 2f, size.toFloat(), size.toFloat()))
+    } else {
+        drawCrop(c, arts[0], androidx.compose.ui.geometry.Rect(0f, 0f, size.toFloat(), size / 2f))
+        drawCrop(c, arts[1], androidx.compose.ui.geometry.Rect(0f, size / 2f, size.toFloat(), size.toFloat()))
+    }
+    return out
+}
+
+private fun drawCrop(
+    c: androidx.compose.ui.graphics.Canvas,
+    bmp: ImageBitmap,
+    dst: androidx.compose.ui.geometry.Rect
+) {
+    val srcRatio = bmp.width.toFloat() / bmp.height.toFloat()
+    val dstRatio = dst.width / dst.height
+    val sw: Float
+    val sh: Float
+    if (srcRatio > dstRatio) {
+        sh = bmp.height.toFloat()
+        sw = sh * dstRatio
+    } else {
+        sw = bmp.width.toFloat()
+        sh = sw / dstRatio
+    }
+    val sx = (bmp.width - sw) / 2f
+    val sy = (bmp.height - sh) / 2f
+    c.drawImageRect(
+        bmp,
+        androidx.compose.ui.geometry.Rect(sx, sy, sx + sw, sy + sh),
+        dst,
+        androidx.compose.ui.graphics.Paint()
+    )
 }
 
 @Composable

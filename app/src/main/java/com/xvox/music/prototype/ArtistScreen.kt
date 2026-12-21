@@ -1,5 +1,6 @@
 package com.xvox.music.prototype
 
+import com.xvox.music.playback.XvoxArtistArt
 import com.xvox.music.playback.XvoxPlayer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -128,7 +129,18 @@ internal fun ArtistScreen(
                     .fillMaxWidth()
                     .height(if (wide) 430.dp else 360.dp)
             ) {
-                // hero media — monochrome radial gradient portrait field
+                // hero media — real artist portrait (free Deezer catalog API), blended
+                val heroArt = androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, artistName) {
+                    value = XvoxArtistArt.fetch(artistName)
+                }.value
+                if (heroArt != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = heroArt,
+                        contentDescription = artistName,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().xvoxOriginalColors()
+                    )
+                } else {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -145,6 +157,7 @@ internal fun ArtistScreen(
                             )
                         }
                 )
+                }
                 // top vignette 112px
                 Box(
                     Modifier

@@ -7,8 +7,8 @@ android:viewportHeight="1024">
 <group
 android:pivotX="512"
 android:pivotY="512"
-android:scaleX="0.8"
-android:scaleY="0.8">
+android:scaleX="0.7"
+android:scaleY="0.7">
 <path
 android:fillColor="#FFFFFFFF"
 android:fillType="evenOdd"

@@ -270,6 +270,7 @@ fun XvoxProfileMorphScreen(
             .systemBarsPadding()
             .imePadding()
             .graphicsLayer { alpha = hideAlpha }
+            .blur(((1f - hideAlpha) * 22f).dp)
     ) {
         if (isOpen) {
             Box(

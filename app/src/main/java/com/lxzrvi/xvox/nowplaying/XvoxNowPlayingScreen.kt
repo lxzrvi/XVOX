@@ -128,6 +128,12 @@ fun XvoxNowPlayingScreen(
 
     val shrink = remember { Animatable(0f) }
     val fs = remember { Animatable(0f) }
+    // flip-style squash transition whenever the track changes (next/prev)
+    val flip = remember { Animatable(1f) }
+    LaunchedEffect(state.currentIndex) {
+        flip.snapTo(0f)
+        flip.animateTo(1f, tween(360, easing = XvoxEase))
+    }
     LaunchedEffect(tab != 0) { shrink.animateTo(if (tab != 0) 1f else 0f, tween(340, easing = XvoxEase)) }
     LaunchedEffect(fullscreen) { fs.animateTo(if (fullscreen) 1f else 0f, tween(320, easing = XvoxEase)) }
     val resizing = shrink.isRunning || fs.isRunning
@@ -201,6 +207,11 @@ fun XvoxNowPlayingScreen(
                             .fillMaxWidth()
                             .exactHeight { (lerp(expandedPx, shrunkPx, shrink.value) * (1f - fs.value)).roundToInt() }
                             .androidxClip()
+                            .graphicsLayer {
+                                // flip-flip cover/text transition on track change
+                                scaleX = flip.value.coerceIn(0.02f, 1f)
+                                alpha = 0.35f + 0.65f * flip.value
+                            }
                     )
 
                     Spacer(Modifier.exactHeight { (gapPx * (1f - fs.value)).roundToInt() })
@@ -240,7 +251,7 @@ fun XvoxNowPlayingScreen(
 
                                 Box(
                                     Modifier
-                                        .weight(1f)
+                                        .weight(0.76f)
                                         .fillMaxWidth()
                                         .padding(top = 8.dp, bottom = 6.dp)
                                         .graphicsLayer { alpha = panelAlpha.value }
@@ -294,6 +305,8 @@ fun XvoxNowPlayingScreen(
                                         }
                                     }
                                 }
+
+                                Spacer(Modifier.weight(0.24f))
 
                                 AnimatedVisibility(
                                     visible = !controlsHidden,

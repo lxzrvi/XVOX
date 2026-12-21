@@ -172,7 +172,7 @@ data class XvoxSettings(
             bodyFont = json.optString("bodyFont", "sans"),
             waveTint = json.optString("waveTint", "#E6E6E6"),
             likeButton = json.optString("likeButton", "Heart"),
-            nowPlaying = json.optString("nowPlaying", "BitChord"),
+            nowPlaying = json.optString("nowPlaying", "iOS").let { if (it == "BitChord") "iOS" else it },
             pureDim = json.optBoolean("pureDim", true),
             output = json.optString("output", "Auto"),
             sampleRate = json.optString("sampleRate", "48 kHz"),
@@ -654,6 +654,12 @@ private fun StepperBtn(icon: XGlyph, enabled: Boolean = true, onClick: () -> Uni
 @Composable
 private fun Seg3(options: List<String>, selected: String, onSelect: (String) -> Unit) {
     val index = options.indexOf(selected).coerceAtLeast(0)
+    val light = LocalAppLight.current
+    // pill and text always contrast — never the same colour as the track
+    val trackColor = if (light) Color(0xFFE3E3E9) else Surface2
+    val pillColor = if (light) Color(0xFF111116) else Accent
+    val activeInk = if (light) Color.White else onAccent(Accent)
+    val idleInk = if (light) Color(0xFF3C3C44) else Muted
     val fraction by animateFloatAsState(
         targetValue = index.toFloat(),
         animationSpec = tween(320, easing = EaseSnappy),
@@ -664,7 +670,7 @@ private fun Seg3(options: List<String>, selected: String, onSelect: (String) -> 
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Surface2)
+            .background(trackColor)
             .padding(3.dp)
     ) {
         Box(Modifier.matchParentSize().onSizeChanged { innerWidth = it.width })
@@ -677,7 +683,7 @@ private fun Seg3(options: List<String>, selected: String, onSelect: (String) -> 
                     .width(with(LocalDensity.current) { segWidth.toDp() })
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Accent)
+                    .background(pillColor)
             )
         }
         Row(Modifier.fillMaxWidth()) {
@@ -694,7 +700,7 @@ private fun Seg3(options: List<String>, selected: String, onSelect: (String) -> 
                     XText(
                         option, 11.6.sp,
                         if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        if (active) onAccent(Accent) else Muted
+                        if (active) activeInk else idleInk
                     )
                 }
             }
@@ -1101,7 +1107,7 @@ private fun AppearanceCard(
             update(settings.copy(likeButton = it))
         }
         SectionLabel("Now Playing")
-        XSelect(listOf("BitChord", "Xvox"), settings.nowPlaying) {
+        XSelect(listOf("iOS", "Xvox"), settings.nowPlaying) {
             update(settings.copy(nowPlaying = it))
         }
         XRow {

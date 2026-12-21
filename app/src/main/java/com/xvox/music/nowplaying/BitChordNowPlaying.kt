@@ -138,6 +138,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.xvox.music.prototype.LocalBodyFont
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -496,12 +497,23 @@ fun BitChordNowPlaying(
         ) {
             Image(
                 bitmap = st.cur.art, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationX = -st.trDir * size.width * st.progress() + st.rubber }
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    translationX = -st.trDir * size.width * st.progress() + st.rubber
+                    // zoom-crop the cover so it fills cleanly (no letterboxing)
+                    scaleX = 1.08f
+                    scaleY = 1.08f
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.62f)
+                }
             )
             st.trTarget?.let { k ->
                 Image(
                     bitmap = st.songs[k].art, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { translationX = st.trDir * size.width * (1f - st.progress()) }
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        translationX = st.trDir * size.width * (1f - st.progress())
+                        scaleX = 1.08f
+                        scaleY = 1.08f
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.62f)
+                    }
                 )
             }
         }
@@ -840,6 +852,7 @@ private fun LyricRow(line: Line, k: Int, active: Int, st: NpState, modifier: Mod
 private fun SweepWord(word: String, active: Boolean, glow: Boolean, p: () -> Float) {
     val style = TextStyle(
         fontSize = 25.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.2).sp,
+        fontFamily = LocalBodyFont.current,
         shadow = if (glow) Shadow(Color.White.copy(alpha = .4f), Offset.Zero, 10f) else null
     )
     Box {
@@ -856,7 +869,7 @@ private fun SweepWord(word: String, active: Boolean, glow: Boolean, p: () -> Flo
 
 @Composable
 private fun SweepText(text: String, size: Float, weight: FontWeight, p: () -> Float) {
-    val st = TextStyle(fontSize = size.sp, fontWeight = weight)
+    val st = TextStyle(fontSize = size.sp, fontWeight = weight, fontFamily = LocalBodyFont.current)
     Box {
         BasicText(text, style = st.copy(color = Color.White.copy(alpha = .6f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         BasicText(
@@ -1242,6 +1255,7 @@ private fun Txt(
         text = text, modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis,
         style = TextStyle(
             color = color, fontSize = size.sp, fontWeight = weight, lineHeight = lineHeight.sp,
+            fontFamily = LocalBodyFont.current,
             textDecoration = if (underline) TextDecoration.Underline else null, textAlign = align
         )
     )

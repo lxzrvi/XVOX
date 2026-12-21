@@ -45,9 +45,14 @@ fun XvoxNowPlayingOverlay(onClose: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .xvoxOriginalColors()
     ) {
         BackHandler { onClose() }
         if (list != null) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalTextStyle provides
+                    androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = LocalBodyFont.current)
+            ) {
             BitChordNowPlaying(
                 songs = list,
                 modifier = Modifier.fillMaxSize(),
@@ -58,6 +63,7 @@ fun XvoxNowPlayingOverlay(onClose: () -> Unit) {
                     if (ls != null && s != null) XvoxNpBridge.hydrate(context, ls, s)
                 }
             )
+            }
         }
     }
 }

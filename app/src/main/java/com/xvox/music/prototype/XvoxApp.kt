@@ -323,6 +323,7 @@ private sealed class ProtoPage {
     data object Dashboard : ProtoPage()
     data class FolderTracks(val name: String) : ProtoPage()
     data class Artist(val name: String) : ProtoPage()
+    data class LibraryList(val kind: String, val title: String, val items: List<SimpleTrack>) : ProtoPage()
 }
 
 @Composable
@@ -358,6 +359,8 @@ private fun XvoxScreenContent(
         onOpenFolders = { page = ProtoPage.Folders },
         onOpenEqualizer = { page = ProtoPage.Equalizer },
         onOpenDashboard = { page = ProtoPage.Dashboard },
+        onOpenLibrary = { select(LibraryTab) },
+        onOpenLibraryList = { kind, title, items -> page = ProtoPage.LibraryList(kind, title, items) },
         onSongOptions = { title, sub -> songOptions = title to sub }
     )
 
@@ -508,6 +511,57 @@ private fun XvoxScreenContent(
                         }
                     }
                 }
+
+                // ---- full-screen pages overlay the tab area —
+                // header, navbar & mini player stay visible
+                page?.let { p ->
+                    val dismiss = { page = null }
+                    Box(Modifier.fillMaxSize().background(LocalAppBg.current)) {
+                        when (p) {
+                            ProtoPage.AllSongs -> AllSongsScreen(
+                                label = "ALL SONGS",
+                                onClose = dismiss,
+                                onOpenArtist = { page = ProtoPage.Artist(it) },
+                                tracks = realSimpleTracks(),
+                                onPlayTrack = { protoPlay(XvoxLibrary.songs, it); npOpen = true }
+                            )
+                            is ProtoPage.FolderTracks -> AllSongsScreen(
+                                label = p.name,
+                                onClose = dismiss,
+                                onOpenArtist = { page = ProtoPage.Artist(it) },
+                                tracks = realSimpleTracks(XvoxLibrary.songsInFolder(p.name)),
+                                onPlayTrack = { protoPlay(XvoxLibrary.songsInFolder(p.name), it); npOpen = true }
+                            )
+                            is ProtoPage.Artist -> ArtistScreen(
+                                artistName = p.name,
+                                onClose = dismiss,
+                                tracks = realSimpleTracks(XvoxLibrary.songsByArtist(p.name)),
+                                onPlayTrack = { protoPlay(XvoxLibrary.songsByArtist(p.name), it); npOpen = true }
+                            )
+                            is ProtoPage.LibraryList -> AllSongsScreen(
+                                label = p.title.uppercase(),
+                                onClose = dismiss,
+                                onOpenArtist = { page = ProtoPage.Artist(it) },
+                                tracks = p.items,
+                                onPlayTrack = { idx ->
+                                    when (p.kind) {
+                                        "artists" -> protoPlay(XvoxLibrary.songsByArtist(p.items[idx].title), 0)
+                                        "folders" -> protoPlay(XvoxLibrary.songsInFolder(p.items[idx].title), 0)
+                                        else -> protoPlay(
+                                            XvoxLibrary.songs.filter { s -> p.items.any { it.song?.id == s.id } },
+                                            idx
+                                        )
+                                    }
+                                    npOpen = true
+                                }
+                            )
+                            ProtoPage.Folders -> FoldersScreen(onClose = dismiss)
+                            ProtoPage.Equalizer -> XvoxEqualizerScreen(onClose = dismiss)
+                            ProtoPage.Dashboard -> VaultDashboardScreen(onClose = dismiss)
+                        }
+                    }
+                    BackHandler { dismiss() }
+                }
             }
 
             NavBar(
@@ -534,56 +588,34 @@ private fun XvoxScreenContent(
             onOpenNowPlaying = { npOpen = true },
         )
 
-        if (npOpen) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = npOpen,
+            enter = androidx.compose.animation.slideInVertically(animationSpec = tween(320)) { it },
+            exit = androidx.compose.animation.slideOutVertically(animationSpec = tween(320)) { it }
+        ) {
             if (nowPlaying == "Xvox") {
                 XvoxNowPlayingHost()
             } else {
                 XvoxNowPlayingOverlay(onClose = { npOpen = false })
             }
+        }
+        if (npOpen) {
             BackHandler { npOpen = false }
         }
 
-        val profileHidden by remember { derivedStateOf { morph.value > 0.02f } }
+        val profileHidden by remember { derivedStateOf { morph.value > 0.02f || npOpen } }
         XvoxProfileMorphScreen(
             initialName = profileName.ifBlank { "Alex Rivera" },
             initialPhotoUri = profilePhotoUri,
             hidden = profileHidden
         )
 
-        // ---- full-screen prototype pages
-        page?.let { p ->
-            val dismiss = { page = null }
-            Box(Modifier.fillMaxSize().background(Black)) {
-                when (p) {
-                    ProtoPage.AllSongs -> AllSongsScreen(
-                        label = "ALL SONGS",
-                        onClose = dismiss,
-                        onOpenArtist = { page = ProtoPage.Artist(it) },
-                        tracks = realSimpleTracks(),
-                        onPlayTrack = { protoPlay(XvoxLibrary.songs, it); npOpen = true }
-                    )
-                    is ProtoPage.FolderTracks -> AllSongsScreen(
-                        label = p.name,
-                        onClose = dismiss,
-                        onOpenArtist = { page = ProtoPage.Artist(it) },
-                        tracks = realSimpleTracks(XvoxLibrary.songsInFolder(p.name)),
-                        onPlayTrack = { protoPlay(XvoxLibrary.songsInFolder(p.name), it); npOpen = true }
-                    )
-                    is ProtoPage.Artist -> ArtistScreen(
-                        artistName = p.name,
-                        onClose = dismiss,
-                        tracks = realSimpleTracks(XvoxLibrary.songsByArtist(p.name)),
-                        onPlayTrack = { protoPlay(XvoxLibrary.songsByArtist(p.name), it); npOpen = true }
-                    )
-                    ProtoPage.Folders -> FoldersScreen(onClose = dismiss)
-                    ProtoPage.Equalizer -> XvoxEqualizerScreen(onClose = dismiss)
-                    ProtoPage.Dashboard -> VaultDashboardScreen(onClose = dismiss)
-                }
-            }
-            BackHandler { dismiss() }
-        }
-
         // ---- song options bottom sheet + undo bar / alert pill
+        androidx.compose.animation.AnimatedVisibility(
+            visible = songOptions != null,
+            enter = androidx.compose.animation.slideInVertically(animationSpec = tween(300)) { it },
+            exit = androidx.compose.animation.slideOutVertically(animationSpec = tween(300)) { it }
+        ) {
         songOptions?.let { (title, sub) ->
             SongOptionsSheet(
                 title = title,
@@ -595,6 +627,7 @@ private fun XvoxScreenContent(
                 }
             )
             BackHandler { songOptions = null }
+        }
         }
 
         XvoxUndoBar(
@@ -1033,30 +1066,8 @@ private fun PlayerSheet(
                 },
             )
         }
-        if (showFull) {
-            NowPlaying(
-                player = player,
-                accent = accent,
-                contrast = contrast,
-                artworkSize = min(screenWidth * 0.72f, 280.dp),
-                artworkProgress = { morph.value },
-                onCollapse = { onSettle(0f, 0f) },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .wrapContentSize(Alignment.TopCenter, unbounded = true)
-                    .size(screenWidth, screenHeight)
-                    .graphicsLayer {
-                        val p = morph.value.coerceIn(0f, 1f)
-                        val t = smooth(p)
-                        alpha = ((p - 0.1f) / 0.65f).coerceIn(0f, 1f)
-                        translationY = 24.dp.toPx() * (1f - t)
-                        scaleX = mix(0.965f, 1f, t)
-                        scaleY = mix(0.965f, 1f, t)
-                        blur(16.dp.toPx() * (1f - smooth((p - 0.06f) / 0.84f)))
-                    }
-                    .padding(start = 24.dp, end = 24.dp, top = statusTop + 20.dp, bottom = navBottom + 36.dp),
-            )
-        }
+        // basic morph NowPlaying removed — the settings-chosen
+        // Now Playing opens on release instead (see onOpenNowPlaying)
     }
 }
 

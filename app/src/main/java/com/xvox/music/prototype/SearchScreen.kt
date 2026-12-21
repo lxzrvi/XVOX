@@ -203,8 +203,7 @@ fun SearchScreen(query: String = "") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Heading("QUICK FIND", headingSize)
                 JumpButton {
-                    scope.launch { quickFind.bringIntoView() }
-                    songItems.firstOrNull()?.let { select(it, it.title) }
+                    nav.onOpenAllSongs()
                 }
                 if (songItems.isEmpty()) {
                     Label(
@@ -217,14 +216,14 @@ fun SearchScreen(query: String = "") {
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader("YOUR TOP ARTISTS", headingSize, "Albums") {
-                    scope.launch { artists.bringIntoView() }
+                    nav.onOpenLibrary()
                 }
                 Rows(artistItems, Modifier.bringIntoViewRequester(artists))
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader("YOUR FOLDERS", headingSize, null) {
-                    scope.launch { playlists.bringIntoView() }
+                    nav.onOpenLibrary()
                 }
                 Rows(folderItems, Modifier.bringIntoViewRequester(playlists))
             }

@@ -9,6 +9,8 @@ internal class XvoxNav(
     val onOpenFolders: () -> Unit = {},
     val onOpenEqualizer: () -> Unit = {},
     val onOpenDashboard: () -> Unit = {},
+    val onOpenLibrary: () -> Unit = {},
+    val onOpenLibraryList: (kind: String, title: String, items: List<SimpleTrack>) -> Unit = { _, _, _ -> },
     val onSongOptions: (title: String, sub: String) -> Unit = { _, _ -> }
 )
 

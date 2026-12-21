@@ -44,10 +44,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.max
@@ -117,9 +119,23 @@ private fun LyricsListContent(
             if (synced) listState.centerItem(active, animate = true)
         }
     }
-    // follow the song while the user is not touching the list
-    LaunchedEffect(active, synced, lines) {
-        if (synced && !browsing) listState.centerItem(active, animate = true)
+    // follow the song while the user is not touching/scrolling the list —
+    // single de-duplicated stream so reverse scrolling never spams
+    LaunchedEffect(synced, lines) {
+        androidx.compose.runtime.snapshotFlow { active }
+            .distinctUntilChanged()
+            .collect { a ->
+                if (synced && !browsing) {
+                    // never fight an in-progress user scroll
+                    if (listState.isScrollInProgress) {
+                        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }
+                            .first { !it }
+                    }
+                    if (!browsing && !listState.isScrollInProgress) {
+                        listState.centerItem(a, animate = true)
+                    }
+                }
+            }
     }
     LaunchedEffect(lines) {
         if (synced) listState.centerItem(active, animate = false)
@@ -207,6 +223,7 @@ private fun LyricLine(
         lineHeight = (size * 1.2f).sp,
         letterSpacing = (-0.02).em,
         fontWeight = if (plain) FontWeight.Bold else FontWeight.ExtraBold,
+        textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onClick() }
@@ -215,7 +232,7 @@ private fun LyricLine(
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha
-                transformOrigin = TransformOrigin(0f, 0.5f)
+                transformOrigin = TransformOrigin(0.5f, 0.5f)
                 val px = blurDp * dens.density
                 if (px > 0.5f && Build.VERSION.SDK_INT >= 31) {
                     renderEffect = BlurEffect(px, px, TileMode.Decal)

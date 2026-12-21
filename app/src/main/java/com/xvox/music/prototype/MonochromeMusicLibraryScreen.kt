@@ -836,9 +836,10 @@ private fun LibraryCardUnit(
                             )
                         }
 
+                        val shownItems = items.take(if (category.key == "all-tracks") 10 else 6)
                         if (category.key == "artists") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items.chunked(2).forEach { pair ->
+                                shownItems.chunked(2).forEach { pair ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -846,7 +847,7 @@ private fun LibraryCardUnit(
                                         pair.forEach { artist ->
                                             RevealItem(
                                                 visible = itemsVisible,
-                                                index = items.indexOf(artist) + 1,
+                                                index = shownItems.indexOf(artist) + 1,
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .aspectRatio(1f)
@@ -866,7 +867,7 @@ private fun LibraryCardUnit(
                             }
                         } else {
                             Column(modifier = Modifier.padding(top = 4.dp)) {
-                                items.forEachIndexed { idx, item ->
+                                shownItems.forEachIndexed { idx, item ->
                                     RevealItem(visible = itemsVisible, index = idx + 1) {
                                         CleanLibraryRow(
                                             index = idx + 1,
@@ -987,7 +988,17 @@ private fun LibraryCardUnit(
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             if (category.key == "all-tracks") nav.onOpenAllSongs()
-                            else Toast.makeText(context, "${category.title}: full list jald aayegi", Toast.LENGTH_SHORT).show()
+                            else nav.onOpenLibraryList(
+                                category.key,
+                                category.title,
+                                items.map {
+                                    SimpleTrack(
+                                        it.id.hashCode(), it.title, it.sub, it.duration,
+                                        Color(0xFF525252), Color(0xFF171717),
+                                        XvoxLibrary.songs.firstOrNull { s -> s.id == it.songId }
+                                    )
+                                }
+                            )
                         }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

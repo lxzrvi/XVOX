@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,7 +60,7 @@ internal fun XvoxSliderBar(
 ) {
     val colors = LocalXvoxColors.current
     var held by remember { mutableStateOf(false) }
-    val rail by animateDpAsState(if (held) 14.dp else 5.dp, tween(180, easing = XvoxEase), label = "rail")
+    val rail by animateDpAsState(if (held) 16.dp else 12.dp, tween(180, easing = XvoxEase), label = "rail")
     val onChangeNow by rememberUpdatedState(onChange)
     val onFinishedNow by rememberUpdatedState(onFinished)
     Box(
@@ -87,9 +88,16 @@ internal fun XvoxSliderBar(
                 .fillMaxWidth()
                 .height(rail)
                 .clip(CircleShape)
-                .background(colors.textMuted)
+                .background(colors.textMuted.copy(alpha = 0.4f))
                 .drawBehind {
-                    drawRect(colors.textPrimary, size = Size(size.width * value().coerceIn(0f, 1f), size.height))
+                    val frac = value().coerceIn(0f, 1f)
+                    val w = size.width * frac
+                    // filled part — bold
+                    drawRect(colors.textPrimary, size = Size(w, size.height))
+                    // bold rounded thumb at the progress point
+                    val r = size.height * 0.9f
+                    val cx = w.coerceIn(r, size.width - r)
+                    drawCircle(colors.textPrimary, radius = r, center = Offset(cx, size.height / 2f))
                 }
         )
     }
@@ -152,7 +160,8 @@ internal fun XvoxControlsStack(
             RoundIconButton(Icons.Rounded.SkipNext, "Next", 44.dp, 24.dp) { actions.next() }
         }
 
-        // ---- volume
+        // ---- volume (a little more breathing room above it)
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(
                 Icons.Rounded.VolumeOff, "Mute", tint = colors.textPrimary,

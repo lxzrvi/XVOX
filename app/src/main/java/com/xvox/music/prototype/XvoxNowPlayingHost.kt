@@ -3,7 +3,10 @@ package com.xvox.music.prototype
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.lxzrvi.xvox.nowplaying.XvoxGeneratedArtwork
@@ -130,8 +134,9 @@ internal fun XvoxNowPlayingHost() {
                     XvoxPlayback.Play -> if (!XvoxPlayer.isPlaying) XvoxPlayer.toggle()
                     XvoxPlayback.Pause -> if (XvoxPlayer.isPlaying) XvoxPlayer.toggle()
                     XvoxPlayback.Stop -> {
-                        if (XvoxPlayer.isPlaying) XvoxPlayer.toggle()
+                        // stop acts as restart-and-play
                         XvoxPlayer.seek(0L)
+                        if (!XvoxPlayer.isPlaying) XvoxPlayer.toggle()
                     }
                 }
             },
@@ -150,18 +155,27 @@ internal fun XvoxNowPlayingHost() {
         { t: XvoxTrack, _: XvoxLyricsSource -> lyricsCache[t.id] ?: emptyList() }
     }
 
-    XvoxNowPlayingScreen(
-        state = state,
-        actions = actions,
-        darkTheme = true,
-        artwork = { track, m -> XvoxHostArtwork(track, m) },
-        lyrics = lyrics,
-        onPickLyricsFile = { pickLrc.launch(arrayOf("*/*")) },
-        onOpenDevices = null,
-        outputDevices = listOf("This Phone"),
-        activeOutput = "This Phone",
-        onSelectOutput = {}
-    )
+    // app font + original (uninverted) colours in every mode
+    CompositionLocalProvider(
+        LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = LocalBodyFont.current)
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().xvoxOriginalColors()
+        ) {
+            XvoxNowPlayingScreen(
+                state = state,
+                actions = actions,
+                darkTheme = !LocalAppLight.current,
+                artwork = { track, m -> XvoxHostArtwork(track, m) },
+                lyrics = lyrics,
+                onPickLyricsFile = { pickLrc.launch(arrayOf("*/*")) },
+                onOpenDevices = null,
+                outputDevices = listOf("This Phone"),
+                activeOutput = "This Phone",
+                onSelectOutput = {}
+            )
+        }
+    }
 }
 
 @Composable
@@ -177,7 +191,14 @@ private fun XvoxHostArtwork(track: XvoxTrack, m: Modifier) {
             bitmap = b,
             contentDescription = track.title,
             contentScale = ContentScale.Crop,
-            modifier = m.xvoxOriginalColors()
+            modifier = m
+                .xvoxOriginalColors()
+                .graphicsLayer {
+                    // zoom-crop so the cover fills cleanly
+                    scaleX = 1.08f
+                    scaleY = 1.08f
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.62f)
+                }
         )
     } else {
         XvoxGeneratedArtwork(track, xvoxHashPalette(track), m)

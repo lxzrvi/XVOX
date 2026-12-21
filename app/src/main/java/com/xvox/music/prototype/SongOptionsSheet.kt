@@ -141,8 +141,6 @@ fun SongOptionsSheet(
                 .fillMaxWidth()
                 .graphicsLayer {
                     translationY = dragY.value
-                    val t = (dragY.value / 900f).coerceIn(0f, 0.35f)
-                    alpha = 1f - t
                 }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
@@ -203,8 +201,13 @@ fun SongOptionsSheet(
 
                     Spacer(Modifier.height(14.dp))
 
-                    // Header: 52px art box r16 + title + artist
+                    // Header: 52px real cover + title + artist
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val song = remember(title, sub) {
+                            com.xvox.music.playback.XvoxLibrary.songs.firstOrNull { it.title == title && it.artist == sub }
+                                ?: com.xvox.music.playback.XvoxLibrary.songs.firstOrNull { it.title == title }
+                        }
+                        val cover = rememberSongArt(song)
                         Box(
                             Modifier
                                 .size(52.dp)
@@ -212,7 +215,16 @@ fun SongOptionsSheet(
                                 .background(Brush.linearGradient(listOf(Color(0xFF525252), Color(0xFF171717)))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Color(0xCCFFFFFF), modifier = Modifier.size(22.dp))
+                            if (cover != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = cover,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().xvoxOriginalColors()
+                                )
+                            } else {
+                                Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Color(0xCCFFFFFF), modifier = Modifier.size(22.dp))
+                            }
                         }
                         Column(
                             Modifier
@@ -242,17 +254,16 @@ fun SongOptionsSheet(
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
 
-                    SectionLabel("Quick Actions")
+                    // Like | Share | Delete — one compact row
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Like — spring heart, inverted white active
                         TileButton(
                             label = if (liked) "Liked" else "Like",
                             icon = if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                             modifier = Modifier.weight(1f),
-                            height = 62.dp,
-                            shape = RoundedCornerShape(24.dp, 10.dp, 24.dp, 10.dp),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(22.dp, 10.dp, 10.dp, 10.dp),
                             active = liked,
                             onClick = {
                                 liked = !liked
@@ -263,136 +274,85 @@ fun SongOptionsSheet(
                             label = "Share",
                             icon = Icons.Outlined.Share,
                             modifier = Modifier.weight(1f),
-                            height = 62.dp,
-                            shape = RoundedCornerShape(10.dp, 24.dp, 10.dp, 24.dp),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(10.dp),
                             onClick = { fire("Link copied") }
                         )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    TileButton(
-                        label = "Delete",
-                        icon = Icons.Outlined.Delete,
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 62.dp,
-                        shape = RoundedCornerShape(10.dp, 10.dp, 24.dp, 10.dp),
-                        bg = SheetDelete,
-                        onClick = {
-                            onClose()
-                            onDelete()
-                        }
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    SectionLabel("Playback")
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TileButton(
-                            label = "Play Now",
-                            icon = Icons.Outlined.PlayArrow,
+                            label = "Delete",
+                            icon = Icons.Outlined.Delete,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(22.dp, 10.dp, 22.dp, 10.dp),
-                            onClick = { fire("Playing $title") }
-                        )
-                        TileButton(
-                            label = "Play Next",
-                            icon = Icons.Outlined.PlaylistAdd,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp, 22.dp, 10.dp, 22.dp),
-                            bg = SheetTileAlt,
-                            onClick = { fire("Play next set") }
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TileButton(
-                            label = "Add to Queue",
-                            icon = Icons.Outlined.Queue,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(24.dp),
-                            bg = SheetTileAlt,
-                            onClick = { fire("Added to queue") }
-                        )
-                        TileButton(
-                            label = "Add to Playlist",
-                            icon = Icons.Outlined.LibraryAdd,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            onClick = { fire("Added to playlist") }
+                            height = 58.dp,
+                            shape = RoundedCornerShape(10.dp, 22.dp, 10.dp, 10.dp),
+                            bg = SheetDelete,
+                            onClick = {
+                                onClose()
+                                onDelete()
+                            }
                         )
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                    SectionLabel("Selection")
-                    TileButton(
-                        label = if (selected) "Selected" else "Select",
-                        icon = if (selected) Icons.Outlined.Check else Icons.Outlined.TouchApp,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        active = selected,
-                        onClick = {
-                            selected = !selected
-                            fire(if (selected) "Selected" else "Deselected")
-                        }
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    SectionLabel("Set As")
+                    // Set as — one row
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TileButton(
                             label = "Ringtone",
                             icon = Icons.Outlined.MusicNote,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(22.dp, 22.dp, 10.dp, 10.dp),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(22.dp, 10.dp, 10.dp, 10.dp),
                             onClick = { fire("Set as ringtone") }
                         )
                         TileButton(
                             label = "Notification",
                             icon = Icons.Outlined.Notifications,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(24.dp),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(10.dp),
                             bg = SheetTileAlt,
                             onClick = { fire("Set as notification") }
                         )
+                        TileButton(
+                            label = "Alarm",
+                            icon = Icons.Outlined.Alarm,
+                            modifier = Modifier.weight(1f),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(10.dp, 22.dp, 10.dp, 10.dp),
+                            onClick = { fire("Set as alarm") }
+                        )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    TileButton(
-                        label = "Alarm",
-                        icon = Icons.Outlined.Alarm,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp, 10.dp, 22.dp, 22.dp),
-                        onClick = { fire("Set as alarm") }
-                    )
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                    SectionLabel("Info & Files")
+                    // Info & Files — one row
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TileButton(
-                            label = "Details",
+                            label = "Info",
                             icon = Icons.Outlined.Info,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(22.dp, 10.dp, 22.dp, 10.dp),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(22.dp, 10.dp, 10.dp, 10.dp),
                             onClick = { fire("Details") }
                         )
                         TileButton(
                             label = "Edit Info",
                             icon = Icons.Outlined.Edit,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(24.dp),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(10.dp),
                             bg = SheetTileAlt,
                             onClick = { fire("Edit info") }
                         )
+                        TileButton(
+                            label = "Files",
+                            icon = Icons.Outlined.FolderOpen,
+                            modifier = Modifier.weight(1f),
+                            height = 58.dp,
+                            shape = RoundedCornerShape(10.dp, 22.dp, 10.dp, 10.dp),
+                            onClick = { fire("File location") }
+                        )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    TileButton(
-                        label = "File Location",
-                        icon = Icons.Outlined.FolderOpen,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp, 22.dp, 10.dp, 22.dp),
-                        onClick = { fire("File location") }
-                    )
                 }
             }
 
