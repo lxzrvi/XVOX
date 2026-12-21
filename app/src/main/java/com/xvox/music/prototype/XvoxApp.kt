@@ -352,6 +352,13 @@ private fun XvoxScreenContent(
     var alertMessage by remember { mutableStateOf("") }
     var alertVisible by remember { mutableStateOf(false) }
 
+    fun select(index: Int) {
+        if (index == tab) return
+        direction = if (index > tab) 1 else -1
+        tab = index
+        if (index != SearchTab) focus.clearFocus()
+    }
+
     val nav = XvoxNav(
         onOpenAllSongs = { page = ProtoPage.AllSongs },
         onOpenFolderTracks = { page = ProtoPage.FolderTracks(it) },
@@ -383,13 +390,6 @@ private fun XvoxScreenContent(
     fun settle(target: Float, velocity: Float = 0f) {
         scope.launch { morph.animateTo(target, spring(0.8f, 265f, 0.0008f), velocity) }
     }
-    fun select(index: Int) {
-        if (index == tab) return
-        direction = if (index > tab) 1 else -1
-        tab = index
-        if (index != SearchTab) focus.clearFocus()
-    }
-
     LaunchedEffect(prewarm) {
         delay(500)
         for (t in listOf(LibraryTab, SettingTab, SearchTab)) {

@@ -876,8 +876,10 @@ private fun drawCrop(
     val sy = (bmp.height - sh) / 2f
     c.drawImageRect(
         bmp,
-        androidx.compose.ui.geometry.Rect(sx, sy, sx + sw, sy + sh),
-        dst,
+        androidx.compose.ui.unit.IntOffset(sx.toInt(), sy.toInt()),
+        androidx.compose.ui.unit.IntSize(sw.toInt().coerceAtLeast(1), sh.toInt().coerceAtLeast(1)),
+        androidx.compose.ui.unit.IntOffset(dst.left.toInt(), dst.top.toInt()),
+        androidx.compose.ui.unit.IntSize(dst.width.toInt().coerceAtLeast(1), dst.height.toInt().coerceAtLeast(1)),
         androidx.compose.ui.graphics.Paint()
     )
 }
