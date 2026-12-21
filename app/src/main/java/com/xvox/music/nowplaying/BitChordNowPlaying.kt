@@ -4,6 +4,7 @@
 
 package com.xvox.music.nowplaying
 
+import androidx.compose.ui.graphics.drawscope.clipPath
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.snapshotFlow
@@ -371,7 +372,9 @@ fun BitChordNowPlaying(
     songs: List<Song>,
     modifier: Modifier = Modifier,
     engine: NpEngine? = null,
-    hydrate: (suspend (Int) -> Unit)? = null
+    hydrate: (suspend (Int) -> Unit)? = null,
+    onDragDown: (Float) -> Unit = {},
+    onDragRelease: (Float, Float) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val st = remember(songs) { NpState(songs, scope, engine) }
@@ -452,7 +455,8 @@ fun BitChordNowPlaying(
         val sp = (H - W - base - 70.dp).coerceIn(0.dp, 48.dp)
         val ctlH = base + sp
         val trTop = H - ctlH
-        val heroH = min(W.value, (trTop - 28.dp).value).dp
+        // a little taller than the screen is wide: the cover runs further down behind the title row
+        val heroH = min(W.value + 44f, (trTop - 2.dp).value).dp
         val panelTop = T + 94.dp
         val phLyr = (trTop + 58.dp) - panelTop
         val phQue = (trTop + 64.dp) - panelTop
@@ -530,19 +534,40 @@ fun BitChordNowPlaying(
                         val wPx = size.width.toFloat()
                         var dx = 0f
                         var started = false
+                        var vert = false
+                        var vDrag = 0f
+                        var up = false
                         while (true) {
                             val ev = awaitPointerEvent()
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed) break
+                            if (!ch.pressed) { up = true; break }
                             vt.addPosition(ch.uptimeMillis, ch.position)
                             val tdx = ch.position.x - down.position.x
                             val tdy = ch.position.y - down.position.y
-                            if (!started && abs(tdx) > slop && abs(tdx) > abs(tdy)) started = true
+                            if (!started && !vert && abs(tdx) > slop && abs(tdx) > abs(tdy)) started = true
+                            if (!started && !vert && abs(tdy) > slop && abs(tdy) > abs(tdx)) vert = true
                             if (started) { ch.consume(); dx = tdx; st.dragTo(dx, wPx) }
+                            if (vert) { ch.consume(); vDrag = tdy; onDragDown(tdy.coerceAtLeast(0f)) }
                         }
                         if (started) { tick(); st.release(dx, vt.calculateVelocity().x, wPx) }
+                        else if (vert) {
+                            val vy = vt.calculateVelocity().y
+                            if (vDrag < -60.dp.toPx() || vy < -1100f) { tick(); onDragRelease(0f, 0f); st.toggleQueue() }
+                            else onDragRelease(vDrag, vy)
+                        } else if (up) { tick(); st.toggleLyrics() }
                     }
                 }
+            )
+        }
+
+        if (st.panelOpen) {
+            // the shrunk cover closes whichever panel is open
+            Box(
+                Modifier.offset(x = G, y = T + 45.dp).size(47.dp).clip(RoundedCornerShape(6.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        tick()
+                        if (st.lyrOpen) st.toggleLyrics() else if (st.queOpen) st.toggleQueue()
+                    }
             )
         }
 
@@ -725,7 +750,7 @@ private fun coverFadeMask(f: Float, h: Float): Brush {
 @Composable
 private fun InfoLayer(s: Song, pT: State<Float>, modifier: Modifier) {
     val p = pT.value
-    val tSize = mix(16.5f, 13.5f, p)
+    val tSize = mix(19f, 13.5f, p)
     val aSize = mix(16f, 13f, p)
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -735,7 +760,7 @@ private fun InfoLayer(s: Song, pT: State<Float>, modifier: Modifier) {
                 }
                 Spacer(Modifier.width(6.dp))
             }
-            Txt(s.title, tSize, FontWeight.SemiBold, lineHeight = mix(21f, 18f, p))
+            Txt(s.title, tSize, FontWeight.SemiBold, lineHeight = mix(23f, 18f, p))
         }
         Txt(s.artist, aSize, FontWeight.Normal, Color.White.copy(alpha = mix(.72f, .6f, p)), lineHeight = mix(21f, 18f, p))
     }
@@ -1019,8 +1044,19 @@ private fun ThinSlider(
     ) {
         Canvas(Modifier.fillMaxWidth().height(h)) {
             val r = CornerRadius(size.height / 2f)
+            val track = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r)) }
             drawRoundRect(Color.White.copy(alpha = .3f), cornerRadius = r)
-            drawRoundRect(Color.White.copy(alpha = .92f), size = Size(size.width * value().coerceIn(0f, 1f), size.height), cornerRadius = r)
+            // the beam lives inside the track; its leading tip is always fully round
+            clipPath(track) {
+                val w = size.width * value().coerceIn(0f, 1f)
+                val bw = maxOf(w, size.height)
+                drawRoundRect(
+                    Color.White.copy(alpha = .92f),
+                    topLeft = Offset(w - bw, 0f),
+                    size = Size(bw, size.height),
+                    cornerRadius = r
+                )
+            }
         }
     }
 }

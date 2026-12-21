@@ -28,7 +28,11 @@ import com.xvox.music.playback.XvoxPlayer
    ===================================================================== */
 
 @Composable
-fun XvoxNowPlayingOverlay(onClose: () -> Unit) {
+fun XvoxNowPlayingOverlay(
+    onClose: () -> Unit,
+    onDragDown: (Float) -> Unit = {},
+    onDragRelease: (Float, Float) -> Unit = { _, _ -> }
+) {
     val context = LocalContext.current
     val lib = XvoxLibrary.songs
     val queue = XvoxPlayer.queue
@@ -57,6 +61,8 @@ fun XvoxNowPlayingOverlay(onClose: () -> Unit) {
                 songs = list,
                 modifier = Modifier.fillMaxSize(),
                 engine = if (songs == null) null else XvoxNpEngine,
+                onDragDown = onDragDown,
+                onDragRelease = onDragRelease,
                 hydrate = if (songs == null) null else { i ->
                     val ls = source.getOrNull(i)
                     val s = songs.getOrNull(i)

@@ -1,5 +1,10 @@
 package com.xvox.music.prototype
 
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import kotlin.math.max
 import com.xvox.music.playback.LibSong
 import com.xvox.music.playback.XvoxPlayer
 import com.xvox.music.playback.XvoxLibrary
@@ -386,6 +391,18 @@ private fun XvoxScreenContent(
     LaunchedEffect(growTarget) { grow.animateTo(growTarget, tween(TabMs, easing = Smooth)) }
 
     val morph = remember { Animatable(0f, visibilityThreshold = 0.0008f) }
+    // how far the active tab has been scrolled: the header rides up with it, then pins
+    var pageScroll by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(tab) { pageScroll = 0f }
+    val scrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                pageScroll = (pageScroll - consumed.y).coerceAtLeast(0f)
+                return Offset.Zero
+            }
+        }
+    }
+    val npReveal by animateFloatAsState(if (npOpen) 1f else 0f, tween(320, easing = Smooth), label = "npReveal")
     val expanded by remember { derivedStateOf { morph.value > 0.5f } }
     fun settle(target: Float, velocity: Float = 0f) {
         scope.launch { morph.animateTo(target, spring(0.8f, 265f, 0.0008f), velocity) }
@@ -422,7 +439,7 @@ private fun XvoxScreenContent(
 
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                val t = smooth(morph.value)
+                val t = max(npReveal, smooth(morph.value))
                 scaleX = 1f - 0.03f * t
                 scaleY = 1f - 0.03f * t
                 alpha = 1f - 0.24f * t
@@ -431,7 +448,15 @@ private fun XvoxScreenContent(
             },
         ) {
             Box(
-                Modifier.fillMaxWidth().padding(top = statusTop + 15.dp).height(42.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = statusTop + 15.dp)
+                    .height(42.dp)
+                    .graphicsLayer {
+                        // rides up with the page, then stays inside the safe zone
+                        val k = 1f - grow.value
+                        translationY = -minOf(pageScroll, 14.dp.toPx()) * k
+                    },
             ) {
                 val headerStyle = LocalTextStyle.current.copy(
                     fontSize = 24.sp,
@@ -439,6 +464,8 @@ private fun XvoxScreenContent(
                     letterSpacing = (-0.96).sp,
                     lineHeight = 26.sp
                 )
+                // 0 at the top of the page, 1 once the page has been scrolled a little
+                val collapse = { ((pageScroll / 160f) * (1f - grow.value)).coerceIn(0f, 1f) }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
                     Text(
                         "xvox",
@@ -446,6 +473,28 @@ private fun XvoxScreenContent(
                         modifier = Modifier
                             .padding(start = 20.dp)
                             .paddingFromBaseline(top = 28.dp)
+                            .graphicsLayer {
+                                val c = smooth(collapse())
+                                alpha = 1f - c
+                                translationY = -8.dp.toPx() * c
+                                blur(10.dp.toPx() * c)
+                            }
+                    )
+                    // the tab name takes xvox's place once the page scrolls
+                    Text(
+                        Tabs[tab].uppercase(),
+                        style = headerStyle,
+                        fontSize = 18.sp,
+                        letterSpacing = (-0.4).sp,
+                        modifier = Modifier
+                            .padding(start = 20.dp)
+                            .paddingFromBaseline(top = 28.dp)
+                            .graphicsLayer {
+                                val c = smooth(collapse())
+                                alpha = c
+                                translationY = 8.dp.toPx() * (1f - c)
+                                blur(10.dp.toPx() * (1f - c))
+                            }
                     )
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -454,7 +503,14 @@ private fun XvoxScreenContent(
                         style = headerStyle,
                         fontSize = 18.sp,
                         letterSpacing = (-0.4).sp,
-                        modifier = Modifier.paddingFromBaseline(top = 28.dp)
+                        modifier = Modifier
+                            .paddingFromBaseline(top = 28.dp)
+                            .graphicsLayer {
+                                val c = smooth(collapse())
+                                alpha = 1f - c
+                                translationY = -8.dp.toPx() * c
+                                blur(10.dp.toPx() * c)
+                            }
                     )
                 }
             }
@@ -478,6 +534,8 @@ private fun XvoxScreenContent(
                     .fillMaxSize()
                     .padding(top = headerHeight)
                     .offset { IntOffset(0, (66.dp.toPx() * grow.value).roundToInt()) }
+                    .offset { IntOffset(0, -(minOf(pageScroll, 14.dp.toPx()) * (1f - grow.value)).roundToInt()) }
+                    .nestedScroll(scrollConnection)
                     .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                     .background(LocalAppBg.current)
                     .drawWithContent {
@@ -569,8 +627,9 @@ private fun XvoxScreenContent(
                 pillColor = pillColor,
                 onSelect = ::select,
                 modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
-                    translationY = size.height * 1.2f * smooth(morph.value)
-                    alpha = (1f - morph.value * 1.65f).coerceIn(0f, 1f)
+                    val r = max(npReveal, morph.value)
+                    translationY = size.height * 1.2f * smooth(r)
+                    alpha = (1f - r * 1.65f).coerceIn(0f, 1f)
                 },
             )
         }
@@ -588,22 +647,66 @@ private fun XvoxScreenContent(
             onOpenNowPlaying = { npOpen = true },
         )
 
-        androidx.compose.animation.AnimatedVisibility(
-            visible = npOpen,
-            enter = androidx.compose.animation.slideInVertically(animationSpec = tween(320)) { it },
-            exit = androidx.compose.animation.slideOutVertically(animationSpec = tween(320)) { it }
-        ) {
-            if (nowPlaying == "Xvox") {
-                XvoxNowPlayingHost()
-            } else {
-                XvoxNowPlayingOverlay(onClose = { npOpen = false })
+        val npSlide by animateFloatAsState(
+            if (npOpen) 1f else 0f, tween(320, easing = Smooth), label = "npSlide"
+        )
+        // finger-follow while dragging Now Playing down; releasing far enough closes it into the mini bar
+        val npDrag = remember { Animatable(0f) }
+        val npProgress = max(npSlide, smooth(morph.value))
+        if (npProgress > 0.002f) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationY = size.height * (1f - npProgress) + npDrag.value
+                }
+            ) {
+                val dragDown: (Float) -> Unit = { dy -> scope.launch { npDrag.snapTo(dy) } }
+                val dragRelease: (Float, Float) -> Unit = { dy, vy ->
+                    scope.launch {
+                        if (dy > 140f || vy > 1200f) {
+                            npOpen = false
+                            npDrag.snapTo(0f)
+                        } else {
+                            npDrag.animateTo(0f, spring(0.85f, 380f))
+                        }
+                    }
+                }
+                if (nowPlaying == "Xvox") {
+                    XvoxNowPlayingHost()
+                    // top strip: drag down to close (the XVOX screen scrolls its own content)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(statusTop + 64.dp)
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val vt = VelocityTracker()
+                                    var dy = 0f
+                                    while (true) {
+                                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!ch.pressed) break
+                                        vt.addPosition(ch.uptimeMillis, ch.position)
+                                        dy = ch.position.y - down.position.y
+                                        if (dy > 8.dp.toPx()) { ch.consume(); dragDown(dy) }
+                                    }
+                                    dragRelease(dy, vt.calculateVelocity().y)
+                                }
+                            }
+                    )
+                } else {
+                    XvoxNowPlayingOverlay(
+                        onClose = { npOpen = false },
+                        onDragDown = dragDown,
+                        onDragRelease = dragRelease
+                    )
+                }
             }
         }
         if (npOpen) {
             BackHandler { npOpen = false }
         }
 
-        val profileHidden by remember { derivedStateOf { morph.value > 0.02f || npOpen } }
+        val profileHidden by remember { derivedStateOf { morph.value > 0.02f || npOpen || npReveal > 0.02f } }
         XvoxProfileMorphScreen(
             initialName = profileName.ifBlank { "Alex Rivera" },
             initialPhotoUri = profilePhotoUri,
@@ -926,6 +1029,10 @@ private fun PlayerSheet(
     val showMini by remember { derivedStateOf { morph.value < 0.4f } }
     val miniEnabled by remember { derivedStateOf { morph.value < 0.15f } }
     val travel = with(LocalDensity.current) { max(240.dp, screenHeight * 0.52f).toPx() }
+    // mini player takes a soft tint of the playing cover's dominant colour
+    val miniArt = rememberSongArt(player.liveSong)
+    val miniDom = rememberDominant(miniArt)
+    val miniTint = animateColorAsState((miniDom ?: Subtle).darkened(0.7f), tween(400), label = "miniTint")
 
     var seenChange by remember { mutableIntStateOf(player.changes) }
     val slidePx = with(LocalDensity.current) { 24.dp.toPx() }
@@ -940,7 +1047,7 @@ private fun PlayerSheet(
     Box(
         Modifier
             .layout { measurable, constraints ->
-                val t = smooth(morph.value)
+                val t = 0f // the sheet stays a mini bar; Now Playing itself rises over it
                 val fullWidth = screenWidth.toPx()
                 val fullHeight = screenHeight.toPx()
                 val miniHeight = MiniPlayerHeight.toPx()
@@ -958,17 +1065,18 @@ private fun PlayerSheet(
             }
             .onGloballyPositioned { coordinates = it }
             .graphicsLayer {
-                shape = RoundedCornerShape(mix(31.dp.toPx(), 0f, smooth(morph.value)))
+                shape = RoundedCornerShape(31.dp.toPx())
                 clip = true
             }
             .drawWithContent {
-                val p = morph.value.coerceIn(0f, 1f)
-                drawRect(lerp(Subtle, Black, smooth(p / 0.6f)))
+                val p = 0f
+                val tintBase = miniTint.value
+                drawRect(lerp(Subtle, tintBase, 0.42f))
                 drawContent()
-                val edge = 1f - smooth(p * 2.2f)
+                val edge = 1f
                 if (edge > 0f) {
                     val line = 1.dp.toPx()
-                    val radius = mix(31.dp.toPx(), 0f, smooth(p)) - line / 2
+                    val radius = 31.dp.toPx() - line / 2
                     drawRoundRect(
                         Hairline.copy(alpha = Hairline.alpha * edge),
                         topLeft = Offset(line / 2, line / 2),
@@ -1035,8 +1143,12 @@ private fun PlayerSheet(
                                 if (morph.value < 0.8f || flickDown) 0f else 1f
                             }
                             if (target == 1f && initial < 0.5f && onOpenNowPlaying != null) {
-                                settle(0f, 0f)
-                                onOpenNowPlaying()
+                                // finish the rise, then hand over to the real Now Playing without a gap
+                                scope.launch {
+                                    morph.animateTo(1f, tween(180, easing = Smooth))
+                                    onOpenNowPlaying()
+                                    morph.snapTo(0f)
+                                }
                             } else {
                                 settle(target, (-tracker.calculateVelocity().y / travel).coerceIn(-6f, 6f))
                             }
@@ -1143,7 +1255,7 @@ private fun SmallDisc(accent: Color, art: androidx.compose.ui.graphics.ImageBitm
                 modifier = Modifier.fillMaxSize().xvoxOriginalColors()
             )
         }
-        Box(Modifier.size(9.dp).background(accent, CircleShape).border(2.dp, Black, CircleShape))
+        if (art == null) Box(Modifier.size(9.dp).background(accent, CircleShape).border(2.dp, Black, CircleShape))
     }
 }
 

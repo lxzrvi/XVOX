@@ -2,6 +2,7 @@
 
 package com.xvox.music.prototype
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -654,12 +655,12 @@ private fun StepperBtn(icon: XGlyph, enabled: Boolean = true, onClick: () -> Uni
 @Composable
 private fun Seg3(options: List<String>, selected: String, onSelect: (String) -> Unit) {
     val index = options.indexOf(selected).coerceAtLeast(0)
-    val light = LocalAppLight.current
-    // pill and text always contrast — never the same colour as the track
-    val trackColor = if (light) Color(0xFFE3E3E9) else Surface2
-    val pillColor = if (light) Color(0xFF111116) else Accent
-    val activeInk = if (light) Color.White else onAccent(Accent)
-    val idleInk = if (light) Color(0xFF3C3C44) else Muted
+    // the whole UI is drawn dark and the theme filter flips it for light mode, so these stay
+    // dark-theme colours: contrast between track, pill and text survives the flip
+    val trackColor = Surface2
+    val pillColor = if (Accent.luminance() > 0.12f) Accent else Color(0xFF3A3A3A)
+    val activeInk = onAccent(pillColor)
+    val idleInk = Muted
     val fraction by animateFloatAsState(
         targetValue = index.toFloat(),
         animationSpec = tween(320, easing = EaseSnappy),

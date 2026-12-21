@@ -206,18 +206,9 @@ internal fun XvoxTopCard(
                 )
         ) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(0.54f).padding(start = 18.dp, end = 10.dp)) {
-                    Text(
-                        current.title.uppercase(), color = Color.White, fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        current.artist.uppercase(), color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Box(Modifier.weight(0.46f).fillMaxHeight()) {
+                // cover only: the left half is the dominant colour blending into the cover
+                Box(Modifier.weight(0.5f).fillMaxHeight())
+                Box(Modifier.weight(0.5f).fillMaxHeight()) {
                     artwork(current, Modifier.fillMaxSize())
                     Box(
                         Modifier.fillMaxSize().background(

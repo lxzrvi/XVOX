@@ -639,10 +639,15 @@ private fun NotchedCard(
     var pill by remember { mutableStateOf(IntSize.Zero) }
     val cardRadius = 24.dp
     val corner = if (topRight) NotchCorner.TopEnd else NotchCorner.BottomEnd
+    val dom = rememberDominant(art)
+    val pillFill = if (art != null && dom != null) dom else theme.fill
     val pillBg by animateColorAsState(
-        if (pillActive) LocalAccent.current else theme.fill, tween(180, easing = EaseSpring), label = "pill"
+        if (pillActive) LocalAccent.current else pillFill, tween(180, easing = EaseSpring), label = "pill"
     )
-    val pillInk = if (pillActive) onAccent(LocalAccent.current) else theme.ink
+    val pillInk = if (pillActive) onAccent(LocalAccent.current)
+    else if (art != null && dom != null) onAccent(dom) else theme.ink
+    val textInk = if (art != null) Color.White else theme.ink
+    val textSub = if (art != null) Color.White.copy(alpha = 0.72f) else theme.sub
 
     Box(
         Modifier
@@ -684,32 +689,38 @@ private fun NotchedCard(
                             colorFilter = originalArtPaint()?.colorFilter
                         )
                     }
-                    drawPath(
-                        notchedCardPath(size, cardRadius, mapOf(corner to NotchSpec(Size(pillW, pillH)))),
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = .25f), Color.Black.copy(alpha = .72f))
+                    // eased gradient from the cover's own dominant colour (cover stays clear above it)
+                    val scrimColor = (dom ?: Color(0xFF111111)).darkened()
+                    clipPath(cardPath) {
+                        drawRect(
+                            brush = easedScrim(scrimColor),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height * 0.30f),
+                            size = Size(size.width, size.height * 0.70f),
+                            colorFilter = originalArtPaint()?.colorFilter
                         )
-                    )
+                    }
                 }
             }
         )
         Column(
             Modifier
                 .fillMaxSize()
+                .then(if (art != null) Modifier.xvoxOriginalColors() else Modifier)
                 .padding(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)
         ) {
             Label(
                 title, Display, if (topRight) 24.8.sp else 29.6.sp, FontWeight.ExtraBold,
-                theme.ink, spacing = 0.02.em, lineHeight = 0.95.em
+                textInk, spacing = 0.02.em, lineHeight = 0.95.em
             )
-            Label(sub, Mono, 11.52.sp, FontWeight.Normal, theme.sub)
+            Label(sub, Mono, 11.52.sp, FontWeight.Normal, textSub)
         }
         Box(
             Modifier
                 .align(if (topRight) Alignment.TopEnd else Alignment.BottomEnd)
                 .onSizeChanged { pill = it }
                 .tap(pressedScale = 0.95f, onClick = onPill)
+                .then(if (art != null) Modifier.xvoxOriginalColors() else Modifier)
                 .height(36.dp)
                 .widthIn(min = 36.dp)
                 .clip(NotchButtonShape(corner, cardRadius))
@@ -789,7 +800,7 @@ private fun SongRow(
             if (playing) EqBars(LocalAccent.current)
             else Label(pad(n), Mono, 11.52.sp, FontWeight.Medium, Muted)
         }
-        Cover(n + 1, playing, art) { ink -> if (!playing) Icon(Glyph.Disc, ink, 16.dp) }
+        Cover(n + 1, playing, art) { ink -> if (!playing && art == null) Icon(Glyph.Disc, ink, 16.dp) }
         SongInfo(title, sub, playing, Modifier.weight(1f))
         SongActions(duration, playing, moreActive, onMore)
     }
@@ -813,7 +824,7 @@ private fun Cover(seed: Int, playing: Boolean, art: ImageBitmap? = null, content
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize().xvoxOriginalColors()
             )
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (playing) 0.25f else 0.12f)))
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (playing) 0.25f else 0f)))
         }
         content(if (playing) onAccent(accent) else paletteInk)
     }
